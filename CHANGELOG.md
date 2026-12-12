@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.3.0 (2026-12-12)
+
+**Features**
+
+- **core** A dedicated Safeguard group for sensitive service traffic (3e474e0)
+
+**Bug Fixes**
+
+- **panel** The server terminal asks to update Mintyx when the server is too old for it, instead of showing a WebSocket error (a536438)
+
 ## v2.2.0 (2026-12-11)
 
 **Features**

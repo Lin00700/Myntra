@@ -2,6 +2,34 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "2.3.0",
+      "tag": "v2.3.0",
+      "date": "2026-12-12",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "feat",
+          "entries": [
+            {
+              "id": "3e474e0",
+              "scope": "core",
+              "text": "A dedicated Safeguard group for sensitive service traffic"
+            }
+          ]
+        },
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "a536438",
+              "scope": "panel",
+              "text": "The server terminal asks to update Mintyx when the server is too old for it, instead of showing a WebSocket error"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "2.2.0",
       "tag": "v2.2.0",
       "date": "2026-12-11",
