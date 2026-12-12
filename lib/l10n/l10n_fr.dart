@@ -7460,6 +7460,16 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String panelAuditByKey(String name) {
+    return 'Clé de connexion : $name';
+  }
+
+  @override
+  String panelAuditRepeated(int count, String time) {
+    return '$count fois, dernière à $time';
+  }
+
+  @override
   String get panelAuditByCli => 'Ligne de commande du serveur';
 
   @override
@@ -7671,6 +7681,36 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get panelAuditActionAppRestartFail =>
       'Échec du redémarrage d’une application';
+
+  @override
+  String get panelAuditActionLoginKeyAdd => 'Clé de connexion ajoutée';
+
+  @override
+  String get panelAuditActionLoginKeyExchange =>
+      'Jeton échangé contre des clés de connexion';
+
+  @override
+  String get panelAuditActionLoginKeyUpdate => 'Clé de connexion modifiée';
+
+  @override
+  String get panelAuditActionLoginKeyRevoke => 'Clé de connexion supprimée';
+
+  @override
+  String get panelAuditActionCertIssue => 'Certificat émis';
+
+  @override
+  String get panelAuditActionCertIssueFail =>
+      'Échec de l\'émission du certificat';
+
+  @override
+  String get panelAuditActionCertRenew => 'Certificat renouvelé';
+
+  @override
+  String get panelAuditActionCertRenewFail =>
+      'Échec du renouvellement du certificat';
+
+  @override
+  String get panelAuditActionTerminalOpen => 'Terminal ouvert';
 
   @override
   String get panelSettingsGeneral => 'Connexion et abonnements';

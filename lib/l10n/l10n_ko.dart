@@ -7053,6 +7053,16 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String panelAuditByKey(String name) {
+    return '로그인 키: $name';
+  }
+
+  @override
+  String panelAuditRepeated(int count, String time) {
+    return '$count회, 마지막 $time';
+  }
+
+  @override
   String get panelAuditByCli => '서버 명령줄';
 
   @override
@@ -7243,6 +7253,33 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get panelAuditActionAppRestartFail => '앱 다시 시작 실패';
+
+  @override
+  String get panelAuditActionLoginKeyAdd => '로그인 키 추가';
+
+  @override
+  String get panelAuditActionLoginKeyExchange => '토큰을 로그인 키로 교환';
+
+  @override
+  String get panelAuditActionLoginKeyUpdate => '로그인 키 변경';
+
+  @override
+  String get panelAuditActionLoginKeyRevoke => '로그인 키 삭제';
+
+  @override
+  String get panelAuditActionCertIssue => '인증서 발급';
+
+  @override
+  String get panelAuditActionCertIssueFail => '인증서 발급 실패';
+
+  @override
+  String get panelAuditActionCertRenew => '인증서 갱신';
+
+  @override
+  String get panelAuditActionCertRenewFail => '인증서 갱신 실패';
+
+  @override
+  String get panelAuditActionTerminalOpen => '터미널 열기';
 
   @override
   String get panelSettingsGeneral => '연결 및 구독';

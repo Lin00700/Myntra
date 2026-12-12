@@ -6860,6 +6860,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String panelAuditByKey(String name) {
+    return '登录密钥：$name';
+  }
+
+  @override
+  String panelAuditRepeated(int count, String time) {
+    return '共 $count 次，最后一次 $time';
+  }
+
+  @override
   String get panelAuditByCli => '服务器命令行';
 
   @override
@@ -7050,6 +7060,33 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get panelAuditActionAppRestartFail => '重启应用失败';
+
+  @override
+  String get panelAuditActionLoginKeyAdd => '添加登录密钥';
+
+  @override
+  String get panelAuditActionLoginKeyExchange => '用令牌换登录密钥';
+
+  @override
+  String get panelAuditActionLoginKeyUpdate => '修改登录密钥';
+
+  @override
+  String get panelAuditActionLoginKeyRevoke => '删除登录密钥';
+
+  @override
+  String get panelAuditActionCertIssue => '签发证书';
+
+  @override
+  String get panelAuditActionCertIssueFail => '签发证书失败';
+
+  @override
+  String get panelAuditActionCertRenew => '续期证书';
+
+  @override
+  String get panelAuditActionCertRenewFail => '续期证书失败';
+
+  @override
+  String get panelAuditActionTerminalOpen => '打开终端';
 
   @override
   String get panelSettingsGeneral => '连接与订阅';

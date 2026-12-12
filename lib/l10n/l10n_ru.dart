@@ -7372,6 +7372,16 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String panelAuditByKey(String name) {
+    return 'Ключ входа: $name';
+  }
+
+  @override
+  String panelAuditRepeated(int count, String time) {
+    return '$count раз, последний раз $time';
+  }
+
+  @override
   String get panelAuditByCli => 'Командная строка сервера';
 
   @override
@@ -7575,6 +7585,33 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get panelAuditActionAppRestartFail =>
       'Не удалось перезапустить приложение';
+
+  @override
+  String get panelAuditActionLoginKeyAdd => 'Добавлен ключ входа';
+
+  @override
+  String get panelAuditActionLoginKeyExchange => 'Токен обменян на ключи входа';
+
+  @override
+  String get panelAuditActionLoginKeyUpdate => 'Изменён ключ входа';
+
+  @override
+  String get panelAuditActionLoginKeyRevoke => 'Удалён ключ входа';
+
+  @override
+  String get panelAuditActionCertIssue => 'Выпущен сертификат';
+
+  @override
+  String get panelAuditActionCertIssueFail => 'Не удалось выпустить сертификат';
+
+  @override
+  String get panelAuditActionCertRenew => 'Продлён сертификат';
+
+  @override
+  String get panelAuditActionCertRenewFail => 'Не удалось продлить сертификат';
+
+  @override
+  String get panelAuditActionTerminalOpen => 'Открыт терминал';
 
   @override
   String get panelSettingsGeneral => 'Подключение и подписки';

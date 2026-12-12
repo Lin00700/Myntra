@@ -215,10 +215,14 @@ class PanelWindows extends ChangeNotifier {
   }
 
   void move(PanelWindow window, Offset delta) {
-    final frame = window._unzoomed != null
+    final leaving = window._unzoomed != null;
+    final frame = leaving
         ? _leaveZoom(window, delta)
         : window.frame.value.shift(delta);
     window.frame.value = _kept(frame);
+    if (leaving) {
+      notifyListeners();
+    }
   }
 
   /// A window dragged out of zoom takes its old size back under the pointer.
@@ -243,16 +247,26 @@ class PanelWindows extends ChangeNotifier {
     var right = frame.right;
     var bottom = frame.bottom;
     const min = panelWindowMinSize;
+    final kept = !_bounds.isEmpty;
     if (grip.x < 0) {
       left = math.min(left + delta.dx, right - min.width);
+      if (kept) {
+        left = math.min(left, _bounds.right - _keptOnDesktop);
+      }
     } else if (grip.x > 0) {
       right = math.max(right + delta.dx, left + min.width);
+      if (kept) {
+        right = math.max(right, _bounds.left + _keptOnDesktop);
+      }
     }
     if (grip.y < 0) {
       top = math.min(
         math.max(top + delta.dy, _bounds.top),
         bottom - min.height,
       );
+      if (kept) {
+        top = math.min(top, _bounds.bottom - _keptOnDesktop);
+      }
     } else if (grip.y > 0) {
       bottom = math.max(bottom + delta.dy, top + min.height);
     }
@@ -292,10 +306,11 @@ class PanelWindows extends ChangeNotifier {
           _windows.any((window) => window.app == app)) {
         continue;
       }
-      final window = PanelWindow._(app, frame)
+      final placed = _kept(_fitted(frame));
+      final window = PanelWindow._(app, placed)
         .._minimized = item['minimized'] == true;
       if (item['zoomed'] == true) {
-        window._unzoomed = frame;
+        window._unzoomed = placed;
         if (!_zoomArea.isEmpty) {
           window.frame.value = _zoomArea;
         }

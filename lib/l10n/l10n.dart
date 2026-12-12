@@ -12408,6 +12408,18 @@ abstract class AppLocalizations {
   /// **'Token: {name}'**
   String panelAuditByToken(String name);
 
+  /// No description provided for @panelAuditByKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Login key: {name}'**
+  String panelAuditByKey(String name);
+
+  /// No description provided for @panelAuditRepeated.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} times, last at {time}'**
+  String panelAuditRepeated(int count, String time);
+
   /// No description provided for @panelAuditByCli.
   ///
   /// In en, this message translates to:
@@ -12791,6 +12803,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'App restart failed'**
   String get panelAuditActionAppRestartFail;
+
+  /// No description provided for @panelAuditActionLoginKeyAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Added a login key'**
+  String get panelAuditActionLoginKeyAdd;
+
+  /// No description provided for @panelAuditActionLoginKeyExchange.
+  ///
+  /// In en, this message translates to:
+  /// **'Traded a token for login keys'**
+  String get panelAuditActionLoginKeyExchange;
+
+  /// No description provided for @panelAuditActionLoginKeyUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed a login key'**
+  String get panelAuditActionLoginKeyUpdate;
+
+  /// No description provided for @panelAuditActionLoginKeyRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed a login key'**
+  String get panelAuditActionLoginKeyRevoke;
+
+  /// No description provided for @panelAuditActionCertIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Issued a certificate'**
+  String get panelAuditActionCertIssue;
+
+  /// No description provided for @panelAuditActionCertIssueFail.
+  ///
+  /// In en, this message translates to:
+  /// **'Certificate issue failed'**
+  String get panelAuditActionCertIssueFail;
+
+  /// No description provided for @panelAuditActionCertRenew.
+  ///
+  /// In en, this message translates to:
+  /// **'Renewed a certificate'**
+  String get panelAuditActionCertRenew;
+
+  /// No description provided for @panelAuditActionCertRenewFail.
+  ///
+  /// In en, this message translates to:
+  /// **'Certificate renewal failed'**
+  String get panelAuditActionCertRenewFail;
+
+  /// No description provided for @panelAuditActionTerminalOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Opened a terminal'**
+  String get panelAuditActionTerminalOpen;
 
   /// No description provided for @panelSettingsGeneral.
   ///

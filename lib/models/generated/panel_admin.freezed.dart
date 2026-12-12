@@ -9234,7 +9234,7 @@ as String,
 /// @nodoc
 mixin _$PanelAuditEntry {
 
- int get id; DateTime? get at; String get action; String get target; String get detail; String get remoteIp; String get actor;
+ int get id; DateTime? get at; String get action; String get target; String get detail; String get remoteIp; String get actor; int get count; DateTime? get lastAt;
 /// Create a copy of PanelAuditEntry
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -9248,20 +9248,20 @@ $PanelAuditEntryCopyWith<PanelAuditEntry> get copyWith => _$PanelAuditEntryCopyW
 @override
 bool operator ==(Object other) {
   final _this = this as PanelAuditEntry;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelAuditEntry&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.at, _this.at) || other.at == _this.at)&&(identical(other.action, _this.action) || other.action == _this.action)&&(identical(other.target, _this.target) || other.target == _this.target)&&(identical(other.detail, _this.detail) || other.detail == _this.detail)&&(identical(other.remoteIp, _this.remoteIp) || other.remoteIp == _this.remoteIp)&&(identical(other.actor, _this.actor) || other.actor == _this.actor));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelAuditEntry&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.at, _this.at) || other.at == _this.at)&&(identical(other.action, _this.action) || other.action == _this.action)&&(identical(other.target, _this.target) || other.target == _this.target)&&(identical(other.detail, _this.detail) || other.detail == _this.detail)&&(identical(other.remoteIp, _this.remoteIp) || other.remoteIp == _this.remoteIp)&&(identical(other.actor, _this.actor) || other.actor == _this.actor)&&(identical(other.count, _this.count) || other.count == _this.count)&&(identical(other.lastAt, _this.lastAt) || other.lastAt == _this.lastAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as PanelAuditEntry;
-  return Object.hash(runtimeType,_this.id,_this.at,_this.action,_this.target,_this.detail,_this.remoteIp,_this.actor);
+  return Object.hash(runtimeType,_this.id,_this.at,_this.action,_this.target,_this.detail,_this.remoteIp,_this.actor,_this.count,_this.lastAt);
 }
 
 @override
 String toString() {
   final _this = this as PanelAuditEntry;
-  return 'PanelAuditEntry(id: ${_this.id}, at: ${_this.at}, action: ${_this.action}, target: ${_this.target}, detail: ${_this.detail}, remoteIp: ${_this.remoteIp}, actor: ${_this.actor})';
+  return 'PanelAuditEntry(id: ${_this.id}, at: ${_this.at}, action: ${_this.action}, target: ${_this.target}, detail: ${_this.detail}, remoteIp: ${_this.remoteIp}, actor: ${_this.actor}, count: ${_this.count}, lastAt: ${_this.lastAt})';
 }
 
 
@@ -9272,7 +9272,7 @@ abstract mixin class $PanelAuditEntryCopyWith<$Res>  {
   factory $PanelAuditEntryCopyWith(PanelAuditEntry value, $Res Function(PanelAuditEntry) _then) = _$PanelAuditEntryCopyWithImpl;
 @useResult
 $Res call({
- int id, DateTime? at, String action, String target, String detail, String remoteIp, String actor
+ int id, DateTime? at, String action, String target, String detail, String remoteIp, String actor, int count, DateTime? lastAt
 });
 
 
@@ -9289,7 +9289,7 @@ class _$PanelAuditEntryCopyWithImpl<$Res>
 
 /// Create a copy of PanelAuditEntry
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? at = freezed,Object? action = null,Object? target = null,Object? detail = null,Object? remoteIp = null,Object? actor = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? at = freezed,Object? action = null,Object? target = null,Object? detail = null,Object? remoteIp = null,Object? actor = null,Object? count = null,Object? lastAt = freezed,}) {
   return _then(PanelAuditEntry(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,at: freezed == at ? _self.at : at // ignore: cast_nullable_to_non_nullable
@@ -9298,7 +9298,9 @@ as String,target: null == target ? _self.target : target // ignore: cast_nullabl
 as String,detail: null == detail ? _self.detail : detail // ignore: cast_nullable_to_non_nullable
 as String,remoteIp: null == remoteIp ? _self.remoteIp : remoteIp // ignore: cast_nullable_to_non_nullable
 as String,actor: null == actor ? _self.actor : actor // ignore: cast_nullable_to_non_nullable
-as String,
+as String,count: null == count ? _self.count : count // ignore: cast_nullable_to_non_nullable
+as int,lastAt: freezed == lastAt ? _self.lastAt : lastAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
   ));
 }
 
@@ -9383,10 +9385,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  DateTime? at,  String action,  String target,  String detail,  String remoteIp,  String actor)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  DateTime? at,  String action,  String target,  String detail,  String remoteIp,  String actor,  int count,  DateTime? lastAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PanelAuditEntry() when $default != null:
-return $default(_that.id,_that.at,_that.action,_that.target,_that.detail,_that.remoteIp,_that.actor);case _:
+return $default(_that.id,_that.at,_that.action,_that.target,_that.detail,_that.remoteIp,_that.actor,_that.count,_that.lastAt);case _:
   return orElse();
 
 }
@@ -9404,10 +9406,10 @@ return $default(_that.id,_that.at,_that.action,_that.target,_that.detail,_that.r
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  DateTime? at,  String action,  String target,  String detail,  String remoteIp,  String actor)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  DateTime? at,  String action,  String target,  String detail,  String remoteIp,  String actor,  int count,  DateTime? lastAt)  $default,) {final _that = this;
 switch (_that) {
 case _PanelAuditEntry():
-return $default(_that.id,_that.at,_that.action,_that.target,_that.detail,_that.remoteIp,_that.actor);case _:
+return $default(_that.id,_that.at,_that.action,_that.target,_that.detail,_that.remoteIp,_that.actor,_that.count,_that.lastAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -9424,10 +9426,10 @@ return $default(_that.id,_that.at,_that.action,_that.target,_that.detail,_that.r
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  DateTime? at,  String action,  String target,  String detail,  String remoteIp,  String actor)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  DateTime? at,  String action,  String target,  String detail,  String remoteIp,  String actor,  int count,  DateTime? lastAt)?  $default,) {final _that = this;
 switch (_that) {
 case _PanelAuditEntry() when $default != null:
-return $default(_that.id,_that.at,_that.action,_that.target,_that.detail,_that.remoteIp,_that.actor);case _:
+return $default(_that.id,_that.at,_that.action,_that.target,_that.detail,_that.remoteIp,_that.actor,_that.count,_that.lastAt);case _:
   return null;
 
 }
@@ -9439,7 +9441,7 @@ return $default(_that.id,_that.at,_that.action,_that.target,_that.detail,_that.r
 @JsonSerializable()
 
 class _PanelAuditEntry implements PanelAuditEntry {
-  const _PanelAuditEntry({required this.id, this.at, this.action = '', this.target = '', this.detail = '', this.remoteIp = '', this.actor = ''});
+  const _PanelAuditEntry({required this.id, this.at, this.action = '', this.target = '', this.detail = '', this.remoteIp = '', this.actor = '', this.count = 1, this.lastAt});
   factory _PanelAuditEntry.fromJson(Map<String, dynamic> json) => _$PanelAuditEntryFromJson(json);
 
 @override final  int id;
@@ -9449,6 +9451,8 @@ class _PanelAuditEntry implements PanelAuditEntry {
 @override@JsonKey() final  String detail;
 @override@JsonKey() final  String remoteIp;
 @override@JsonKey() final  String actor;
+@override@JsonKey() final  int count;
+@override final  DateTime? lastAt;
 
 /// Create a copy of PanelAuditEntry
 /// with the given fields replaced by the non-null parameter values.
@@ -9463,18 +9467,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelAuditEntry&&(identical(other.id, id) || other.id == id)&&(identical(other.at, at) || other.at == at)&&(identical(other.action, action) || other.action == action)&&(identical(other.target, target) || other.target == target)&&(identical(other.detail, detail) || other.detail == detail)&&(identical(other.remoteIp, remoteIp) || other.remoteIp == remoteIp)&&(identical(other.actor, actor) || other.actor == actor));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelAuditEntry&&(identical(other.id, id) || other.id == id)&&(identical(other.at, at) || other.at == at)&&(identical(other.action, action) || other.action == action)&&(identical(other.target, target) || other.target == target)&&(identical(other.detail, detail) || other.detail == detail)&&(identical(other.remoteIp, remoteIp) || other.remoteIp == remoteIp)&&(identical(other.actor, actor) || other.actor == actor)&&(identical(other.count, count) || other.count == count)&&(identical(other.lastAt, lastAt) || other.lastAt == lastAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,at,action,target,detail,remoteIp,actor);
+    return Object.hash(runtimeType,id,at,action,target,detail,remoteIp,actor,count,lastAt);
 }
 
 @override
 String toString() {
-    return 'PanelAuditEntry(id: $id, at: $at, action: $action, target: $target, detail: $detail, remoteIp: $remoteIp, actor: $actor)';
+    return 'PanelAuditEntry(id: $id, at: $at, action: $action, target: $target, detail: $detail, remoteIp: $remoteIp, actor: $actor, count: $count, lastAt: $lastAt)';
 }
 
 
@@ -9485,7 +9489,7 @@ abstract mixin class _$PanelAuditEntryCopyWith<$Res> implements $PanelAuditEntry
   factory _$PanelAuditEntryCopyWith(_PanelAuditEntry value, $Res Function(_PanelAuditEntry) _then) = __$PanelAuditEntryCopyWithImpl;
 @override @useResult
 $Res call({
- int id, DateTime? at, String action, String target, String detail, String remoteIp, String actor
+ int id, DateTime? at, String action, String target, String detail, String remoteIp, String actor, int count, DateTime? lastAt
 });
 
 
@@ -9502,7 +9506,7 @@ class __$PanelAuditEntryCopyWithImpl<$Res>
 
 /// Create a copy of PanelAuditEntry
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? at = freezed,Object? action = null,Object? target = null,Object? detail = null,Object? remoteIp = null,Object? actor = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? at = freezed,Object? action = null,Object? target = null,Object? detail = null,Object? remoteIp = null,Object? actor = null,Object? count = null,Object? lastAt = freezed,}) {
   return _then(_PanelAuditEntry(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,at: freezed == at ? _self.at : at // ignore: cast_nullable_to_non_nullable
@@ -9511,7 +9515,9 @@ as String,target: null == target ? _self.target : target // ignore: cast_nullabl
 as String,detail: null == detail ? _self.detail : detail // ignore: cast_nullable_to_non_nullable
 as String,remoteIp: null == remoteIp ? _self.remoteIp : remoteIp // ignore: cast_nullable_to_non_nullable
 as String,actor: null == actor ? _self.actor : actor // ignore: cast_nullable_to_non_nullable
-as String,
+as String,count: null == count ? _self.count : count // ignore: cast_nullable_to_non_nullable
+as int,lastAt: freezed == lastAt ? _self.lastAt : lastAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
   ));
 }
 

@@ -3209,6 +3209,25 @@
       }
     }
   },
+  "panelAuditByKey": "Login key: {name}",
+  "@panelAuditByKey": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAuditRepeated": "{count} times, last at {time}",
+  "@panelAuditRepeated": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "panelAuditByCli": "Server command line",
   "panelAuditByServer": "On the server",
   "panelAuditActionSetup": "Admin account created",
@@ -3273,6 +3292,15 @@
   "panelAuditActionAppStopFail": "App stop failed",
   "panelAuditActionAppRestart": "App restarted",
   "panelAuditActionAppRestartFail": "App restart failed",
+  "panelAuditActionLoginKeyAdd": "Added a login key",
+  "panelAuditActionLoginKeyExchange": "Traded a token for login keys",
+  "panelAuditActionLoginKeyUpdate": "Changed a login key",
+  "panelAuditActionLoginKeyRevoke": "Removed a login key",
+  "panelAuditActionCertIssue": "Issued a certificate",
+  "panelAuditActionCertIssueFail": "Certificate issue failed",
+  "panelAuditActionCertRenew": "Renewed a certificate",
+  "panelAuditActionCertRenewFail": "Certificate renewal failed",
+  "panelAuditActionTerminalOpen": "Opened a terminal",
   "panelSettingsGeneral": "Connection & subscriptions",
   "panelSettingsPublicHost": "Public address",
   "panelSettingsPublicHostTip": "The domain or IP clients use to reach this server. It goes into share links.",

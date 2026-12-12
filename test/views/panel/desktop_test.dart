@@ -32,6 +32,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderBase;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xterm2/xterm.dart';
 
 import '../../helpers/fake_panel.dart';
 import 'ops_harness.dart';
@@ -518,9 +519,8 @@ void main() {
     });
 
     testWidgets('a window asks the panel again only while it shows, and the '
-        'menu bar keeps Xray\'s state while no overview window does', (
-      tester,
-    ) async {
+        'menu bar keeps Xray\'s state and the host readings while no overview '
+        'window does', (tester) async {
       await pumpDesktop(tester);
       final l = currentAppLocalizations;
       final (status, host) = (asked('status'), asked('hostHealth'));
@@ -533,7 +533,7 @@ void main() {
       await tester.pump(const Duration(seconds: 30));
       await tester.pumpAndSettle();
       expect(asked('status'), status + 1);
-      expect(asked('hostHealth'), host);
+      expect(asked('hostHealth'), host + 1);
       expect(_inMenuBar(findLabeled('Xray ${l.notRunning}')), findsOneWidget);
 
       await tester.tap(_onDock(l.overview));
@@ -552,7 +552,7 @@ void main() {
       await tester.pump(const Duration(seconds: 30));
       await tester.pumpAndSettle();
       expect(asked('status'), shown + 2);
-      expect(asked('hostHealth'), hostShown + 1);
+      expect(asked('hostHealth'), hostShown + 2);
 
       await tester.tap(_onDock(l.panelLines));
       await tester.pumpAndSettle();
@@ -801,7 +801,8 @@ void main() {
 
     testWidgets('the keyboard opens the dock\'s apps, adds to the front '
         'window\'s list, closes the front window unless a sheet is up over '
-        'it, minimizes it, and refreshes once at a time', (tester) async {
+        'it, minimizes it, and refreshes once at a time over the same '
+        'connection', (tester) async {
       await pumpDesktop(tester);
 
       await _press(tester, LogicalKeyboardKey.digit2);
@@ -838,6 +839,7 @@ void main() {
       expect(_windows(tester).openApps, [_lines, attacks]);
 
       final status = asked('status');
+      final connection = panels.apis.last;
       final answer = panels.gates['Tokyo status'] = Completer<void>();
       await _press(tester, LogicalKeyboardKey.keyR, settle: false);
       expect(
@@ -855,6 +857,10 @@ void main() {
       panels.gates.remove('Tokyo status');
       await tester.pumpAndSettle();
       expect(asked('status'), status + 1);
+      // A refresh asks again over the same connection, which a shell in a
+      // terminal window shares.
+      expect(connection.closed, isFalse);
+      expect(panels.apis.last, same(connection));
     });
 
     testWidgets('⌘K opens the window of the section, page, visitor or line it '
@@ -891,6 +897,72 @@ void main() {
       await _quickOpen(tester, 'Tokyo REALITY');
       expect(_windows(tester).focused?.app, _lines);
       expect(_inWindow(_lines, find.text(l.panelLineEdit)), findsWidgets);
+    });
+
+    testWidgets('a terminal keeps its shell while the desktop shows another '
+        'server, its dock icon brings it back from the dock, and the front '
+        'window takes the keys', (tester) async {
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+      Terminal shell() =>
+          tester.widget<TerminalView>(find.byType(TerminalView)).terminal;
+      bool typesInto(PanelDesktopApp app) {
+        final focused = FocusManager.instance.primaryFocus?.context;
+        return focused != null &&
+            find
+                .descendant(
+                  of: _windowOf(app),
+                  matching: find.byWidget(focused.widget),
+                )
+                .evaluate()
+                .isNotEmpty;
+      }
+
+      await tester.tap(_onDock(l.panelTerminal));
+      await tester.pumpAndSettle();
+      final terminal = _windows(tester).focused!.app;
+      expect(terminal, isA<PanelTerminalApp>());
+      final opened = shell();
+      expect(typesInto(terminal), isTrue);
+
+      await tester.tap(_onDock(l.panelLines));
+      await tester.pumpAndSettle();
+      expect(typesInto(_lines), isTrue);
+      await tester.tapAt(
+        tester.getBottomLeft(_inWindow(terminal, find.byType(TerminalView))) +
+            const Offset(12, -40),
+      );
+      await tester.pumpAndSettle();
+      expect(_windows(tester).focused?.app, terminal);
+      expect(typesInto(terminal), isTrue);
+      await tester.tap(_onDock(l.panelLines));
+      await tester.pumpAndSettle();
+      expect(_windows(tester).focused?.app, _lines);
+      expect(typesInto(terminal), isFalse);
+      await _press(tester, LogicalKeyboardKey.backquote);
+      expect(_windows(tester).focused?.app, terminal);
+      expect(typesInto(terminal), isTrue);
+
+      await _switchServer(tester, 'Tokyo', 'Osaka');
+      expect(find.byType(TerminalView), findsNothing);
+      await _switchServer(tester, 'Osaka', 'Tokyo');
+      expect(shell(), same(opened));
+
+      await _control(tester, terminal, l.minimize);
+      await tester.tap(_onDock(l.panelTerminal));
+      await tester.pumpAndSettle();
+      expect(_window(tester, terminal).isShown, isTrue);
+      expect(_windows(tester).openApps.whereType<PanelTerminalApp>(), [
+        terminal,
+      ]);
+      expect(shell(), same(opened));
+
+      await tester.tap(_onDock(l.panelTerminal));
+      await tester.pumpAndSettle();
+      expect(
+        _windows(tester).openApps.whereType<PanelTerminalApp>(),
+        hasLength(2),
+      );
     });
 
     testWidgets('the server menu switches to another server\'s own windows '

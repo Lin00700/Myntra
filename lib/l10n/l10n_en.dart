@@ -7391,6 +7391,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String panelAuditByKey(String name) {
+    return 'Login key: $name';
+  }
+
+  @override
+  String panelAuditRepeated(int count, String time) {
+    return '$count times, last at $time';
+  }
+
+  @override
   String get panelAuditByCli => 'Server command line';
 
   @override
@@ -7590,6 +7600,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get panelAuditActionAppRestartFail => 'App restart failed';
+
+  @override
+  String get panelAuditActionLoginKeyAdd => 'Added a login key';
+
+  @override
+  String get panelAuditActionLoginKeyExchange =>
+      'Traded a token for login keys';
+
+  @override
+  String get panelAuditActionLoginKeyUpdate => 'Changed a login key';
+
+  @override
+  String get panelAuditActionLoginKeyRevoke => 'Removed a login key';
+
+  @override
+  String get panelAuditActionCertIssue => 'Issued a certificate';
+
+  @override
+  String get panelAuditActionCertIssueFail => 'Certificate issue failed';
+
+  @override
+  String get panelAuditActionCertRenew => 'Renewed a certificate';
+
+  @override
+  String get panelAuditActionCertRenewFail => 'Certificate renewal failed';
+
+  @override
+  String get panelAuditActionTerminalOpen => 'Opened a terminal';
 
   @override
   String get panelSettingsGeneral => 'Connection & subscriptions';

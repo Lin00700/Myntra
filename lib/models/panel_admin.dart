@@ -527,7 +527,9 @@ abstract class PanelAttackReport with _$PanelAttackReport {
       _$PanelAttackReportFromJson(json);
 }
 
-/// [actor] is "" for the panel's admin and `token:NAME` for an API token.
+/// [actor] is "" for the panel's admin, `key:NAME` for a login key's session
+/// and `token:NAME` for an API token. The panel keeps identical entries within
+/// an hour as one: [count] times, the first [at] and the last [lastAt].
 @freezed
 abstract class PanelAuditEntry with _$PanelAuditEntry {
   const factory PanelAuditEntry({
@@ -538,6 +540,8 @@ abstract class PanelAuditEntry with _$PanelAuditEntry {
     @Default('') String detail,
     @Default('') String remoteIp,
     @Default('') String actor,
+    @Default(1) int count,
+    DateTime? lastAt,
   }) = _PanelAuditEntry;
 
   factory PanelAuditEntry.fromJson(Map<String, Object?> json) =>

@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const _pageSize = 50;
 const _tokenActor = 'token:';
+const _keyActor = 'key:';
 
 class PanelAuditView extends ConsumerStatefulWidget {
   const PanelAuditView({super.key, required this.serverId});
@@ -155,6 +156,9 @@ class _AuditItem extends StatelessWidget {
     final actor when actor.startsWith(_tokenActor) => l.panelAuditByToken(
       actor.substring(_tokenActor.length),
     ),
+    final actor when actor.startsWith(_keyActor) => l.panelAuditByKey(
+      actor.substring(_keyActor.length),
+    ),
     final actor => actor,
   };
 
@@ -168,6 +172,12 @@ class _AuditItem extends StatelessWidget {
     final known = action != entry.action;
     final at = entry.at?.toLocal().showFull ?? '';
     final actor = _actor(l);
+    final repeated = entry.count > 1
+        ? l.panelAuditRepeated(
+            entry.count,
+            (entry.lastAt ?? entry.at)?.toLocal().showFull ?? '',
+          )
+        : '';
     final title = Text(
       action,
       style: failed
@@ -181,6 +191,7 @@ class _AuditItem extends StatelessWidget {
           [
             at,
             known ? '$action (${entry.action})' : action,
+            repeated,
             entry.target,
             entry.detail,
             ?actor,
@@ -214,6 +225,7 @@ class _AuditItem extends StatelessWidget {
               Text(entry.target, style: styles.primary),
             if (entry.detail.isNotEmpty)
               Text(entry.detail, style: styles.secondary),
+            if (repeated.isNotEmpty) Text(repeated, style: styles.secondary),
           ],
         ),
       ),
