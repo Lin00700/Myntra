@@ -838,9 +838,28 @@ class PanelApi {
         unawaited(socket.done.whenComplete(client.close));
       }
       return socket;
+    } on WebSocketException {
+      client?.close();
+      await _throwIfOutdated('api/terminal');
+      rethrow;
     } catch (_) {
       client?.close();
       rethrow;
+    }
+  }
+
+  /// A refused WebSocket upgrade keeps only the status, so the same route is
+  /// asked again as plain HTTP to tell a Mintyx that predates it by its
+  /// catch-all. Any other answer leaves the upgrade's own error standing.
+  Future<void> _throwIfOutdated(String path) async {
+    try {
+      await _request('GET', path);
+    } on PanelException catch (e) {
+      if (e.isOutdated) {
+        rethrow;
+      }
+    } on Exception {
+      return;
     }
   }
 
