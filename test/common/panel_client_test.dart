@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -77,6 +79,32 @@ PanelApi _api(_Adapter adapter) => PanelApi(
   findProxy: (_) => 'DIRECT',
   adapter: adapter,
 );
+
+/// A live panel, since the terminal upgrade bypasses Dio. [upgrades] records,
+/// per request for the terminal, whether it asked for a WebSocket.
+Future<PanelApi> _terminalPanel(_Reply terminal, List<bool> upgrades) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => server.close(force: true));
+  server.listen((request) {
+    var reply = _ok({'lineCount': 0});
+    if (request.uri.path == '/api/terminal') {
+      upgrades.add(WebSocketTransformer.isUpgradeRequest(request));
+      reply = terminal;
+    }
+    request.response
+      ..statusCode = reply.status
+      ..headers.set(HttpHeaders.contentTypeHeader, reply.contentType)
+      ..write(json.encode(reply.body));
+    unawaited(request.response.close());
+  });
+  final api = PanelApi(
+    url: 'http://127.0.0.1:${server.port}',
+    token: _token,
+    findProxy: (_) => 'DIRECT',
+  );
+  addTearDown(api.close);
+  return api;
+}
 
 void main() {
   test('asks under the panel path with the token as a bearer', () async {
@@ -370,6 +398,40 @@ void main() {
       ),
     );
   });
+
+  test('a panel older than the terminal says so', () async {
+    final upgrades = <bool>[];
+    final api = await _terminalPanel(
+      _error(404, 'not_found', 'no such endpoint'),
+      upgrades,
+    );
+
+    await expectLater(
+      api.terminal(),
+      throwsA(
+        isA<PanelException>().having(
+          (error) => error.isOutdated,
+          'isOutdated',
+          isTrue,
+        ),
+      ),
+    );
+    expect(upgrades, [true, false]);
+  });
+
+  test(
+    'a terminal the panel refuses otherwise keeps the upgrade error',
+    () async {
+      final upgrades = <bool>[];
+      final api = await _terminalPanel(
+        _error(403, 'forbidden', 'this sign-in may only read'),
+        upgrades,
+      );
+
+      await expectLater(api.terminal(), throwsA(isA<WebSocketException>()));
+      expect(upgrades, [true, false]);
+    },
+  );
 
   test('errors never carry the token or private key', () {
     const errors = [
