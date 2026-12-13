@@ -743,6 +743,10 @@ _PanelAuditEntry _$PanelAuditEntryFromJson(Map<String, dynamic> json) =>
       detail: json['detail'] as String? ?? '',
       remoteIp: json['remoteIp'] as String? ?? '',
       actor: json['actor'] as String? ?? '',
+      count: (json['count'] as num?)?.toInt() ?? 1,
+      lastAt: json['lastAt'] == null
+          ? null
+          : DateTime.parse(json['lastAt'] as String),
     );
 
 Map<String, dynamic> _$PanelAuditEntryToJson(_PanelAuditEntry instance) =>
@@ -754,6 +758,8 @@ Map<String, dynamic> _$PanelAuditEntryToJson(_PanelAuditEntry instance) =>
       'detail': instance.detail,
       'remoteIp': instance.remoteIp,
       'actor': instance.actor,
+      'count': instance.count,
+      'lastAt': instance.lastAt?.toIso8601String(),
     };
 
 _PanelTrafficPolicy _$PanelTrafficPolicyFromJson(Map<String, dynamic> json) =>

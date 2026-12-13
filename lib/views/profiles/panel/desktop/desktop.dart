@@ -139,8 +139,18 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
   PanelDesktopApp _dockAppOf(PanelDesktopApp app) =>
       app is PanelTerminalApp ? panelTerminalLauncher : app;
 
+  /// With every terminal minimized into the dock, its icon brings the last
+  /// one back, as the shell in it would be lost to a new one otherwise.
   void _open(PanelDesktopApp app) {
     if (app == panelTerminalLauncher) {
+      final terminals = [
+        for (final window in _windows.windows)
+          if (window.app is PanelTerminalApp && !window.isClosing) window,
+      ];
+      if (terminals.isNotEmpty && terminals.every((w) => w.isMinimized)) {
+        _windows.focus(terminals.last);
+        return;
+      }
       widget.onOpenTerminal('');
       return;
     }

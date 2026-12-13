@@ -148,17 +148,22 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
     _layoutSave?.cancel();
     _stopListeningToWindows(_windows);
     unawaited(_saveWindowLayout(_serverId, _windows));
+    widget._place.closeTerminals();
     _fade.dispose();
     super.dispose();
   }
 
   void _listenToWindows(PanelWindows windows) {
-    windows.addListener(_queueLayoutSave);
+    windows
+      ..addListener(_queueLayoutSave)
+      ..addListener(widget._place.pruneTerminals);
     windows.onGeometryChanged = _queueLayoutSave;
   }
 
   void _stopListeningToWindows(PanelWindows windows) {
-    windows.removeListener(_queueLayoutSave);
+    windows
+      ..removeListener(_queueLayoutSave)
+      ..removeListener(widget._place.pruneTerminals);
     if (windows.onGeometryChanged == _queueLayoutSave) {
       windows.onGeometryChanged = null;
     }
@@ -386,9 +391,9 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
         appId: id,
         onOpenTerminal: _openTerminal,
       ),
-      PanelTerminalApp(:final command) => PanelTerminalView(
+      final PanelTerminalApp terminal => PanelTerminalView(
         serverId: server.id,
-        command: command,
+        session: widget._place.terminalFor(terminal),
       ),
       PanelFunctionApp(:final function) => switch (function) {
         PanelFunction.overview => PanelSectionPage(
@@ -508,8 +513,12 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
 
   Future<void> _refresh() async {
     final serverId = _serverId;
+    // Reopening the panel would close the SSH session its terminals ride on.
+    final api = panelApiProvider(serverId);
+    if (ref.read(api).hasError) {
+      ref.invalidate(api);
+    }
     ref
-      ..invalidate(panelApiProvider(serverId))
       ..invalidate(panelOverviewProvider(serverId))
       ..invalidate(panelLineListProvider(serverId))
       ..invalidate(panelVisitorsProvider(serverId))
@@ -582,8 +591,14 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
     return true;
   }
 
+  bool get _terminalHasKeys =>
+      !system.isMacOS &&
+      FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<PanelTerminalView>() !=
+          null;
+
   bool _handleShortcut(KeyEvent event) {
-    if (event is! KeyDownEvent || !_isFrontmost) {
+    if (event is! KeyDownEvent || !_isFrontmost || _terminalHasKeys) {
       return false;
     }
     bool pressed(LogicalKeyboardKey key) =>
@@ -929,8 +944,34 @@ class _PanelDesktopPlace {
   var terminalSerial = 0;
   final _windowsByServer = <String, PanelWindows>{};
 
+  final _terminals = <PanelTerminalApp, PanelTerminalSession>{};
+
   PanelWindows windowsFor(String serverId) =>
       _windowsByServer.putIfAbsent(serverId, PanelWindows.new);
+
+  PanelTerminalSession terminalFor(PanelTerminalApp app) => _terminals
+      .putIfAbsent(app, () => PanelTerminalSession(command: app.command));
+
+  void pruneTerminals() {
+    final open = {
+      for (final windows in _windowsByServer.values)
+        ...windows.openApps.whereType<PanelTerminalApp>(),
+    };
+    _terminals.removeWhere((app, session) {
+      if (open.contains(app)) {
+        return false;
+      }
+      session.dispose();
+      return true;
+    });
+  }
+
+  void closeTerminals() {
+    for (final session in _terminals.values) {
+      session.dispose();
+    }
+    _terminals.clear();
+  }
 }
 
 bool _firstLoad(AsyncValue<PanelOverview> overview) =>
@@ -1024,7 +1065,7 @@ const _pollInterval = Duration(seconds: 30);
 
 /// Asks a panel that never answered again on coming into view and every 30
 /// seconds; once it has, the overview asks while it shows. [keepsOverview]
-/// asks for the overview too, for the menu bar while no overview window shows.
+/// asks for both, overview and host health, while no overview window shows.
 /// [suspended] leaves reconnecting to the desktop's backoff, or to the user
 /// once that has stopped.
 class _PanelPolling extends ConsumerStatefulWidget {
@@ -1093,7 +1134,7 @@ class _PanelPollingState extends ConsumerState<_PanelPolling>
       ref,
       widget.serverId,
       isCurrent,
-      hostHealth: !widget.answered,
+      hostHealth: !widget.answered || widget.keepsOverview,
     );
   }
 

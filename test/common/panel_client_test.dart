@@ -82,23 +82,33 @@ PanelApi _api(_Adapter adapter) => PanelApi(
 
 /// A live panel, since the terminal upgrade bypasses Dio. [upgrades] records,
 /// per request for the terminal, whether it asked for a WebSocket.
-Future<PanelApi> _terminalPanel(_Reply terminal, List<bool> upgrades) async {
+/// A panel at [prefix] refusing the `/api/terminal` upgrade with [terminal],
+/// and the plain GET after it the same way unless [plainGet] says otherwise.
+Future<PanelApi> _terminalPanel(
+  _Reply terminal,
+  List<bool> upgrades, {
+  _Reply? plainGet,
+  String prefix = '',
+  List<String>? paths,
+}) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   addTearDown(() => server.close(force: true));
   server.listen((request) {
+    paths?.add(request.uri.path);
     var reply = _ok({'lineCount': 0});
-    if (request.uri.path == '/api/terminal') {
-      upgrades.add(WebSocketTransformer.isUpgradeRequest(request));
-      reply = terminal;
+    if (request.uri.path == '$prefix/api/terminal') {
+      final upgrade = WebSocketTransformer.isUpgradeRequest(request);
+      upgrades.add(upgrade);
+      reply = upgrade ? terminal : plainGet ?? terminal;
     }
     request.response
       ..statusCode = reply.status
       ..headers.set(HttpHeaders.contentTypeHeader, reply.contentType)
-      ..write(json.encode(reply.body));
+      ..write(reply.body is String ? reply.body : json.encode(reply.body));
     unawaited(request.response.close());
   });
   final api = PanelApi(
-    url: 'http://127.0.0.1:${server.port}',
+    url: 'http://127.0.0.1:${server.port}$prefix',
     token: _token,
     findProxy: (_) => 'DIRECT',
   );
@@ -107,6 +117,14 @@ Future<PanelApi> _terminalPanel(_Reply terminal, List<bool> upgrades) async {
 }
 
 void main() {
+  // A widget test that ran earlier in the same isolate leaves the binding's
+  // mock HttpClient behind, which answers every socket 400.
+  setUp(() {
+    final bindingOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = bindingOverrides);
+  });
+
   test('asks under the panel path with the token as a bearer', () async {
     final adapter = _Adapter({
       'GET /mintyx/api/status': _ok({
@@ -419,19 +437,81 @@ void main() {
     expect(upgrades, [true, false]);
   });
 
+  test('a terminal the panel refuses says why', () async {
+    final upgrades = <bool>[];
+    final api = await _terminalPanel(
+      _error(403, 'forbidden', 'this sign-in may only read'),
+      upgrades,
+    );
+
+    await expectLater(
+      api.terminal(),
+      throwsA(
+        isA<PanelException>()
+            .having((error) => error.status, 'status', 403)
+            .having((error) => error.code, 'code', 'forbidden'),
+      ),
+    );
+    expect(upgrades, [true, false]);
+  });
+
   test(
-    'a terminal the panel refuses otherwise keeps the upgrade error',
+    'a terminal Mintyx v0.9.0 refuses with 501 asks for a newer one',
     () async {
       final upgrades = <bool>[];
       final api = await _terminalPanel(
-        _error(403, 'forbidden', 'this sign-in may only read'),
+        (status: 501, body: 'Not Implemented', contentType: 'text/plain'),
         upgrades,
+        plainGet: (
+          status: 426,
+          body: 'WebSocket protocol violation',
+          contentType: 'text/plain',
+        ),
       );
 
-      await expectLater(api.terminal(), throwsA(isA<WebSocketException>()));
-      expect(upgrades, [true, false]);
+      await expectLater(
+        api.terminal(),
+        throwsA(
+          isA<PanelException>().having(
+            (error) => error.isOutdated,
+            'isOutdated',
+            isTrue,
+          ),
+        ),
+      );
     },
   );
+
+  test(
+    'a refusal the panel does not explain keeps the upgrade error',
+    () async {
+      final upgrades = <bool>[];
+      final api = await _terminalPanel((
+        status: 502,
+        body: 'Bad Gateway',
+        contentType: 'text/plain',
+      ), upgrades);
+
+      await expectLater(api.terminal(), throwsA(isA<WebSocketException>()));
+    },
+  );
+
+  test('the terminal of a panel under a path asks under it', () async {
+    final paths = <String>[];
+    final api = await _terminalPanel(
+      _error(403, 'forbidden', 'no'),
+      [],
+      prefix: '/mintyx',
+      paths: paths,
+    );
+
+    await expectLater(api.terminal(), throwsA(isA<PanelException>()));
+    expect(paths, [
+      '/mintyx/api/status',
+      '/mintyx/api/terminal',
+      '/mintyx/api/terminal',
+    ]);
+  });
 
   test('errors never carry the token or private key', () {
     const errors = [

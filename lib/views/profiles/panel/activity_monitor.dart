@@ -13,6 +13,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 const _pollInterval = Duration(seconds: 2);
 const _capacity = 90;
 
+const _trafficTick = Duration(seconds: 30);
+
+const _trafficStale = Duration(seconds: 75);
+
 typedef _Sample = ({
   double cpu,
   double memory,
@@ -21,6 +25,47 @@ typedef _Sample = ({
   double down,
   PanelHostHealth? host,
 });
+
+/// The panel adds to its totals once a tick, so a rate holds until the next.
+class PanelTrafficRate {
+  int? _lastUp;
+  int? _lastDown;
+  DateTime? _changedAt;
+  var _up = 0.0;
+  var _down = 0.0;
+
+  double get up => _up;
+
+  double get down => _down;
+
+  void add(PanelStatus status, DateTime now) {
+    final lastUp = _lastUp;
+    final lastDown = _lastDown;
+    _lastUp = status.totalUp;
+    _lastDown = status.totalDown;
+    if (lastUp == null || lastDown == null) {
+      return;
+    }
+    final changedAt = _changedAt;
+    if (status.totalUp == lastUp && status.totalDown == lastDown) {
+      if (changedAt != null && now.difference(changedAt) > _trafficStale) {
+        _up = 0;
+        _down = 0;
+      }
+      return;
+    }
+    final elapsed =
+        (changedAt == null ? _trafficTick : now.difference(changedAt))
+            .inMilliseconds /
+        1000;
+    _changedAt = now;
+    if (elapsed <= 0) {
+      return;
+    }
+    _up = math.max(0, status.totalUp - lastUp) / elapsed;
+    _down = math.max(0, status.totalDown - lastDown) / elapsed;
+  }
+}
 
 /// The server's activity over the last few minutes. The view itself polls so
 /// closing the window stops the fast rhythm; while minimized its TickerMode
@@ -36,74 +81,37 @@ class PanelActivityMonitorView extends ConsumerStatefulWidget {
 }
 
 class _PanelActivityMonitorViewState
-    extends ConsumerState<PanelActivityMonitorView> {
-  Timer? _timer;
+    extends ConsumerState<PanelActivityMonitorView>
+    with WidgetsBindingObserver, ActivePollingMixin {
   final _samples = <_Sample>[];
   var _revision = 0;
-  var _asking = false;
   Object? _error;
-  int? _lastUp;
-  int? _lastDown;
-  DateTime? _lastStatusAt;
+  final _traffic = PanelTrafficRate();
 
   @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(_pollInterval, (_) => _sample());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(_sample());
-      }
-    });
-  }
+  Duration get pollInterval => _pollInterval;
 
   @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  bool get _visible =>
-      TickerMode.valuesOf(context).enabled &&
-      PageActivityScope.isActiveOf(context);
-
-  Future<void> _sample() async {
-    if (_asking || !mounted || !_visible) {
-      return;
-    }
-    _asking = true;
+  Future<void> poll(PollGuard isCurrent) async {
     try {
       final api = await ref.read(panelApiProvider(widget.serverId).future);
       final results = await Future.wait<Object>([
         api.hostHealth(),
         api.status(),
       ]);
-      if (!mounted) {
+      if (!mounted || !isCurrent()) {
         return;
       }
       final host = results[0] as PanelHostHealth;
-      final status = results[1] as PanelStatus;
-      final now = DateTime.now();
-      var up = 0.0;
-      var down = 0.0;
-      final elapsed = _lastStatusAt == null
-          ? 0.0
-          : now.difference(_lastStatusAt!).inMilliseconds / 1000;
-      if (_lastUp != null && elapsed > 0) {
-        up = math.max(0, status.totalUp - _lastUp!) / elapsed;
-        down = math.max(0, status.totalDown - _lastDown!) / elapsed;
-      }
-      _lastUp = status.totalUp;
-      _lastDown = status.totalDown;
-      _lastStatusAt = now;
+      _traffic.add(results[1] as PanelStatus, DateTime.now());
       setState(() {
         _error = null;
         _samples.add((
           cpu: panelHostCpuPercent(host) ?? 0,
           memory: panelHostMemoryPercent(host) ?? 0,
           disk: panelHostDiskPercent(host),
-          up: up,
-          down: down,
+          up: _traffic.up,
+          down: _traffic.down,
           host: host,
         ));
         if (_samples.length > _capacity) {
@@ -115,8 +123,6 @@ class _PanelActivityMonitorViewState
       if (mounted) {
         setState(() => _error = error);
       }
-    } finally {
-      _asking = false;
     }
   }
 

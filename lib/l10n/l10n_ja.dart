@@ -6968,6 +6968,16 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String panelAuditByKey(String name) {
+    return 'ログインキー: $name';
+  }
+
+  @override
+  String panelAuditRepeated(int count, String time) {
+    return '$count 回、最後は $time';
+  }
+
+  @override
   String get panelAuditByCli => 'サーバーのコマンドライン';
 
   @override
@@ -7158,6 +7168,33 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get panelAuditActionAppRestartFail => 'アプリの再起動に失敗';
+
+  @override
+  String get panelAuditActionLoginKeyAdd => 'ログインキーを追加';
+
+  @override
+  String get panelAuditActionLoginKeyExchange => 'トークンをログインキーに交換';
+
+  @override
+  String get panelAuditActionLoginKeyUpdate => 'ログインキーを変更';
+
+  @override
+  String get panelAuditActionLoginKeyRevoke => 'ログインキーを削除';
+
+  @override
+  String get panelAuditActionCertIssue => '証明書を発行';
+
+  @override
+  String get panelAuditActionCertIssueFail => '証明書の発行に失敗';
+
+  @override
+  String get panelAuditActionCertRenew => '証明書を更新';
+
+  @override
+  String get panelAuditActionCertRenewFail => '証明書の更新に失敗';
+
+  @override
+  String get panelAuditActionTerminalOpen => 'ターミナルを開く';
 
   @override
   String get panelSettingsGeneral => '接続とサブスクリプション';

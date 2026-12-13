@@ -136,6 +136,34 @@ void main() {
     );
   });
 
+  testWidgets('an entry the panel kept as one says how often and until '
+      'when, and a login key\'s session names the key', (tester) async {
+    final last = _at.add(const Duration(minutes: 40));
+    panels.audit = [
+      PanelAuditEntry(
+        id: 4,
+        at: _at,
+        action: 'terminal.open',
+        remoteIp: '198.51.100.4',
+        actor: 'key:laptop',
+        count: 3,
+        lastAt: last,
+      ),
+      PanelAuditEntry(id: 3, at: _at, action: 'loginkey.add', target: 'phone'),
+    ];
+    await pumpAudit(tester);
+    final l = currentAppLocalizations;
+
+    expect(find.text(l.panelAuditActionTerminalOpen), findsOneWidget);
+    expect(find.text(l.panelAuditByKey('laptop')), findsOneWidget);
+    expect(
+      find.text(l.panelAuditRepeated(3, last.toLocal().showFull)),
+      findsOneWidget,
+    );
+    expect(find.text(l.panelAuditActionLoginKeyAdd), findsOneWidget);
+    expect(find.textContaining('key:laptop'), findsNothing);
+  });
+
   testWidgets('earlier entries load a page at a time', (tester) async {
     panels.audit = [for (var id = 160; id > 100; id--) _entry(id)];
     await pumpAudit(tester);

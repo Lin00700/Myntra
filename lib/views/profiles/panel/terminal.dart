@@ -3,105 +3,123 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/panel_client.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:xterm2/xterm.dart';
 
-/// One shell of a server, carried by the panel's terminal WebSocket. The
-/// socket's close is also what makes the panel end the shell.
-class PanelTerminalView extends ConsumerStatefulWidget {
-  const PanelTerminalView({
-    super.key,
-    required this.serverId,
-    this.command = '',
-  });
-
-  final String serverId;
-  final String command;
-
-  @override
-  ConsumerState<PanelTerminalView> createState() => _PanelTerminalViewState();
-}
-
-class _PanelTerminalViewState extends ConsumerState<PanelTerminalView> {
-  late final Terminal _terminal;
-  WebSocket? _socket;
-  StreamSubscription<Object?>? _subscription;
-  final _pendingInput = StringBuffer();
-  final _pendingOutput = <int>[];
-  var _connected = false;
-  var _ended = false;
-  var _cols = 80;
-  var _rows = 24;
-
-  @override
-  void initState() {
-    super.initState();
-    _terminal = Terminal(
+/// One shell, carried by the panel's terminal WebSocket, whose close ends it.
+/// It outlives its view, so a window built anew finds it running.
+class PanelTerminalSession {
+  PanelTerminalSession({this.command = ''}) {
+    terminal = Terminal(
       maxLines: 5000,
       onOutput: _sendInput,
       onResize: _resized,
     );
-    unawaited(_connect());
+    // Holds back a character split across frames; bad UTF-8 shows as U+FFFD.
+    _output = const Utf8Decoder(allowMalformed: true).startChunkedConversion(
+      StringConversionSink.fromStringSink(_TerminalSink(terminal)),
+    );
   }
 
-  @override
+  final String command;
+  late final Terminal terminal;
+  late final ByteConversionSink _output;
+  WebSocket? _socket;
+  StreamSubscription<Object?>? _subscription;
+  final _pendingInput = StringBuffer();
+  var _started = false;
+  var _connected = false;
+  var _ended = false;
+  var _disposed = false;
+  var _cols = 80;
+  var _rows = 24;
+
+  void start(Future<PanelApi> Function() api) {
+    if (_started) {
+      return;
+    }
+    _started = true;
+    unawaited(_connect(api));
+  }
+
   void dispose() {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+    _ended = true;
     unawaited(_subscription?.cancel() ?? Future.value());
     unawaited(_socket?.close() ?? Future.value());
-    super.dispose();
   }
 
   void _sendInput(String data) {
-    final socket = _socket;
-    if (!_connected || socket == null) {
+    if (_ended) {
+      return;
+    }
+    if (!_connected) {
       _pendingInput.write(data);
       return;
     }
-    socket.add(utf8.encode(data));
+    _send(utf8.encode(data));
+  }
+
+  /// The panel may have closed the socket before its end reached [_received].
+  void _send(Object data) {
+    try {
+      _socket?.add(data);
+    } on StateError {
+      _ended = true;
+    }
   }
 
   void _resized(int cols, int rows, int pixelWidth, int pixelHeight) {
     _cols = cols;
     _rows = rows;
-    if (!_connected) {
+    if (!_connected || _ended) {
       return;
     }
-    _socket?.add(jsonEncode({'type': 'resize', 'cols': cols, 'rows': rows}));
+    _send(jsonEncode({'type': 'resize', 'cols': cols, 'rows': rows}));
   }
 
-  Future<void> _connect() async {
+  Future<void> _connect(Future<PanelApi> Function() openApi) async {
     try {
-      final api = await ref.read(panelApiProvider(widget.serverId).future);
+      final api = await openApi();
+      final cols = _cols;
+      final rows = _rows;
       final socket = await api.terminal(
-        command: widget.command,
-        cols: _cols,
-        rows: _rows,
+        command: command,
+        cols: cols,
+        rows: rows,
       );
-      if (!mounted) {
+      if (_disposed) {
         unawaited(socket.close());
         return;
       }
       _socket = socket;
       _connected = true;
+      if (_cols != cols || _rows != rows) {
+        _send(jsonEncode({'type': 'resize', 'cols': _cols, 'rows': _rows}));
+      }
       if (_pendingInput.isNotEmpty) {
-        socket.add(utf8.encode(_pendingInput.toString()));
+        _send(utf8.encode(_pendingInput.toString()));
         _pendingInput.clear();
       }
       _subscription = socket.listen(
         _received,
         onError: (Object error) =>
-            _closed(userFacingErrorMessage(error, context.appLocalizations)),
+            _closed(userFacingErrorMessage(error, currentAppLocalizations)),
         onDone: () {
           if (!_ended) {
-            _closed(context.appLocalizations.panelTerminalClosed);
+            _closed(currentAppLocalizations.panelTerminalClosed);
           }
         },
       );
     } catch (error) {
-      if (mounted) {
-        _closed(userFacingErrorMessage(error, context.appLocalizations));
+      if (!_disposed) {
+        _closed(userFacingErrorMessage(error, currentAppLocalizations));
       }
     }
   }
@@ -112,39 +130,18 @@ class _PanelTerminalViewState extends ConsumerState<PanelTerminalView> {
         final control = jsonDecode(event);
         if (control case {'type': 'exit', 'code': final code}) {
           _ended = true;
-          _terminal.write(
-            '\r\n\x1b[2m${context.appLocalizations.panelTerminalExited(code is int ? code : -1)}\x1b[0m\r\n',
+          terminal.write(
+            '\r\n\x1b[2m${currentAppLocalizations.panelTerminalExited(code is int ? code : -1)}\x1b[0m\r\n',
           );
-          return;
         }
       } on FormatException {
         // A control message the panel does not recognize is not terminal output.
-        return;
       }
       return;
     }
-    if (event is! List<int>) {
-      return;
+    if (event is List<int>) {
+      _output.add(event);
     }
-    _pendingOutput.addAll(event);
-    var take = _pendingOutput.length;
-    String decoded = '';
-    while (take > 0) {
-      try {
-        decoded = utf8.decode(_pendingOutput.sublist(0, take));
-        break;
-      } on FormatException {
-        take--;
-      }
-    }
-    if (take == 0) {
-      if (_pendingOutput.length > 8) {
-        _pendingOutput.clear();
-      }
-      return;
-    }
-    _pendingOutput.removeRange(0, take);
-    _terminal.write(decoded);
   }
 
   void _closed(String message) {
@@ -152,7 +149,43 @@ class _PanelTerminalViewState extends ConsumerState<PanelTerminalView> {
       return;
     }
     _ended = true;
-    _terminal.write('\r\n\x1b[31m$message\x1b[0m\r\n');
+    terminal.write('\r\n\x1b[31m$message\x1b[0m\r\n');
+  }
+}
+
+/// Shows [session], or else a shell of its own running [command].
+class PanelTerminalView extends ConsumerStatefulWidget {
+  const PanelTerminalView({
+    super.key,
+    required this.serverId,
+    this.command = '',
+    this.session,
+  });
+
+  final String serverId;
+  final String command;
+  final PanelTerminalSession? session;
+
+  @override
+  ConsumerState<PanelTerminalView> createState() => _PanelTerminalViewState();
+}
+
+class _PanelTerminalViewState extends ConsumerState<PanelTerminalView> {
+  late final PanelTerminalSession _session =
+      widget.session ?? PanelTerminalSession(command: widget.command);
+
+  @override
+  void initState() {
+    super.initState();
+    _session.start(() => ref.read(panelApiProvider(widget.serverId).future));
+  }
+
+  @override
+  void dispose() {
+    if (widget.session == null) {
+      _session.dispose();
+    }
+    super.dispose();
   }
 
   @override
@@ -160,11 +193,30 @@ class _PanelTerminalViewState extends ConsumerState<PanelTerminalView> {
     return ColoredBox(
       color: TerminalThemes.defaultTheme.background,
       child: TerminalView(
-        _terminal,
+        _session.terminal,
         theme: TerminalThemes.defaultTheme,
         padding: const EdgeInsets.all(8),
         autofocus: true,
       ),
     );
   }
+}
+
+class _TerminalSink implements StringSink {
+  _TerminalSink(this._terminal);
+
+  final Terminal _terminal;
+
+  @override
+  void write(Object? object) => _terminal.write('$object');
+
+  @override
+  void writeAll(Iterable<Object?> objects, [String separator = '']) =>
+      write(objects.join(separator));
+
+  @override
+  void writeCharCode(int charCode) => write(String.fromCharCode(charCode));
+
+  @override
+  void writeln([Object? object = '']) => write('$object\n');
 }

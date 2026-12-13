@@ -569,7 +569,7 @@ class _PanelAppViewState extends ConsumerState<PanelAppView>
     if (open.kind == 'web') {
       await panelRun(() async {
         final api = await ref.read(panelApiProvider(serverId).future);
-        await launchUrl(await api.openPortForward(open.port));
+        await launchUrl(await api.openApp(app.id));
       });
     }
   }
