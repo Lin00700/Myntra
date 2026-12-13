@@ -2,6 +2,24 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "2.3.1",
+      "tag": "v2.3.1",
+      "date": "2026-12-12",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "77803fc",
+              "scope": "panel",
+              "text": "On the server desktop, terminals stay open across server switches and Refresh, typing goes to the front window, installed web apps open again, and the menu bar and Activity Monitor keep their readings current"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "2.3.0",
       "tag": "v2.3.0",
       "date": "2026-12-12",

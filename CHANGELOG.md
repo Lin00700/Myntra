@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.3.1 (2026-12-12)
+
+**Bug Fixes**
+
+- **panel** On the server desktop, terminals stay open across server switches and Refresh, typing goes to the front window, installed web apps open again, and the menu bar and Activity Monitor keep their readings current (77803fc)
+
 ## v2.3.0 (2026-12-12)
 
 **Features**
