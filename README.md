@@ -85,8 +85,9 @@ automatically**. Tap the banner that appears once a line is made to use it on th
   revealing your real IP, open that server's **Manage › Panel settings** and turn it off under **Traffic rules**; if
   traffic passes through a relay, turn it off on every Mintyx server along the way. **China direct** opens them too,
   but those sites then see your real IP, including when an AI agent on this computer visits them.
-- **A server reads Needs pairing again.** Open the deployer, connect to that server, leave the client on Myntra and
-  click **Deploy**. An already deployed panel keeps its accounts and lines; it is only paired with Myntra again.
+- **A server reads Needs pairing again.** Open the deployer, connect to that server with the address and SSH port
+  Myntra shows, leave the client on Myntra, tick **Re-pair only** and click **Deploy**. The panel keeps its accounts,
+  lines and visitors; it is only paired with Myntra again.
 
 ## Features
 
@@ -120,8 +121,11 @@ automatically**. Tap the banner that appears once a line is made to use it on th
   server by pasting a share link.
 - **Your own servers, managed in Myntra.** Servers deployed and paired with [Mintyx](https://github.com/Link2theWorld/mintyx)
   appear in Profiles › Servers. The overview says whether a server is fine and what needs fixing, and its lines,
-  visitors, exits and routing, apps, attack records and logs are managed there too, with no browser. On a Mac, sign
-  in to panels with a login key and Touch ID; backups can carry the server pairings, sealed with a backup password.
+  visitors, exits and routing, apps, attack records and logs are managed there too, with no browser. On a wide
+  window each server is a desktop like macOS, where each function and each of the server's apps opens in its own
+  window and Activity Monitor charts CPU, memory, disk and network use; on Mintyx v0.9.1 or later the desktop also
+  opens terminals and starts installed software from its icon. On a Mac, sign in to panels with a login key and
+  Touch ID; backups can carry the server pairings, sealed with a backup password.
 
 ## How the leak protection works
 
