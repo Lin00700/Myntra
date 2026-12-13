@@ -6883,6 +6883,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get panelAppDescHtop => '터미널에서 CPU, 메모리, 프로세스 사용량을 보여 줍니다.';
 
   @override
+  String get panelAppDescFail2ban =>
+      'SSH 비밀번호를 계속 추측하는 IP를 막습니다. 기본 설정에서는 10분 안에 로그인에 5번 실패한 IP가 10분 동안 SSH에 접속할 수 없습니다. SSH만 지키고 라인은 대상이 아닙니다. 직접 비밀번호를 여러 번 틀려도 막히니, 그때는 10분 기다리세요.';
+
+  @override
   String get panelAppDescClaudeCode =>
       '터미널에서 쓰는 Anthropic의 코딩 에이전트입니다. 설치한 뒤 SSH로 서버에 접속해 claude를 실행하고 로그인하세요.';
 

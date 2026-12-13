@@ -2004,6 +2004,7 @@
   "panelAppDescVnstat": "서버 전체의 트래픽을 일별·월별로 집계합니다.",
   "panelAppDescIperf3": "이 서버와 다른 컴퓨터 사이의 대역폭을 측정합니다.",
   "panelAppDescHtop": "터미널에서 CPU, 메모리, 프로세스 사용량을 보여 줍니다.",
+  "panelAppDescFail2ban": "SSH 비밀번호를 계속 추측하는 IP를 막습니다. 기본 설정에서는 10분 안에 로그인에 5번 실패한 IP가 10분 동안 SSH에 접속할 수 없습니다. SSH만 지키고 라인은 대상이 아닙니다. 직접 비밀번호를 여러 번 틀려도 막히니, 그때는 10분 기다리세요.",
   "panelAppDescClaudeCode": "터미널에서 쓰는 Anthropic의 코딩 에이전트입니다. 설치한 뒤 SSH로 서버에 접속해 claude를 실행하고 로그인하세요.",
   "panelAppDescCodex": "터미널에서 쓰는 OpenAI의 코딩 에이전트로, ChatGPT 계정으로 로그인할 수 있습니다. 설치한 뒤 SSH로 서버에 접속해 codex를 실행하세요.",
   "panelAppDescHermesAgent": "Nous Research의 오픈 소스 에이전트로, Telegram 같은 채팅 앱에서도 쓸 수 있습니다. 설치한 뒤 SSH로 서버에 접속해 hermes setup을 실행해 설정하세요. 채팅 앱에서 늘 쓰려면 hermes gateway install도 실행하세요.",

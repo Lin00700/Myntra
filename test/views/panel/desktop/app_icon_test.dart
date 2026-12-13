@@ -51,6 +51,7 @@ void main() {
       'vnstat': PanelIconArt.vnstat,
       'iperf3': PanelIconArt.iperf3,
       'htop': PanelIconArt.htop,
+      'fail2ban': PanelIconArt.fail2ban,
       'claude-code': PanelIconArt.claude,
       'hermes-agent': PanelIconArt.hermes,
       'codex': PanelIconArt.chatgpt,
