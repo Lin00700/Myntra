@@ -1052,6 +1052,49 @@ void main() {
       expect(find.byType(PanelWindowView), findsNothing);
     });
 
+    testWidgets('reopening the desktop restores the normal windows, not the '
+        'show-all-windows tiles', (tester) async {
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+      await tester.tap(_onDock(l.panelVisitors));
+      await tester.pumpAndSettle();
+      await tester.tap(_onDock(l.panelLines));
+      await tester.pumpAndSettle();
+      final visitors = _window(tester, _visitors).frame.value;
+      final lines = _window(tester, _lines).frame.value;
+      await _control(tester, _lines, l.panelDesktopZoom);
+
+      await openPanelMenu(tester, l.panelDesktopWindow);
+      await tester.tap(find.text(l.panelDesktopTileWindows));
+      await tester.pumpAndSettle();
+      expect(_windows(tester).isTiled, isTrue);
+      expect(
+        _window(tester, _visitors).frame.value,
+        isNot(rectMoreOrLessEquals(visitors)),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(pumpEventQueue);
+      final layout = await preferences.getPanelWindowLayout('tokyo');
+      await pumpOpsPage(
+        tester,
+        panels,
+        PanelServerView(serverId: 'tokyo'),
+        servers: _servers,
+        size: _desktop,
+        preferenceValues: {'$panelWindowLayoutKey.tokyo': json.encode(layout)},
+      );
+
+      expect(_windows(tester).isTiled, isFalse);
+      expect(
+        _window(tester, _visitors).frame.value,
+        rectMoreOrLessEquals(visitors),
+      );
+      expect(_window(tester, _lines).isZoomed, isTrue);
+      await _control(tester, _lines, l.panelDesktopZoom);
+      expect(_window(tester, _lines).frame.value, rectMoreOrLessEquals(lines));
+    });
+
     testWidgets('a desktop opened anew restores the server\'s saved windows '
         'and leaves out software since uninstalled', (tester) async {
       Future<void> pumpNew([Map<String, Object> values = const {}]) =>
