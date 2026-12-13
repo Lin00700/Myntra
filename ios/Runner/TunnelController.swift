@@ -71,11 +71,14 @@ final class TunnelController {
     func start() {
         isRunRequested = true
         whenLoaded { [self] in
-            guard isRunRequested, phase == .idle, !connected else {
+            guard isRunRequested, phase == .idle else {
                 return
             }
             if stopRequested {
                 restart = true
+                return
+            }
+            guard !connected else {
                 return
             }
             attempt += 1
