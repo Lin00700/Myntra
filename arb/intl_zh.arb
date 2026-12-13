@@ -2004,6 +2004,7 @@
   "panelAppDescVnstat": "按天、按月统计整台服务器网卡的流量。",
   "panelAppDescIperf3": "测速工具，用来测服务器和另一台机器之间的带宽。",
   "panelAppDescHtop": "在终端里看 CPU、内存和进程的占用。",
+  "panelAppDescFail2ban": "拦住反复猜 SSH 密码的 IP：默认 10 分钟内登录失败 5 次，这个 IP 就有 10 分钟连不上 SSH。只管 SSH，不管线路。自己输错太多次也会被拦住，等 10 分钟就好。",
   "panelAppDescClaudeCode": "Anthropic 的编程智能体，在终端里使用。装好后用 SSH 登录服务器，运行 claude 登录账号。",
   "panelAppDescCodex": "OpenAI 的编程智能体，在终端里使用，可以用 ChatGPT 账号登录。装好后用 SSH 登录服务器，运行 codex。",
   "panelAppDescHermesAgent": "Nous Research 的开源智能体，也能在 Telegram 等聊天软件里用。装好后用 SSH 登录服务器，运行 hermes setup 完成设置；要在聊天软件里一直能用，再运行 hermes gateway install。",

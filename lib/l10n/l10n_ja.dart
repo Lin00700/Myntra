@@ -6798,6 +6798,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get panelAppDescHtop => 'CPU・メモリ・プロセスの使用状況をターミナルで表示します。';
 
   @override
+  String get panelAppDescFail2ban =>
+      'SSH のパスワードを何度も試す IP を締め出します。初期設定では、10 分以内にログインに 5 回失敗した IP は 10 分間 SSH に接続できません。見張るのは SSH だけで、ラインは対象外です。自分で何度も入力を間違えた場合も締め出されるので、10 分待ってください。';
+
+  @override
   String get panelAppDescClaudeCode =>
       'ターミナルで使う Anthropic のコーディングエージェントです。インストール後は SSH でサーバーに接続し、claude を実行してサインインします。';
 

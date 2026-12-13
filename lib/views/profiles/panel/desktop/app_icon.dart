@@ -25,6 +25,7 @@ enum PanelIconArt {
   vnstat,
   iperf3,
   htop,
+  fail2ban,
   claude,
   hermes,
   chatgpt,
@@ -40,6 +41,7 @@ PanelIconArt? panelSoftwareArt(String id) => switch (id) {
   'vnstat' => PanelIconArt.vnstat,
   'iperf3' => PanelIconArt.iperf3,
   'htop' => PanelIconArt.htop,
+  'fail2ban' => PanelIconArt.fail2ban,
   'claude-code' => PanelIconArt.claude,
   'hermes-agent' => PanelIconArt.hermes,
   'codex' => PanelIconArt.chatgpt,
@@ -296,6 +298,7 @@ _Drawing _drawingOf(PanelIconArt art, {required bool compact}) =>
       PanelIconArt.vnstat => _vnstat(compact),
       PanelIconArt.iperf3 => _iperf3(compact),
       PanelIconArt.htop => _htop(compact),
+      PanelIconArt.fail2ban => _fail2ban(compact),
       PanelIconArt.claude => _claude(compact),
       PanelIconArt.hermes => _whitePlate,
       PanelIconArt.chatgpt => _chatgpt(compact),
@@ -1005,6 +1008,20 @@ _Drawing _htop(bool compact) {
     for (final MapEntry(key: color, value: path) in inks.entries)
       _Mark(path, _fill(color), casts: false),
   ], lift: 0);
+}
+
+_Drawing _fail2ban(bool compact) {
+  final bar = Rect.fromCenter(
+    center: _middle,
+    width: 420,
+    height: compact ? 150 : 124,
+  );
+  return _Drawing(_white, const Color(0xFFE1E4EA), [
+    _Mark(
+      _minus(_disc(_middle, 300), _pill(bar)),
+      _ink(const Color(0xFFFF5A4F), const Color(0xFFCF1C2C)),
+    ),
+  ], lift: 0.12);
 }
 
 Path _ray(

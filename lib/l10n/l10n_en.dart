@@ -7219,6 +7219,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Shows CPU, memory and process usage in a terminal.';
 
   @override
+  String get panelAppDescFail2ban =>
+      'Shuts out addresses that keep guessing SSH passwords: by default, 5 failed logins within 10 minutes keep an address off SSH for 10 minutes. It watches SSH only, not the lines. Get your own password wrong too often and you are shut out as well; wait 10 minutes.';
+
+  @override
   String get panelAppDescClaudeCode =>
       'Anthropic\'s coding agent for the terminal. Once installed, connect to the server over SSH and run claude to sign in.';
 

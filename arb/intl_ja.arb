@@ -2004,6 +2004,7 @@
   "panelAppDescVnstat": "サーバー全体の通信量を日ごと・月ごとに集計します。",
   "panelAppDescIperf3": "このサーバーと別のマシンの間の帯域幅を測定します。",
   "panelAppDescHtop": "CPU・メモリ・プロセスの使用状況をターミナルで表示します。",
+  "panelAppDescFail2ban": "SSH のパスワードを何度も試す IP を締め出します。初期設定では、10 分以内にログインに 5 回失敗した IP は 10 分間 SSH に接続できません。見張るのは SSH だけで、ラインは対象外です。自分で何度も入力を間違えた場合も締め出されるので、10 分待ってください。",
   "panelAppDescClaudeCode": "ターミナルで使う Anthropic のコーディングエージェントです。インストール後は SSH でサーバーに接続し、claude を実行してサインインします。",
   "panelAppDescCodex": "ターミナルで使う OpenAI のコーディングエージェントです。ChatGPT アカウントでサインインできます。インストール後は SSH でサーバーに接続し、codex を実行します。",
   "panelAppDescHermesAgent": "Nous Research のオープンソースのエージェントです。Telegram などのチャットアプリからも使えます。インストール後は SSH でサーバーに接続し、hermes setup を実行して設定します。チャットアプリからいつでも使えるようにするには、続けて hermes gateway install を実行します。",

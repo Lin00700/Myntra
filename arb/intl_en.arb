@@ -3066,6 +3066,7 @@
   "panelAppDescVnstat": "Keeps daily and monthly traffic totals for the whole server.",
   "panelAppDescIperf3": "Measures the bandwidth between this server and another machine.",
   "panelAppDescHtop": "Shows CPU, memory and process usage in a terminal.",
+  "panelAppDescFail2ban": "Shuts out addresses that keep guessing SSH passwords: by default, 5 failed logins within 10 minutes keep an address off SSH for 10 minutes. It watches SSH only, not the lines. Get your own password wrong too often and you are shut out as well; wait 10 minutes.",
   "panelAppDescClaudeCode": "Anthropic's coding agent for the terminal. Once installed, connect to the server over SSH and run claude to sign in.",
   "panelAppDescCodex": "OpenAI's coding agent for the terminal; it accepts a ChatGPT account. Once installed, connect to the server over SSH and run codex.",
   "panelAppDescHermesAgent": "An open-source agent from Nous Research that you can also reach from chat apps like Telegram. Once installed, connect to the server over SSH and run hermes setup to set it up; to keep it running for chat apps, also run hermes gateway install.",

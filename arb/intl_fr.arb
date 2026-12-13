@@ -2004,6 +2004,7 @@
   "panelAppDescVnstat": "Comptabilise le trafic de tout le serveur par jour et par mois.",
   "panelAppDescIperf3": "Mesure la bande passante entre ce serveur et une autre machine.",
   "panelAppDescHtop": "Affiche l’utilisation du processeur, de la mémoire et des processus dans un terminal.",
+  "panelAppDescFail2ban": "Bloque les adresses qui essaient sans cesse de deviner le mot de passe SSH : par défaut, 5 échecs de connexion en 10 minutes empêchent une adresse d’accéder à SSH pendant 10 minutes. Ne surveille que SSH, pas les lignes. Si vous vous trompez vous-même trop souvent, vous êtes aussi bloqué ; attendez 10 minutes.",
   "panelAppDescClaudeCode": "L’agent de programmation d’Anthropic, à utiliser dans un terminal. Une fois installé, connectez-vous au serveur en SSH et lancez claude pour vous identifier.",
   "panelAppDescCodex": "L’agent de programmation d’OpenAI, à utiliser dans un terminal ; il accepte un compte ChatGPT. Une fois installé, connectez-vous au serveur en SSH et lancez codex.",
   "panelAppDescHermesAgent": "Agent open source de Nous Research, joignable aussi depuis des messageries comme Telegram. Une fois installé, connectez-vous au serveur en SSH et lancez hermes setup pour le configurer, puis hermes gateway install pour qu'il reste joignable depuis les messageries.",

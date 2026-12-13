@@ -12138,6 +12138,12 @@ abstract class AppLocalizations {
   /// **'Shows CPU, memory and process usage in a terminal.'**
   String get panelAppDescHtop;
 
+  /// No description provided for @panelAppDescFail2ban.
+  ///
+  /// In en, this message translates to:
+  /// **'Shuts out addresses that keep guessing SSH passwords: by default, 5 failed logins within 10 minutes keep an address off SSH for 10 minutes. It watches SSH only, not the lines. Get your own password wrong too often and you are shut out as well; wait 10 minutes.'**
+  String get panelAppDescFail2ban;
+
   /// No description provided for @panelAppDescClaudeCode.
   ///
   /// In en, this message translates to:

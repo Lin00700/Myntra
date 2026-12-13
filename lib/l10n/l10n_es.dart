@@ -7281,6 +7281,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Muestra el uso de CPU, memoria y procesos en una terminal.';
 
   @override
+  String get panelAppDescFail2ban =>
+      'Bloquea las direcciones que intentan adivinar la contraseña de SSH una y otra vez: de forma predeterminada, 5 inicios de sesión fallidos en 10 minutos impiden a una dirección usar SSH durante 10 minutos. Solo vigila SSH, no las líneas. Si tú mismo te equivocas demasiadas veces, también quedas bloqueado; espera 10 minutos.';
+
+  @override
   String get panelAppDescClaudeCode =>
       'El agente de programación de Anthropic para la terminal. Una vez instalado, conéctate al servidor por SSH y ejecuta claude para iniciar sesión.';
 

@@ -6693,6 +6693,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get panelAppDescHtop => '在终端里看 CPU、内存和进程的占用。';
 
   @override
+  String get panelAppDescFail2ban =>
+      '拦住反复猜 SSH 密码的 IP：默认 10 分钟内登录失败 5 次，这个 IP 就有 10 分钟连不上 SSH。只管 SSH，不管线路。自己输错太多次也会被拦住，等 10 分钟就好。';
+
+  @override
   String get panelAppDescClaudeCode =>
       'Anthropic 的编程智能体，在终端里使用。装好后用 SSH 登录服务器，运行 claude 登录账号。';
 
