@@ -276,17 +276,23 @@ class PanelWindows extends ChangeNotifier {
   /// The layout to restore after Myntra starts again, frontmost last. A
   /// zoomed frame saves the frame zooming returns to, not the desktop-filling
   /// one every window shares.
-  List<Map<String, Object?>> snapshot() => [
-    for (final window in _windows)
-      if (!window.isClosing)
-        if (_appToJson(window.app) case final app?)
-          {
-            'app': app,
-            'frame': _frameToJson(window._unzoomed ?? window.frame.value),
-            'zoomed': window.isZoomed,
-            'minimized': window.isMinimized,
-          },
-  ];
+  List<Map<String, Object?>> snapshot() {
+    final layout = <Map<String, Object?>>[];
+    for (final window in _windows) {
+      if (window.isClosing) continue;
+      final app = _appToJson(window.app);
+      if (app == null) continue;
+      final before = _untiled[window];
+      final unzoomed = before == null ? window._unzoomed : before.unzoomed;
+      layout.add({
+        'app': app,
+        'frame': _frameToJson(unzoomed ?? before?.frame ?? window.frame.value),
+        'zoomed': unzoomed != null,
+        'minimized': window.isMinimized,
+      });
+    }
+    return layout;
+  }
 
   /// Restores a saved layout behind anything the user already opened.
   /// Software windows whose server no longer installs the software are left
