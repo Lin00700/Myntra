@@ -34,6 +34,10 @@ abstract mixin class ServiceListener {
   void onServiceEvent(CoreEvent event) {}
 
   void onServiceStopped([ServiceStartFailure? failure]) {}
+
+  /// iOS answers Core calls from the tunnel's Core while the tunnel is up and
+  /// from the app's own Core otherwise; [tunnel] names the one answering now.
+  void onCoreChanged({required bool tunnel}) {}
 }
 
 class Service {
@@ -82,6 +86,13 @@ class Service {
             (listener) => listener.onServiceStopped(failure),
           );
           break;
+        case 'coreChanged':
+          final tunnel = call.arguments == true;
+          _dispatch(
+            'Core change',
+            (listener) => listener.onCoreChanged(tunnel: tunnel),
+          );
+          break;
         default:
           throw MissingPluginException();
       }
@@ -115,7 +126,7 @@ class Service {
         deliver(listener);
       } catch (error) {
         commonPrint.log(
-          'Unable to dispatch Android $label: $error',
+          'Unable to dispatch service $label: $error',
           logLevel: LogLevel.error,
         );
       }
@@ -174,4 +185,4 @@ class Service {
   }
 }
 
-Service? get service => system.isAndroid ? Service() : null;
+Service? get service => system.isMobile ? Service() : null;

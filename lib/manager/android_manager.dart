@@ -40,6 +40,10 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
       if (prev != next) {
         debouncer.call(FunctionTag.saveSharedFile, () async {
           await preferences.saveShareState(next);
+          // The tunnel cannot read these preferences, only the App Group.
+          if (system.isIOS) {
+            await service?.syncState(next);
+          }
         }, duration: const Duration(seconds: 1));
         if (prev?.needSyncSharedState != next.needSyncSharedState) {
           service?.syncState(next.needSyncSharedState);
@@ -86,6 +90,12 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
       dialogs.showBanner(failure.label, level: BannerLevel.error);
     }
     super.onServiceStopped(failure);
+  }
+
+  @override
+  void onCoreChanged({required bool tunnel}) {
+    unawaited(ref.read(setupActionProvider.notifier).adoptCore(tunnel: tunnel));
+    super.onCoreChanged(tunnel: tunnel);
   }
 
   @override

@@ -138,7 +138,7 @@ class CoreLib extends CoreHandlerInterface {
     _connectedCompleter = Completer<bool>();
     final stopped = await _service?.shutdown() ?? true;
     if (!stopped) {
-      throw StateError('Android Core service shutdown failed');
+      throw StateError('The Core service did not shut down');
     }
     return CoreLifecycleResult(
       revision: revision,
@@ -158,14 +158,22 @@ class CoreLib extends CoreHandlerInterface {
   }
 
   // The service opens and closes the Core's listeners itself and reports a run
-  // that ends, so once it takes the command the Core's own answer is moot.
+  // that ends, so once it takes the command the Core's own answer is moot. On
+  // iOS the tunnel runs its own Core, which reads the shared state as it
+  // starts, and the app's Core never listens: it would hold the tunnel's ports.
   @override
   Future<void> startListener() async {
-    await _ignoreUnanswered(super.startListener);
+    if (system.isIOS) {
+      await _service!.syncState(
+        globalState.container.read(sharedStateProvider),
+      );
+    } else {
+      await _ignoreUnanswered(super.startListener);
+    }
     if (!await _service!.start()) {
       throw const CoreMethodException(
         code: 'service_refused',
-        message: 'The Android service did not start',
+        message: 'The VPN service did not start',
       );
     }
   }
@@ -173,11 +181,13 @@ class CoreLib extends CoreHandlerInterface {
   @override
   Future<void> stopListener() async {
     final serviceStopped = await _service!.stop();
-    await _ignoreUnanswered(super.stopListener);
+    if (!system.isIOS) {
+      await _ignoreUnanswered(super.stopListener);
+    }
     if (!serviceStopped) {
       throw const CoreMethodException(
         code: 'service_refused',
-        message: 'The Android service did not stop',
+        message: 'The VPN service did not stop',
       );
     }
   }
@@ -231,4 +241,4 @@ class CoreLib extends CoreHandlerInterface {
   }
 }
 
-CoreLib? get coreLib => system.isAndroid ? CoreLib() : null;
+CoreLib? get coreLib => system.isMobile ? CoreLib() : null;

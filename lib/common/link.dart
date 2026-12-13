@@ -84,7 +84,7 @@ class LinkManager {
 
   @visibleForTesting
   Stream<Uri> Function() uriLinkStream = () =>
-      Platform.isAndroid ? androidLinks() : desktopLinks();
+      Platform.isAndroid || Platform.isIOS ? androidLinks() : desktopLinks();
 
   /// [panelCallBack] gets a `myntra://panel` link whole, token included.
   /// [pairCallBack] fires for `myntra://pair` with all query parameters ignored.

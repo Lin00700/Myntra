@@ -31,6 +31,13 @@ class _RecordingStopListener with ServiceListener {
   }
 }
 
+class _RecordingCoreListener with ServiceListener {
+  final changes = <bool>[];
+
+  @override
+  void onCoreChanged({required bool tunnel}) => changes.add(tunnel);
+}
+
 class _ThrowingListener with ServiceListener {
   var called = false;
 
@@ -262,6 +269,23 @@ void main() {
 
       expect(listener.stops, 1);
     });
+  });
+
+  test('a Core change names whether the tunnel answers now', () async {
+    final listener = _RecordingCoreListener();
+    Service().addListener(listener);
+    addTearDown(() => Service().removeListener(listener));
+
+    for (final tunnel in [true, false]) {
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            channelName,
+            codec.encodeMethodCall(MethodCall('coreChanged', tunnel)),
+            null,
+          );
+    }
+
+    expect(listener.changes, [true, false]);
   });
 
   group('getRunTime', () {

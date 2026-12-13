@@ -1,5 +1,6 @@
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:io' as io show exit;
 import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
@@ -38,6 +39,11 @@ class System {
 
   bool get isAndroid => Platform.isAndroid;
 
+  bool get isIOS => Platform.isIOS;
+
+  /// The platforms that load the Core in-process and run it under a VPN.
+  bool get isMobile => isAndroid || isIOS;
+
   bool get isLinux => Platform.isLinux;
 
   bool get isTV => _isTV;
@@ -61,7 +67,7 @@ class System {
     }
   }
 
-  /// The OS major version: the API level on Android, the macOS major
+  /// The OS major version: the API level on Android, the macOS or iOS major
   /// version, 10 on Windows 10 and 11 alike, and 0 elsewhere.
   Future<int> init() async {
     if (isAndroid) {
@@ -69,7 +75,17 @@ class System {
       _isTV = info.isTelevision;
       return info.sdkInt;
     }
+    if (isIOS) {
+      return iOSMajorVersion(Platform.operatingSystemVersion);
+    }
     return rust_api.osMajorVersion();
+  }
+
+  /// Reads `Version 18.2 (Build 22C152)`, the form iOS reports.
+  @visibleForTesting
+  static int iOSMajorVersion(String operatingSystemVersion) {
+    final match = RegExp(r'(\d+)').firstMatch(operatingSystemVersion);
+    return int.tryParse(match?.group(1) ?? '') ?? 0;
   }
 
   Future<AppExitInfo?> lastExitInfo() async {
@@ -348,7 +364,7 @@ class System {
   }
 
   Future<AuthorizeCode> authorizeCore({required String prompt}) async {
-    if (system.isAndroid) {
+    if (system.isMobile) {
       return AuthorizeCode.unavailable;
     }
     if (_refusesAdminPrompt()) return AuthorizeCode.unavailable;
@@ -436,9 +452,13 @@ class System {
     await app?.moveTaskToBack();
   }
 
+  /// iOS has no activity to finish, so the app would stay up with its Core
+  /// closed.
   Future<void> exit() async {
     if (system.isAndroid) {
       await SystemNavigator.pop();
+    } else if (system.isIOS) {
+      io.exit(0);
     }
   }
 }

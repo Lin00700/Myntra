@@ -174,6 +174,22 @@ class SetupAction extends _$SetupAction {
   @protected
   Future<DateTime?> serviceStartTime() async => service?.getRunTime();
 
+  /// The tunnel's Core starts on the profile last saved for it, which pushing
+  /// again only rebuilds; the app's Core missed whatever went to the tunnel. A
+  /// tunnel connected from Settings joins the run.
+  Future<void> adoptCore({required bool tunnel}) async {
+    if (!tunnel) {
+      await globalState.safeRun(() => applyProfile(force: true, silence: true));
+      return;
+    }
+    if (!ref.read(isStartProvider)) {
+      await setRunning(true);
+    }
+    globalState.lastConfigMd5 = await preferences.getAppliedConfigMd5();
+    await globalState.safeRun(() => applyProfile(silence: true));
+    await ref.read(proxiesActionProvider.notifier).updateGroups();
+  }
+
   Future<void> initStatus() async {
     if (_initialRun == null) {
       await _restoreStatus();
@@ -986,10 +1002,14 @@ class SetupAction extends _$SetupAction {
     _appliedInputs = null;
     globalState.lastConfigMd5 = null;
     globalState.lastConfigCounts = null;
-    if (system.isAndroid) {
+    if (system.isMobile) {
       await ref.read(vpnOptionsProvider.future);
-      await preferences.saveShareState(ref.read(sharedStateProvider));
+      final sharedState = ref.read(sharedStateProvider);
+      await preferences.saveShareState(sharedState);
       await preferences.saveAppliedConfigMd5(null);
+      if (system.isIOS) {
+        await service?.syncState(sharedState);
+      }
     }
     // Recaptured so _start's catch can roll back after safeRun swallows it.
     (Object, StackTrace)? handoffFailure;
@@ -1039,7 +1059,7 @@ class SetupAction extends _$SetupAction {
         globalState.lastConfigCounts =
             realProfile?.counts ?? configCountsOf(const {});
         _appliedInputs = inputs;
-        if (system.isAndroid) {
+        if (system.isMobile) {
           await preferences.saveAppliedConfigMd5(yamlMd5);
         }
         await onUpdated?.call();

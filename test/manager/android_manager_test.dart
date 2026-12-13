@@ -21,11 +21,17 @@ import '../helpers/test_profiles.dart';
 
 class _RecordingSetupAction extends SetupAction {
   static final requests = <bool>[];
+  static final adopted = <bool>[];
 
   @override
   Future<bool> setRunning(bool running, {bool initialize = false}) async {
     requests.add(running);
     return true;
+  }
+
+  @override
+  Future<void> adoptCore({required bool tunnel}) async {
+    adopted.add(tunnel);
   }
 }
 
@@ -39,6 +45,7 @@ void main() {
     await mockPreferences();
     store = await SharedPreferences.getInstance();
     _RecordingSetupAction.requests.clear();
+    _RecordingSetupAction.adopted.clear();
     container = ProviderContainer(
       overrides: [
         profilesProvider.overrideWith(TestProfiles.new),
@@ -88,6 +95,22 @@ void main() {
     await tester.pump();
 
     expect(_RecordingSetupAction.requests, [false]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a Core change has the run adopt the Core answering now', (
+    tester,
+  ) async {
+    await pumpAndroidManager(tester);
+    final listener =
+        tester.state(find.byType(AndroidManager)) as ServiceListener;
+
+    listener.onCoreChanged(tunnel: true);
+    listener.onCoreChanged(tunnel: false);
+    await tester.pump();
+
+    expect(_RecordingSetupAction.adopted, [true, false]);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

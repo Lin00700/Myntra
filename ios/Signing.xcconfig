@@ -1,0 +1,6 @@
+// Apple signs only for the team that owns the bundle ID, so each builder sets
+// their own in Signing.local.xcconfig, which git ignores. See ios/README.md.
+MYNTRA_BUNDLE_ID = com.example.myntra
+DEVELOPMENT_TEAM =
+
+#include? "Signing.local.xcconfig"

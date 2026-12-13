@@ -531,7 +531,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
           mitm: ref.watch(
             patchClashConfigProvider.select((state) => state.mitm),
           ),
-          isAndroid: system.isAndroid,
+          isAndroid: system.isMobile,
         ),
       ...switch (_segment) {
         RequestsSegment.connections => [

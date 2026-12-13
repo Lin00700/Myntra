@@ -262,6 +262,9 @@ dart tool/package.dart --targets=zip      # Windows portable zip only, no Inno S
 Packages land in `dist/`. The Go core, the NaiveProxy library and the Rust helper are compiled as part of the Flutter
 build. The Windows installer needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6; macOS needs Xcode and Node.js.
 
+There is no iOS download: the App Store lists VPN apps only from organizations. [ios/README.md](ios/README.md) explains
+how to build the iOS app and sign it with your own Apple developer account.
+
 ## Limitations
 
 - The firewall rules need administrator rights to install, and a process with the same rights can remove them. Run

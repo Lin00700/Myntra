@@ -84,6 +84,10 @@ String rustTargetTriple(CodeConfig code) {
   return switch (code.targetOS) {
     OS.android when arch == 'armv7' => 'armv7-linux-androideabi',
     OS.android => '$arch-linux-android',
+    OS.iOS when arch == 'x86_64' => 'x86_64-apple-ios',
+    OS.iOS when code.iOS.targetSdk == IOSSdk.iPhoneSimulator =>
+      '$arch-apple-ios-sim',
+    OS.iOS => '$arch-apple-ios',
     OS.macOS => '$arch-apple-darwin',
     OS.linux => '$arch-unknown-linux-gnu',
     OS.windows => '$arch-pc-windows-msvc',
