@@ -52,11 +52,10 @@ struct TunnelSettings {
         ipv4.includedRoutes = routes(ipv4: true) as? [NEIPv4Route]
         settings.ipv4Settings = ipv4
 
-        if options.ipv6 {
-            let ipv6 = NEIPv6Settings(addresses: [Self.ipv6Address], networkPrefixLengths: [NSNumber(value: Self.ipv6Prefix)])
-            ipv6.includedRoutes = routes(ipv4: false) as? [NEIPv6Route]
-            settings.ipv6Settings = ipv6
-        }
+        // Android blocks a family a VPN leaves out; iOS sends it around the tunnel.
+        let ipv6 = NEIPv6Settings(addresses: [Self.ipv6Address], networkPrefixLengths: [NSNumber(value: Self.ipv6Prefix)])
+        ipv6.includedRoutes = options.ipv6 ? routes(ipv4: false) as? [NEIPv6Route] : [NEIPv6Route.default()]
+        settings.ipv6Settings = ipv6
 
         let dns = NEDNSSettings(servers: options.ipv6 ? [Self.dns, Self.dns6] : [Self.dns])
         dns.matchDomains = [""]
