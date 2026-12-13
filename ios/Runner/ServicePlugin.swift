@@ -168,11 +168,12 @@ final class CoreRouter {
             result(FlutterError(code: "INVALID_ARGUMENT", message: "Method call payload must be a string", details: nil))
             return
         }
-        guard let session else {
+        let method = LocalCore.method(of: data)
+        guard let session, !LocalCore.answersAlways(method) else {
             LocalCore.invoke(data, reply: result)
             return
         }
-        if LocalCore.isInit(data) {
+        if method == "core.init" {
             LocalCore.invoke(data) { _ in }
         }
         do {
@@ -214,15 +215,24 @@ enum LocalCore {
         MobileSetEventListener(deliver.map { ResultHandler($0) })
     }
 
-    /// The tunnel's Core takes `core.init` while it runs, and the app's Core
-    /// needs it too for when the tunnel ends.
-    static func isInit(_ data: String) -> Bool {
-        guard data.contains("core.init"),
-              let call = try? JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String: Any]
-        else {
-            return false
+    /// Parsing only, on paths that may be the app's temporary files, which the tunnel cannot open.
+    private static let parsing: Set<String> = [
+        "config.validate", "config.decrypt", "config.read",
+        "profile.base", "profile.outbounds", "profile.build",
+        "proxy.validate", "proxy.convert", "filter.validate",
+        "shareLink.encode", "shareLink.decode", "ruleSet.dump",
+    ]
+
+    static func answersAlways(_ method: String?) -> Bool {
+        method.map(parsing.contains) ?? false
+    }
+
+    static func method(of data: String) -> String? {
+        guard let key = data.range(of: #""method":""#) else {
+            return nil
         }
-        return call["method"] as? String == "core.init"
+        let rest = data[key.upperBound...]
+        return rest.firstIndex(of: "\"").map { String(rest[..<$0]) }
     }
 }
 
