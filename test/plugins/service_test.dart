@@ -180,6 +180,27 @@ void main() {
       expect(sent['onlyStatisticsProxy'], isTrue);
       expect(sent, isNot(contains('setupParams')));
     });
+
+    test('syncUpdateParams sends the live settings alone', () async {
+      mockChannel((_) async => 'ok');
+      const params = UpdateParams(
+        tun: Tun(),
+        mixedPort: 7891,
+        allowLan: false,
+        findProcessMode: FindProcessMode.strict,
+        mode: Mode.rule,
+        logLevel: LogLevel.info,
+        externalController: ExternalControllerStatus.close,
+        options: CoreOptions(testUrl: 'http://x.com'),
+      );
+
+      expect(await Service().syncUpdateParams(params), 'ok');
+
+      expect(calls.single.method, 'syncState');
+      final sent = json.decode(calls.single.arguments as String) as Map;
+      expect(sent.keys, ['updateParams']);
+      expect(sent['updateParams']['mixed-port'], 7891);
+    });
   });
 
   group('stop reports', () {

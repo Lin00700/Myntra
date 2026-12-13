@@ -5,6 +5,7 @@ import Foundation
 struct TunnelState {
     let setupParams: String
     let vpnOptions: VpnOptions
+    let updateParams: String?
 
     private static let queue = DispatchQueue(label: "TunnelState")
 
@@ -44,7 +45,10 @@ struct TunnelState {
             vpnOptions: try JSONDecoder().decode(
                 VpnOptions.self,
                 from: JSONSerialization.data(withJSONObject: vpnOptions)
-            )
+            ),
+            updateParams: try (state["updateParams"] as? [String: Any]).map {
+                String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self)
+            }
         )
     }
 }

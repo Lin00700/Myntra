@@ -160,6 +160,15 @@ class Service {
         '';
   }
 
+  /// An iOS tunnel started from Settings applies these over its profile.
+  Future<String> syncUpdateParams(UpdateParams params) async {
+    return await methodChannel.invokeMethod<String>(
+          'syncState',
+          json.encode({'updateParams': params}),
+        ) ??
+        '';
+  }
+
   Future<bool> shutdown() async {
     return await methodChannel.invokeMethod<bool>('shutdown') ?? true;
   }

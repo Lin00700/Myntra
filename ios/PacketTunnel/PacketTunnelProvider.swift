@@ -33,8 +33,20 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 completionHandler(PacketTunnelError.core(message))
                 return
             }
-            self?.connect(TunnelSettings(options: state.vpnOptions), completionHandler)
+            self?.applyLiveSettings(state.updateParams) {
+                self?.connect(TunnelSettings(options: state.vpnOptions), completionHandler)
+            }
         })
+    }
+
+    /// The profile on disk holds the mixed port, mode and the like as of its
+    /// last full setup; the app changes them since in its Core's memory only.
+    private func applyLiveSettings(_ params: String?, then next: @escaping () -> Void) {
+        guard let params else {
+            next()
+            return
+        }
+        MobileInvokeMethod(#"{"method":"config.update","arguments":"# + params + "}", ResultHandler { _ in next() })
     }
 
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
