@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -87,8 +88,11 @@ func keepLocalPrefixes(prefixes []netip.Prefix) []netip.Prefix {
 	})
 }
 
-// Android has neither the filters nor an allowlist to reopen a device with.
-var lanRejected = !features.Android
+// Android and iOS hand the Core a TUN of their own, and have neither the
+// filters nor an allowlist to reopen a device with.
+const hostOwnsTun = features.Android || runtime.GOOS == "ios"
+
+var lanRejected = !hostOwnsTun
 
 // lockdownLanRules open the lockdown rules: IPv6 is rejected, the LAN
 // allowlist goes direct, and then each IPv4 local prefix goes direct or is
