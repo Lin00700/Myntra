@@ -2,6 +2,49 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "2.4.0",
+      "tag": "v2.4.0",
+      "date": "2026-12-14",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "feat",
+          "entries": [
+            {
+              "id": "729a706",
+              "scope": "ios",
+              "text": "iOS app, built and signed with your own Apple developer account"
+            },
+            {
+              "id": "819d049",
+              "scope": "panel",
+              "text": "Fail2Ban, which Mintyx can now install, has its own name, description and icon among the server's apps"
+            }
+          ]
+        },
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "9df62d6",
+              "scope": "core",
+              "text": "Rule sets from a bundle or written as YAML flow lists or with a byte order mark load their rules, DNS-over-HTTPS addresses keep their query parameters, and Hysteria 2 share links keep ECH"
+            },
+            {
+              "id": "57f1677",
+              "scope": "panel",
+              "text": "Preserve the normal window layout while tiled"
+            },
+            {
+              "id": "7d2936e",
+              "scope": "panel",
+              "text": "Keep settings open when saving a dismissed form"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "2.3.1",
       "tag": "v2.3.1",
       "date": "2026-12-12",

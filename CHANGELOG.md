@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.4.0 (2026-12-14)
+
+**Features**
+
+- **ios** iOS app, built and signed with your own Apple developer account (729a706)
+- **panel** Fail2Ban, which Mintyx can now install, has its own name, description and icon among the server's apps (819d049)
+
+**Bug Fixes**
+
+- **core** Rule sets from a bundle or written as YAML flow lists or with a byte order mark load their rules, DNS-over-HTTPS addresses keep their query parameters, and Hysteria 2 share links keep ECH (9df62d6)
+- **panel** Preserve the normal window layout while tiled (57f1677)
+- **panel** Keep settings open when saving a dismissed form (7d2936e)
+
 ## v2.3.1 (2026-12-12)
 
 **Bug Fixes**
