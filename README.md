@@ -249,6 +249,9 @@ carries a `SHA256SUMS` file and its signature.
   cannot turn on the kill switch.
 - **Windows:** the installer has no Microsoft code signature, so Windows may say "Windows protected your PC". Click
   **More info**, then **Run anyway**.
+- **iOS:** there is no download, because the App Store lists VPN apps only from organizations. To use Myntra on an
+  iPhone or iPad, build and sign it yourself with a Mac and a paid Apple developer account, as
+  [ios/README.md](ios/README.md) explains. The iOS app has no kill switch; see [Limitations](#limitations).
 
 ## Build from source
 
@@ -265,6 +268,9 @@ dart tool/package.dart --targets=zip      # Windows portable zip only, no Inno S
 
 Packages land in `dist/`. The Go core, the NaiveProxy library and the Rust helper are compiled as part of the Flutter
 build. The Windows installer needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6; macOS needs Xcode and Node.js.
+
+There is no iOS download: the App Store lists VPN apps only from organizations. [ios/README.md](ios/README.md) explains
+how to build the iOS app and sign it with your own Apple developer account.
 
 ## Limitations
 
@@ -285,6 +291,9 @@ build. The Windows installer needs [Inno Setup](https://jrsoftware.org/isinfo.ph
   Program Files, the check sees which program is asking, not what code runs inside it, so a program running as you can
   still run its own code inside Myntra and command the core, which has administrator rights, from there. On macOS no
   install location makes the check hold against a program running as you.
+- iOS gives apps no firewall, so the iOS app has no kill switch and no strict mode: traffic goes through the tunnel
+  while connected and straight out while disconnected. [The iOS notes](ios/README.md#how-ios-differs) list the other
+  differences.
 - In China direct mode, mainland-China destinations see your real IP by design. Use Global mode when that matters.
 - Without strict mode, disconnecting, quitting, or starting Myntra without auto-connect lets traffic out directly until
   the next restart, with no administrator prompt. A program that can click Myntra's own buttons can do the same.

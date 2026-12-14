@@ -36,6 +36,7 @@ void main() {
     bool codeAssets = true,
     Uri? compiler,
     Directory? package,
+    IOSSdk iOSSdk = IOSSdk.iPhoneOS,
     Map<String, Object?> userDefines = const {},
   }) {
     final builder = BuildInputBuilder()
@@ -66,6 +67,9 @@ void main() {
                 linker: compiler.resolve('ld.lld'),
               ),
         android: os == OS.android ? AndroidCodeConfig(targetNdkApi: 23) : null,
+        iOS: os == OS.iOS
+            ? IOSCodeConfig(targetSdk: iOSSdk, targetVersion: 15)
+            : null,
       ).setupBuildInput(builder);
     }
     return builder.build();
@@ -90,6 +94,26 @@ void main() {
           buildInput(os: OS.iOS, architecture: Architecture.arm64),
         ),
         isNull,
+      );
+    });
+
+    test('names the Rust triple of an iOS device or simulator', () {
+      String triple(Architecture architecture, IOSSdk sdk) => rustTargetTriple(
+        buildInput(
+          os: OS.iOS,
+          architecture: architecture,
+          iOSSdk: sdk,
+        ).config.code,
+      );
+
+      expect(triple(Architecture.arm64, IOSSdk.iPhoneOS), 'aarch64-apple-ios');
+      expect(
+        triple(Architecture.arm64, IOSSdk.iPhoneSimulator),
+        'aarch64-apple-ios-sim',
+      );
+      expect(
+        triple(Architecture.x64, IOSSdk.iPhoneSimulator),
+        'x86_64-apple-ios',
       );
     });
 

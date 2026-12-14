@@ -23,6 +23,23 @@ Android lib mode:
   initializes and synchronizes Android shared state, and closes the native service path exactly once.
 - Because Core is in the application process on Android, application RSS already includes Core memory.
 
+iOS lib mode reuses the Android Dart path (`CoreLib`, `Service`, `AndroidManager`) over two Cores:
+
+- `ios/scripts/build_core.sh`, run by the Xcode `Core` target, binds `core/mobile` with gomobile into a static
+  `Mobile.framework` that both the Runner app and the `PacketTunnel` extension link. Nothing ships it: each user builds
+  and signs the app (see `ios/README.md`).
+- While the tunnel is connected, its `NEPacketTunnelProvider` runs the Core, started by `QuickSetup` from the
+  SharedState the app synced into the App Group, then `config.update` with the live settings `SetupAction.updateConfig`
+  last synced there, and answers Core calls sent as provider messages; the app long-polls it for events. Otherwise the
+  app's own Core answers. `ServicePlugin.swift` routes `${packageName}/core` to whichever runs and sends Dart
+  `coreChanged`, on which `SetupAction.adoptCore` re-applies the profile to it. Calls that only parse, such as
+  `config.validate` on a file in the app's temporary directory, always go to the app's Core.
+- `hostOwnsTun` in `core/lockdown.go` covers Android and iOS: the host hands the Core its TUN, so the Core builds no TUN
+  of its own and engages no kill switch.
+- Dart's data directory is the App Group container so the tunnel reads the same profiles and providers. The SQLite
+  database and the app Core's `cache.db` stay app-private: iOS kills a suspended app holding a lock on a file in a
+  shared container, and the tunnel's Core holds the shared `cache.db`.
+
 Desktop core mode:
 
 - Go core runs as a separate process with `CGO_ENABLED=0`.
@@ -55,9 +72,10 @@ Key Go core files:
 - `core/lifecycle.go`, `config.go`, `proxy.go`, `delay.go`, `provider.go`, `geo.go`, `connection.go`, `log.go`: the
   handler functions, one file per area. `core/hooks.go` wires mihomo's hooks to them.
 - `core/message.go`: non-blocking state/priority/bulk event queues and bounded message batching.
-- `core/lib.go`: the Android library API: TUN callbacks, the event listener, and the entry points `core/mobile` binds.
-- `core/mobile/`: the package gomobile binds. gobind generates Java for its exported API, so it speaks only `int32`,
-  `bool`, `string`, `[]byte` and its own interfaces; a Go `int` would become a Java `long`.
+- `core/lib.go`: the mobile library API: the event listener and the entry points `core/mobile` binds. `lib_android.go`
+  adds the TUN callbacks and socket protection; `lib_ios.go` finds the utun descriptor NetworkExtension opened.
+- `core/mobile/`: the package gomobile binds. gobind generates Java and Objective-C for its exported API, so it speaks
+  only `int32`, `int64`, `bool`, `string`, `[]byte` and its own interfaces; a Go `int` would become a Java `long`.
 - `core/cmd/core/`: the desktop entry point. `core/` itself is the library package `core`, because gomobile cannot bind
   a `main` package.
 - `core/server.go`: desktop socket/named-pipe client and framed message forwarding.

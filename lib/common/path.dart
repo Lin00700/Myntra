@@ -3,18 +3,23 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
 class AppPath {
   static AppPath? _instance;
   late ResolveOnce<Directory> _dataDir;
+  late ResolveOnce<Directory> _privateDir;
   late ResolveOnce<Directory?> _downloadDir;
   late ResolveOnce<Directory> _tempDir;
   Completer<Directory> cacheDir = Completer();
 
   @visibleForTesting
-  static Future<Directory> Function() supportDirectory =
+  static Future<Directory> Function() supportDirectory = _supportDirectory;
+
+  @visibleForTesting
+  static Future<Directory> Function() privateDirectory =
       getApplicationSupportDirectory;
 
   @visibleForTesting
@@ -42,6 +47,7 @@ class AppPath {
 
   void _bind() {
     _dataDir = ResolveOnce(supportDirectory);
+    _privateDir = ResolveOnce(privateDirectory);
     _downloadDir = ResolveOnce(downloadDirectory);
     _tempDir = ResolveOnce(temporaryDirectory);
     cacheDirectory().then(cacheDir.complete);
@@ -79,9 +85,13 @@ class AppPath {
     return directory.path;
   }
 
+  /// iOS ends a suspended app that holds a lock in the App Group container,
+  /// as an open SQLite database does, so there it stays in the app's own.
   Future<String> get databasePath async {
-    final mHomeDirPath = await homeDirPath;
-    return join(mHomeDirPath, 'database.sqlite');
+    final directory = system.isIOS
+        ? (await _privateDir.value).path
+        : await homeDirPath;
+    return join(directory, 'database.sqlite');
   }
 
   Future<String> get tempFilePath async {
@@ -190,6 +200,21 @@ class AppPath {
 }
 
 final appPath = AppPath();
+
+const _appGroupChannel = MethodChannel('$packageName/app_group');
+
+/// The iOS tunnel reads the profiles, their providers and the Core's files
+/// from the App Group container it shares with the app.
+Future<Directory> _supportDirectory() async {
+  if (!system.isIOS) {
+    return getApplicationSupportDirectory();
+  }
+  final path = await _appGroupChannel.invokeMethod<String>('homeDirectory');
+  if (path == null) {
+    throw StateError('The App Group container is unavailable');
+  }
+  return Directory(path);
+}
 
 String getBackupFileName() {
   return '${appName}_backup_${DateTime.now().show}.zip';

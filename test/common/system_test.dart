@@ -660,6 +660,11 @@ void main() {
     });
   });
 
+  test('iOSMajorVersion reads the major version iOS reports', () {
+    expect(System.iOSMajorVersion('Version 18.2 (Build 22C152)'), 18);
+    expect(System.iOSMajorVersion('unknown'), 0);
+  });
+
   group('Windows installArguments', () {
     test('names this process as the account the Helper serves', () {
       expect(Windows.installArguments(4242), 'install --owner-pid 4242');

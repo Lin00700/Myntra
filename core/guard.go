@@ -9,7 +9,6 @@ import (
 
 	"core/killswitch"
 
-	"github.com/metacubex/mihomo/constant/features"
 	"github.com/metacubex/mihomo/listener"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
@@ -111,7 +110,7 @@ func handleGuardStatus() GuardStatus {
 }
 
 func guardEnabled() bool {
-	return !features.Android && lockdownOn.Load()
+	return !hostOwnsTun && lockdownOn.Load()
 }
 
 // A TUN that failed or has not shown its address yet still engages the kill
