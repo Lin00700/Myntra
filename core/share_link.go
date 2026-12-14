@@ -417,6 +417,10 @@ func encodeHysteria2(f proxyFields) string {
 	}
 	setIf(query, "alpn", strings.Join(f.list("alpn"), ","))
 	setIf(query, "pinSHA256", f.str("fingerprint"))
+	// A config the Core looks up over DNS has nothing a link can carry.
+	if ech := f.sub("ech-opts"); ech.flag("enable") {
+		setIf(query, "ech", ech.str("config"))
+	}
 	setIf(query, "up", f.str("up"))
 	setIf(query, "down", f.str("down"))
 	return shareURL("hysteria2", user, host, query, f.str("name"))

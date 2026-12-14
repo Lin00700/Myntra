@@ -217,6 +217,29 @@ func TestShareLinksReadBackThroughTheConverter(t *testing.T) {
 		},
 		{
 			proxy: map[string]any{
+				"name": "hy2 ECH", "type": "hysteria2", "server": "g.example", "port": 443,
+				"password": "pw", "ech-opts": map[string]any{"enable": true, "config": "AEX+/w=="},
+			},
+			want: map[string]string{
+				"ech-opts.enable": "true", "ech-opts.config": "AEX+/w==",
+			},
+		},
+		{
+			proxy: map[string]any{
+				"name": "hy2 ECH over DNS", "type": "hysteria2", "server": "g.example", "port": 443,
+				"password": "pw", "ech-opts": map[string]any{"enable": true},
+			},
+			want: map[string]string{"ech-opts": "<nil>"},
+		},
+		{
+			proxy: map[string]any{
+				"name": "hy2 ECH off", "type": "hysteria2", "server": "g.example", "port": 443,
+				"password": "pw", "ech-opts": map[string]any{"enable": false, "config": "AEX+/w=="},
+			},
+			want: map[string]string{"ech-opts": "<nil>"},
+		},
+		{
+			proxy: map[string]any{
 				"name": "hy2 IPv6 hop", "type": "hysteria2", "server": "2001:db8::1",
 				"port": 443, "ports": "443,1000-2000", "password": "pw",
 			},
