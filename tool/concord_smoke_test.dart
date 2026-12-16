@@ -19,6 +19,18 @@ void main() {
     const core = ConcordDesktop(String.fromEnvironment('CONCORD_CORE'));
     expect(await const ConcordCheck(core).run(), isPositive);
   });
+  test(
+    'preserves escaped colons in Concord-exported SOCKS5 passwords',
+    () async {
+      const core = ConcordDesktop(String.fromEnvironment('CONCORD_CORE'));
+      final links = await core.decodeShareLinks([
+        'socks5://fixture:example%3Aonly@127.0.0.1:1080#Local',
+        'socks5://Zml4dHVyZTpleGFtcGxl@127.0.0.1:1080#Legacy',
+      ]);
+      expect(links[0].single['password'], 'example:only');
+      expect(links[1].single['password'], 'example');
+    },
+  );
   test('desktop service validates with real Concord and no Go RPC', () async {
     const service = ConcordDesktop(String.fromEnvironment('CONCORD_CORE'));
     final home = await Directory.systemTemp.createTemp('profile-');

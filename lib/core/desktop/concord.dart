@@ -317,9 +317,34 @@ final class _Session {
       'lines': links,
     }).timeout(_timeout);
     return [
-      for (final line in result['results'] as List)
-        List<Map<String, dynamic>>.from(line as List),
+      for (final (index, line) in (result['results'] as List).indexed)
+        [
+          for (final proxy in line as List)
+            _restoreSocksPassword(links[index], proxy as Map<String, dynamic>),
+        ],
     ];
+  }
+
+  Map<String, dynamic> _restoreSocksPassword(
+    String link,
+    Map<String, dynamic> proxy,
+  ) {
+    if (proxy['type'] != 'socks5' || proxy['password'] != '') return proxy;
+    final uri = Uri.tryParse(link);
+    if (uri == null ||
+        !const {'socks', 'socks5', 'socks5h'}.contains(uri.scheme)) {
+      return proxy;
+    }
+    final userInfo = uri.userInfo;
+    final separator = userInfo.indexOf(':');
+    if (separator < 0) return proxy;
+    final encoded = userInfo.substring(separator + 1);
+    if (!encoded.toLowerCase().contains('%3a')) return proxy;
+    if (Uri.decodeComponent(userInfo.substring(0, separator)) !=
+        proxy['username']) {
+      return proxy;
+    }
+    return {...proxy, 'password': Uri.decodeComponent(encoded)};
   }
 
   Future<void> command(String method) async {
