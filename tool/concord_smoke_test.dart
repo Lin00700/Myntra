@@ -66,10 +66,13 @@ void main() {
       throwsFormatException,
     );
     await profiles.addLinks('socks5://127.0.0.1:1081#Local');
+    await profiles.addLinks(
+      'http://127.0.0.1:8080#HTTP\nhttps://127.0.0.1:8443#HTTPS',
+    );
     expect(await ConcordProfiles(directory, core).restore(), path);
     final profile = await core.load(path);
     addTearDown(profile.close);
-    expect(profile.nodes, ['Local', 'Local-01']);
+    expect(profile.nodes, ['Local', 'Local-01', 'HTTP', 'HTTPS']);
     expect(profile.selected, 'Local');
     expect(await release.readAsString(), 'release data');
     expect(await imported.readAsString(), 'proxies: []');

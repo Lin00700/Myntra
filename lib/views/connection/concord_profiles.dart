@@ -58,7 +58,12 @@ final class ConcordProfiles {
   }
 
   Future<String> addLinks(String text) async {
-    final parsed = parseUrlInput(text, isValid: (link) => link.isShareLink);
+    final parsed = parseUrlInput(
+      text,
+      isValid: (link) =>
+          link.isShareLink ||
+          const {'http', 'https'}.contains(Uri.tryParse(link)?.scheme),
+    );
     if (!parsed.isValid || parsed.entries.isEmpty) {
       throw const FormatException('Invalid share links');
     }
