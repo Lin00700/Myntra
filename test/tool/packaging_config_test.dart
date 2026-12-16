@@ -8,6 +8,8 @@ void main() {
     final build = File('tool/concord_windows.ps1').readAsStringSync();
     final cmake = File('windows/CMakeLists.txt').readAsStringSync();
     expect(build, contains('--flavor=concord'));
+    expect(build, contains(r'--build-dir=$buildDir'));
+    expect(build, contains(r'$env:APPDATA = Join-Path $root'));
     expect(build, contains('--dart-define=SAFE_MODE=true'));
     expect(build, contains(r'--dart-define=CONCORD_CORE=$packagedExe'));
     final runtime = RegExp(

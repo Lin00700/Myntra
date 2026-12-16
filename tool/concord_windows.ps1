@@ -40,9 +40,11 @@ $root = Split-Path -Parent $PSScriptRoot
 $concord = Join-Path $root 'concord'
 $target = Join-Path $concord 'target'
 $exe = Join-Path $target "$triple/debug/concord.exe"
-$bundle = Join-Path $root "build/windows/$arch/concord/runner/Debug"
+$buildDir = 'build/concord-dev'
+$bundle = Join-Path $root "$buildDir/windows/$arch/concord/runner/Debug"
 $packagedExe = Join-Path $bundle 'concord.exe'
 $pubspec = Join-Path $root 'pubspec.yaml'
+$previousAppData = $env:APPDATA
 $previousExe = $env:MYNTRA_CONCORD_EXE
 $previousOffline = $env:CARGO_NET_OFFLINE
 
@@ -74,6 +76,11 @@ try {
         if ($overrideSetup) {
             [IO.File]::WriteAllText($pubspec, $concordPubspec)
         }
+        # Flutter's Windows architecture migration deletes its build directory's sibling runner.
+        $env:APPDATA = Join-Path $root "$buildDir/flutter-config"
+        New-Item -ItemType Directory -Path $env:APPDATA -Force | Out-Null
+        Invoke-Checked flutter @('--suppress-analytics', '--no-version-check', 'config',
+            "--build-dir=$buildDir")
         $env:MYNTRA_CONCORD_EXE = $exe
         Invoke-Checked flutter @('--suppress-analytics', '--no-version-check', 'build', 'windows',
             '--debug', '--no-pub', '--flavor=concord',
@@ -115,6 +122,7 @@ try {
     Write-Output "Bundle: $bundle"
     Write-Output "Archive: $archive"
 } finally {
+    $env:APPDATA = $previousAppData
     $env:MYNTRA_CONCORD_EXE = $previousExe
     $env:CARGO_NET_OFFLINE = $previousOffline
     Pop-Location
