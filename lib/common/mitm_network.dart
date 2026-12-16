@@ -241,7 +241,9 @@ class MitmNetworkChange {
   };
 }
 
-final _ipWithPort = RegExp(r'^\[?([0-9a-fA-F:.]+)\]?(?::\d{1,5})?$');
+final _ipWithPort = RegExp(
+  r'^(?:\[([0-9a-fA-F:.]+)\](?::\d{1,5})?|([0-9.]+)(?::\d{1,5})?|([0-9a-fA-F:.]+))$',
+);
 final _dnsScheme = RegExp(
   r'^(?:udp|tcp|tls|https|http|quic|system|dhcp|rcode)://\S+$',
 );
@@ -258,7 +260,8 @@ String? mitmDnsServer(String server) {
   if (_dnsScheme.hasMatch(value)) {
     return value;
   }
-  final address = _ipWithPort.firstMatch(value)?.group(1);
+  final match = _ipWithPort.firstMatch(value);
+  final address = match?.group(1) ?? match?.group(2) ?? match?.group(3);
   return address != null && InternetAddress.tryParse(address) != null
       ? value
       : null;
