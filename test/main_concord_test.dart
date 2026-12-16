@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/main_concord.dart';
 import 'package:fl_clash/ui/ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_api/window.dart' show WindowEvent;
 
@@ -35,6 +36,45 @@ class _Profile implements ConcordProfile {
 }
 
 void main() {
+  testWidgets('paste a share link and connect to the imported node', (
+    tester,
+  ) async {
+    final profile = _Profile();
+    var imports = 0;
+    await tester.pumpWidget(
+      ConcordApp(
+        pick: () async => null,
+        addLinks: (text) async {
+          imports++;
+          if (text == 'invalid') throw const FormatException();
+          expect(text, 'socks5://127.0.0.1:1080#A');
+          return 'share-links.yaml';
+        },
+        load: (path) async {
+          expect(path, 'share-links.yaml');
+          return profile;
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> add(String text) async {
+      await tester.tap(find.text('Import from link'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), text);
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+    }
+
+    await add('invalid');
+    expect(find.text('No proxy could be read from the links'), findsOneWidget);
+    await add('socks5://127.0.0.1:1080#A');
+    expect(imports, 2);
+    expect(find.text('Profile · share-links.yaml'), findsOneWidget);
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Global · A'), findsOneWidget);
+  });
+
   testWidgets('import, connect, select, disconnect and recover from bad YAML', (
     tester,
   ) async {

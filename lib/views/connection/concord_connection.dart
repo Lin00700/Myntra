@@ -3,13 +3,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 typedef ConcordSource = ({
   Future<String?> Function()? pick,
+  Future<String> Function(String text)? addLinks,
   Future<ConcordProfile> Function(String path) load,
   String? initialPath,
 });
 
-enum ConcordActivity { idle, picking, connecting, selecting, disconnecting }
+enum ConcordActivity {
+  idle,
+  picking,
+  importingLinks,
+  connecting,
+  selecting,
+  disconnecting,
+}
 
-enum ConcordIssue { invalidProfile, failed, exited }
+enum ConcordIssue { invalidProfile, invalidLinks, failed, exited }
 
 typedef ConcordConnectionState = ({
   String? path,
@@ -59,6 +67,18 @@ class ConcordConnection extends Notifier<ConcordConnectionState> {
     await _perform(ConcordActivity.picking, () async {
       final path = await pick();
       if (ref.mounted && path != null) _path = path;
+    });
+  }
+
+  Future<void> addLinks(String text) async {
+    final addLinks = source.addLinks;
+    if (!_idle || _profile != null || addLinks == null) return;
+    await _perform(ConcordActivity.importingLinks, () async {
+      try {
+        _path = await addLinks(text);
+      } on FormatException {
+        _issue = ConcordIssue.invalidLinks;
+      }
     });
   }
 

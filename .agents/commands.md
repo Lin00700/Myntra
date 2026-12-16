@@ -131,6 +131,14 @@ The bundled macOS executable accepts `--check-loopback` without initializing the
 The Windows packaging smoke test passes the bundled `concord.exe` as `CONCORD_CORE` to
 `tool/concord_smoke_test.dart`. Both check paths use local loopback fixtures; neither uses `CONCORD_FIXTURES`.
 
+In the real preview, choose **Import from link**, paste a share link such as
+`socks5://127.0.0.1:1080#Local`, confirm, then select **Connect**. The pinned Concord core
+decodes the links locally. Imported YAML is copied, not modified in place. The saved share-link
+profile is restored on launch; the preview does not open the normal app's preferences or database.
+Its profile directory is `%LOCALAPPDATA%\io.github.link2theworld.myntra.concord.developer`
+on Windows, `~/Library/Application Support/io.github.link2theworld.myntra.concord.developer`
+on macOS, and under `${XDG_DATA_HOME:-$HOME/.local/share}` on Linux.
+
 ## Code Generation
 
 Run code generation after modifying models, providers, or database schema:

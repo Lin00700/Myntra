@@ -7,9 +7,12 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
 import 'package:fl_clash/l10n/l10n.dart';
+import 'package:fl_clash/models/common.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/connection/concord_connection.dart';
 import 'package:fl_clash/views/connection/concord_development_data.dart';
+import 'package:fl_clash/views/connection/concord_profiles.dart';
+import 'package:fl_clash/widgets/input.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -51,14 +54,28 @@ Future<void> main(List<String> args) async {
   await RustLib.init();
   await desktopWindow.ensureInitialized();
   final window = Platform.isMacOS ? desktopWindow : null;
+  final profiles = fixtures
+      ? null
+      : ConcordProfiles(
+          concordDeveloperDirectory(
+            operatingSystem: Platform.operatingSystem,
+            environment: Platform.environment,
+          ),
+          core,
+        );
   runApp(
-    fixtures
+    profiles == null
         ? ConcordApp.development(window: window)
         : ConcordApp(
             window: window,
             check: Platform.isLinux ? check.run : null,
             load: core.load,
-            pick: _pickProfile,
+            pick: () async {
+              final path = await _pickProfile();
+              return path == null ? null : profiles.importFile(path);
+            },
+            addLinks: profiles.addLinks,
+            initialPath: await profiles.restore(),
           ),
   );
   await desktopWindow.show();
@@ -74,6 +91,7 @@ Future<String?> _pickProfile() async {
 class ConcordApp extends StatelessWidget {
   final Future<int> Function()? check;
   final Future<String?> Function()? pick;
+  final Future<String> Function(String text)? addLinks;
   final Future<ConcordProfile> Function(String path) load;
   final String? initialPath;
   final bool fixtures;
@@ -85,10 +103,11 @@ class ConcordApp extends StatelessWidget {
     this.check,
     required Future<String?> Function() this.pick,
     required this.load,
+    this.addLinks,
+    this.initialPath,
     this.window,
     this.onExit = _exitApplication,
-  }) : initialPath = null,
-       fixtures = false;
+  }) : fixtures = false;
 
   const ConcordApp.development({
     super.key,
@@ -96,6 +115,7 @@ class ConcordApp extends StatelessWidget {
     this.onExit = _exitApplication,
   }) : check = null,
        pick = null,
+       addLinks = null,
        load = ConcordDevelopmentData.load,
        initialPath = ConcordDevelopmentData.profilePath,
        fixtures = true;
@@ -113,7 +133,12 @@ class ConcordApp extends StatelessWidget {
         ],
         supportedLocales: AppLocalizations.supportedLocales,
         home: _DesktopPage(
-          source: (pick: pick, load: load, initialPath: initialPath),
+          source: (
+            pick: pick,
+            addLinks: addLinks,
+            load: load,
+            initialPath: initialPath,
+          ),
           check: check,
           fixtures: fixtures,
           window: window,
@@ -189,6 +214,19 @@ class _DesktopPageState extends ConsumerState<_DesktopPage>
     }
   }
 
+  Future<void> _importLinks(ConcordConnection connection) async {
+    final labels = context.appLocalizations;
+    final text = await dialogs.showCommonDialog<String>(
+      context: context,
+      child: EntryDialog<String>(
+        title: labels.importFromLink,
+        valueField: Field(label: labels.link, value: ''),
+        toEntry: (value) => value,
+      ),
+    );
+    if (mounted && text != null) await connection.addLinks(text);
+  }
+
   @override
   Widget build(BuildContext context) {
     final source = widget.source;
@@ -209,6 +247,7 @@ class _DesktopPageState extends ConsumerState<_DesktopPage>
     };
     final issue = switch (state.issue) {
       ConcordIssue.invalidProfile => labels.importConfigInvalid,
+      ConcordIssue.invalidLinks => labels.shareLinksInvalid,
       ConcordIssue.failed => labels.concordConnectionFailed,
       ConcordIssue.exited => labels.concordSessionEnded,
       null => null,
@@ -236,6 +275,7 @@ class _DesktopPageState extends ConsumerState<_DesktopPage>
                       style: TextStyle(color: context.colorScheme.error),
                     ),
                   if (state.activity == ConcordActivity.picking ||
+                      state.activity == ConcordActivity.importingLinks ||
                       state.activity == ConcordActivity.selecting)
                     Text(labels.loading),
                   if (path != null)
@@ -256,6 +296,14 @@ class _DesktopPageState extends ConsumerState<_DesktopPage>
                             key: ValueKey(('import', busy)),
                             onPressed: busy ? null : connection.pick,
                             child: Text(labels.importFile),
+                          ),
+                        if (source.addLinks != null)
+                          FilledButton(
+                            key: ValueKey(('links', busy)),
+                            onPressed: busy
+                                ? null
+                                : () => _importLinks(connection),
+                            child: Text(labels.importFromLink),
                           ),
                         FilledButton(
                           key: ValueKey(('connect', canConnect)),

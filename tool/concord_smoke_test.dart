@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
+import 'package:fl_clash/views/connection/concord_profiles.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
   if (const String.fromEnvironment('CONCORD_CORE').isEmpty) {
@@ -30,6 +32,38 @@ void main() {
     await profile.writeAsString(broken);
     expect(await service.validate(profile.path), isNotEmpty);
     expect(await profile.readAsString(), broken);
+  });
+  test('imports local share links and keeps release data untouched', () async {
+    final home = await Directory.systemTemp.createTemp('profiles-');
+    addTearDown(() => home.delete(recursive: true));
+    final release = File(p.join(home.path, 'Myntra', 'share-links.yaml'));
+    await release.create(recursive: true);
+    await release.writeAsString('release data');
+    final directory = concordDeveloperDirectory(
+      operatingSystem: Platform.isWindows ? 'windows' : 'linux',
+      environment: {'LOCALAPPDATA': home.path, 'XDG_DATA_HOME': home.path},
+    );
+    const core = ConcordDesktop(String.fromEnvironment('CONCORD_CORE'));
+    final profiles = ConcordProfiles(directory, core);
+    expect(await profiles.restore(), isNull);
+    final imported = File(p.join(home.path, 'selected.yaml'));
+    await imported.writeAsString('proxies: []');
+    final copy = await profiles.importFile(imported.path);
+    expect(p.dirname(copy), directory.path);
+    expect(await File(copy).readAsString(), 'proxies: []');
+    final path = await profiles.addLinks('socks5://127.0.0.1:1080#Local');
+    await expectLater(
+      profiles.addLinks('socks5://broken'),
+      throwsFormatException,
+    );
+    await profiles.addLinks('socks5://127.0.0.1:1081#Local');
+    expect(await ConcordProfiles(directory, core).restore(), path);
+    final profile = await core.load(path);
+    addTearDown(profile.close);
+    expect(profile.nodes, ['Local', 'Local-01']);
+    expect(profile.selected, 'Local');
+    expect(await release.readAsString(), 'release data');
+    expect(await imported.readAsString(), 'proxies: []');
   });
 }
 

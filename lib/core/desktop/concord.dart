@@ -25,6 +25,10 @@ final class ConcordDesktop {
     return rpc.validate(profile.path).timeout(_timeout);
   });
 
+  Future<List<List<Map<String, dynamic>>>> decodeShareLinks(
+    List<String> links,
+  ) => _run((rpc, _) => rpc.decodeShareLinks(links));
+
   Future<void> forwardLocal({
     required int proxyPort,
     required int originPort,
@@ -293,6 +297,18 @@ final class _Session {
     return issues.isEmpty
         ? null
         : issues.map((issue) => issue['message'] as String).join('\n');
+  }
+
+  Future<List<List<Map<String, dynamic>>>> decodeShareLinks(
+    List<String> links,
+  ) async {
+    final result = await _call('convert.decodeLinks', {
+      'lines': links,
+    }).timeout(_timeout);
+    return [
+      for (final line in result['results'] as List)
+        List<Map<String, dynamic>>.from(line as List),
+    ];
   }
 
   Future<void> command(String method) async {
