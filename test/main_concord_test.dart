@@ -32,10 +32,11 @@ void main() {
   ) async {
     final profile = _Profile();
     var valid = false;
+    var cancelled = false;
     await tester.pumpWidget(
       ConcordApp(
         check: () async => 1,
-        pick: () async => 'test.yaml',
+        pick: () async => cancelled ? null : 'test.yaml',
         load: (path) async {
           expect(path, 'test.yaml');
           if (!valid) throw const FormatException();
@@ -60,6 +61,11 @@ void main() {
     expect(find.text('Global · B'), findsOneWidget);
     await tester.tap(find.text('Stop'));
     await tester.pumpAndSettle();
+    cancelled = true;
+    await tester.tap(find.text('Import from file'));
+    await tester.pumpAndSettle();
+    expect(find.text('Loading…'), findsNothing);
+    expect(find.text('Stop'), findsNothing);
     expect(profile.exit.isCompleted, isTrue);
     expect(find.text('Import from file'), findsOneWidget);
   });

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
+import 'package:file_selector_linux/file_selector_linux.dart';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
@@ -42,7 +42,7 @@ Future<void> main(List<String> args) async {
     ConcordApp(
       check: check.run,
       load: core.load,
-      pick: () async => (await FilePicker.pickFile())?.path,
+      pick: () async => (await FileSelectorLinux().openFile())?.path,
     ),
   );
   await desktopWindow.show();
