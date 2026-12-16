@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+
+target="${FLUTTER_TARGET:-}"
+case "${target##*/}" in
+  main_concord.dart)
+    if [ "$CONFIGURATION" != Debug ]; then
+      echo 'error: Concord is only supported in the macOS debug app' >&2
+      exit 1
+    fi
+    name=concord
+    other=MyntraCore
+    core="$SRCROOT/../concord/target/debug/$name"
+    ;;
+  *)
+    name=MyntraCore
+    other=concord
+    core="$SRCROOT/../libclash/macos/$name"
+    ;;
+esac
+
+if [ ! -x "$core" ]; then
+  echo "error: $core is missing or not executable" >&2
+  exit 1
+fi
+slices="$(lipo -archs "$core")"
+for arch in $ARCHS; do
+  case " $slices " in
+    *" $arch "*) ;;
+    *) echo "error: $core has no $arch slice (has: $slices)" >&2; exit 1 ;;
+  esac
+done
+
+directory="$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH"
+rm -f "$directory/$other"
+install -m 755 "$core" "$directory/$name"
+if [ "${CODE_SIGNING_ALLOWED:-YES}" != NO ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
+  codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$directory/$name"
+fi

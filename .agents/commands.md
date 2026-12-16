@@ -84,6 +84,13 @@ holds a `rust_api` library built from the same sources.
 
 ## Flutter Development
 
+On `developer`, `make concord-macos` builds a host-architecture Debug app at
+`build/macos/Build/Products/Debug/Myntra.app`. It embeds the pinned upstream
+Concord executable next to the app executable instead of embedding MyntraCore.
+`make concord-macos-test` checks the bundle signature and runs the app's
+loopback HTTP fixture, including a retry after Concord exits. This does not
+run release packaging or change the host proxy, TUN, or DNS settings.
+
 Use the default Flutter SDK directly:
 
 ```bash

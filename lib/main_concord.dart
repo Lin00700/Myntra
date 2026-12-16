@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:file_selector_linux/file_selector_linux.dart';
 
 import 'package:fl_clash/common/common.dart';
@@ -15,12 +16,11 @@ import 'package:rust_api/rust_api.dart';
 import 'package:rust_api/window.dart';
 
 Future<void> main(List<String> args) async {
-  if (!Platform.isLinux || !kDebugMode || !safeModeBuild) {
-    throw UnsupportedError('Use make run-concord on Linux');
+  if (!(Platform.isLinux || Platform.isMacOS) || !kDebugMode || !safeModeBuild) {
+    throw UnsupportedError(
+      'Use make run-concord on Linux or make concord-macos',
+    );
   }
-  WidgetsFlutterBinding.ensureInitialized();
-  await RustLib.init();
-  await desktopWindow.ensureInitialized();
   final executable = File(
     Platform.resolvedExecutable,
   ).parent.uri.resolve('concord');
@@ -38,11 +38,16 @@ Future<void> main(List<String> args) async {
     }
     exit(0);
   }
+  WidgetsFlutterBinding.ensureInitialized();
+  await RustLib.init();
+  await desktopWindow.ensureInitialized();
   runApp(
     ConcordApp(
       check: check.run,
       load: core.load,
-      pick: () async => (await FileSelectorLinux().openFile())?.path,
+      pick: () async => Platform.isMacOS
+          ? (await FilePicker.pickFile())?.path
+          : (await FileSelectorLinux().openFile())?.path,
     ),
   );
   await desktopWindow.show();
