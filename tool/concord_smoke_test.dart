@@ -81,6 +81,11 @@ void main() {
     await profiles.addLinks(
       'http://127.0.0.1:8080#HTTP\nhttps://127.0.0.1:8443#HTTPS',
     );
+    final entries =
+        (jsonDecode(await File(path).readAsString()) as Map)['proxies'] as List;
+    final https = entries.singleWhere((node) => node['name'] == 'HTTPS') as Map;
+    expect(https['tls'], isTrue);
+    expect(https['skip-cert-verify'], isFalse);
     expect(await ConcordProfiles(directory, core).restore(), path);
     final profile = await core.load(path);
     addTearDown(profile.close);

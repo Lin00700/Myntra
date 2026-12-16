@@ -87,7 +87,12 @@ final class ConcordProfiles {
     };
     for (final definition in decoded.expand((line) => line)) {
       final name = freeProxyName(linkProxyName(definition), taken);
-      nodes.add({...definition, 'name': name});
+      nodes.add({
+        ...definition,
+        'name': name,
+        if (definition['type'] == 'http' && definition['tls'] == true)
+          'skip-cert-verify': false,
+      });
     }
     final content = jsonEncode({'proxies': nodes});
     await core.validateConnectionProfile(content);
