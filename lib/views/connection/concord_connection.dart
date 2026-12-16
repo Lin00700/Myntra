@@ -31,6 +31,8 @@ class ConcordConnection extends Notifier<ConcordConnectionState> {
   ConcordActivity _activity = ConcordActivity.idle;
   ConcordIssue? _issue;
   bool _exited = false;
+  bool _shuttingDown = false;
+  Future<void>? _pendingOperation;
 
   ConcordConnection(this.source);
 
@@ -49,7 +51,7 @@ class ConcordConnection extends Notifier<ConcordConnectionState> {
     issue: _issue,
   );
 
-  bool get _idle => _activity == ConcordActivity.idle;
+  bool get _idle => !_shuttingDown && _activity == ConcordActivity.idle;
 
   Future<void> pick() async {
     final pick = source.pick;
@@ -91,8 +93,15 @@ class ConcordConnection extends Notifier<ConcordConnectionState> {
     await _perform(ConcordActivity.disconnecting, _close);
   }
 
+  Future<void> shutdown() async {
+    _shuttingDown = true;
+    if (_activity != ConcordActivity.picking) await _pendingOperation;
+    await _close();
+  }
+
   Future<void> _onExit(ConcordProfile profile) async {
     if (!ref.mounted ||
+        _shuttingDown ||
         !identical(_profile, profile) ||
         _activity == ConcordActivity.disconnecting) {
       return;
@@ -116,6 +125,11 @@ class ConcordConnection extends Notifier<ConcordConnectionState> {
   }
 
   Future<void> _perform(
+    ConcordActivity activity,
+    Future<void> Function() action,
+  ) => _pendingOperation = _run(activity, action);
+
+  Future<void> _run(
     ConcordActivity activity,
     Future<void> Function() action,
   ) async {

@@ -4,6 +4,9 @@ import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/main_concord.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rust_api/window.dart' show WindowEvent;
+
+import 'helpers/fake_desktop_window.dart';
 
 class _Profile implements ConcordProfile {
   @override
@@ -14,6 +17,7 @@ class _Profile implements ConcordProfile {
   String selected = 'A';
   final exit = Completer<int>();
   int closes = 0;
+  Completer<void>? closeGate;
   @override
   Future<int> get exitCode => exit.future;
 
@@ -25,6 +29,7 @@ class _Profile implements ConcordProfile {
   @override
   Future<void> close() async {
     closes++;
+    await closeGate?.future;
     if (!exit.isCompleted) exit.complete(0);
   }
 }
@@ -156,6 +161,50 @@ void main() {
     await tester.tap(find.text('Connect'));
     await tester.pumpAndSettle();
     expect(find.text('Global · Fixture Alpha'), findsOneWidget);
+  });
+
+  testWidgets('window reopens and quit waits for a pending Concord session', (
+    tester,
+  ) async {
+    final window = FakeDesktopWindow();
+    final started = Completer<ConcordProfile>();
+    final closed = Completer<void>();
+    final profile = _Profile()..closeGate = closed;
+    var exits = 0;
+    await tester.pumpWidget(
+      ConcordApp(
+        window: window,
+        onExit: () => exits++,
+        pick: () async => 'test.yaml',
+        load: (_) => started.future,
+      ),
+    );
+    await tester.pumpAndSettle();
+    window.emit(WindowEvent.close);
+    window.emit(WindowEvent.activate);
+    expect(window.methods, ['show']);
+    expect(exits, 0);
+
+    await tester.tap(find.text('Import from file'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    window.emit(WindowEvent.shouldTerminate);
+    window.emit(WindowEvent.shouldTerminate);
+    await tester.pump();
+    expect(exits, 0);
+
+    started.complete(profile);
+    await tester.pump();
+    expect(profile.closes, 1);
+    expect(exits, 0);
+    closed.complete();
+    await tester.pumpAndSettle();
+    expect(profile.exit.isCompleted, isTrue);
+    expect(exits, 1);
+
+    await tester.pumpWidget(const ConcordApp.development());
+    expect(window.hasListeners, isFalse);
   });
 
   testWidgets('a failed loopback check can be repeated without overlapping', (

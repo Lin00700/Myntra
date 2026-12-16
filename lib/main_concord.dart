@@ -27,8 +27,9 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   await desktopWindow.ensureInitialized();
+  final window = Platform.isMacOS ? desktopWindow : null;
   if (const bool.fromEnvironment('CONCORD_FIXTURES')) {
-    runApp(const ConcordApp.development());
+    runApp(ConcordApp.development(window: window));
     await desktopWindow.show();
     return;
   }
@@ -56,6 +57,7 @@ Future<void> main(List<String> args) async {
   }
   runApp(
     ConcordApp(
+      window: window,
       check: Platform.isLinux ? check.run : null,
       load: core.load,
       pick: _pickProfile,
@@ -63,6 +65,8 @@ Future<void> main(List<String> args) async {
   );
   await desktopWindow.show();
 }
+
+void _exitApplication() => exit(0);
 
 Future<String?> _pickProfile() async {
   if (Platform.isLinux) return (await FileSelectorLinux().openFile())?.path;
@@ -75,21 +79,28 @@ class ConcordApp extends StatelessWidget {
   final Future<ConcordProfile> Function(String path) load;
   final String? initialPath;
   final bool fixtures;
+  final DesktopWindow? window;
+  final VoidCallback onExit;
 
   const ConcordApp({
     super.key,
     this.check,
     required Future<String?> Function() this.pick,
     required this.load,
+    this.window,
+    this.onExit = _exitApplication,
   }) : initialPath = null,
        fixtures = false;
 
-  const ConcordApp.development({super.key})
-    : check = null,
-      pick = null,
-      load = ConcordDevelopmentData.load,
-      initialPath = ConcordDevelopmentData.profilePath,
-      fixtures = true;
+  const ConcordApp.development({
+    super.key,
+    this.window,
+    this.onExit = _exitApplication,
+  }) : check = null,
+       pick = null,
+       load = ConcordDevelopmentData.load,
+       initialPath = ConcordDevelopmentData.profilePath,
+       fixtures = true;
 
   @override
   Widget build(BuildContext context) {
@@ -107,25 +118,84 @@ class ConcordApp extends StatelessWidget {
           source: (pick: pick, load: load, initialPath: initialPath),
           check: check,
           fixtures: fixtures,
+          window: window,
+          onExit: onExit,
         ),
       ),
     );
   }
 }
 
-class _DesktopPage extends ConsumerWidget {
+class _DesktopPage extends ConsumerStatefulWidget {
   final ConcordSource source;
   final Future<int> Function()? check;
   final bool fixtures;
+  final DesktopWindow? window;
+  final VoidCallback onExit;
 
   const _DesktopPage({
     required this.source,
     required this.check,
     required this.fixtures,
+    required this.window,
+    required this.onExit,
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_DesktopPage> createState() => _DesktopPageState();
+}
+
+class _DesktopPageState extends ConsumerState<_DesktopPage>
+    with WindowListener {
+  bool _quitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.window?.addListener(this);
+  }
+
+  @override
+  void didUpdateWidget(_DesktopPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.window != widget.window) {
+      oldWidget.window?.removeListener(this);
+      widget.window?.addListener(this);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.window?.removeListener(this);
+    super.dispose();
+  }
+
+  @override
+  void onWindowActivate() {
+    if (!_quitting) unawaited(widget.window?.show());
+  }
+
+  @override
+  Future<void> onWindowShouldTerminate() async {
+    if (_quitting) return;
+    _quitting = true;
+    final onExit = widget.onExit;
+    try {
+      await ref
+          .read(concordConnectionProvider(widget.source).notifier)
+          .shutdown();
+    } catch (error) {
+      stderr.writeln('Concord shutdown failed: $error');
+    } finally {
+      onExit();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final source = widget.source;
+    final check = widget.check;
+    final fixtures = widget.fixtures;
     final provider = concordConnectionProvider(source);
     final state = ref.watch(provider);
     final connection = ref.read(provider.notifier);
