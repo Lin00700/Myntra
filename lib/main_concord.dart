@@ -16,7 +16,9 @@ import 'package:rust_api/rust_api.dart';
 import 'package:rust_api/window.dart';
 
 Future<void> main(List<String> args) async {
-  if (!(Platform.isLinux || Platform.isMacOS) || !kDebugMode || !safeModeBuild) {
+  if (!(Platform.isLinux || Platform.isMacOS) ||
+      !kDebugMode ||
+      !safeModeBuild) {
     throw UnsupportedError(
       'Use make run-concord on Linux or make concord-macos',
     );

@@ -102,7 +102,10 @@ void main() {
       );
       expect(result.stdout, contains('Contents/MacOS/MyntraCore'));
       expect(result.stdout, contains('codesign --verify --strict --deep'));
-      expect(result.stdout, contains('Contents/MacOS/Myntra" --check-loopback'));
+      expect(
+        result.stdout,
+        contains('Contents/MacOS/Myntra" --check-loopback'),
+      );
     });
   }, skip: _hasMake ? false : 'make is not installed');
 }
