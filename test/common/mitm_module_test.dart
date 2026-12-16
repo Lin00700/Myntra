@@ -891,6 +891,18 @@ response if ${url} ~= /^https:\/\/a\.test\/u/ && ${response.status} == 200 then 
       ]);
     });
 
+    test('strip the anchors of a regex whose alternation is grouped', () {
+      final content = read(r'''
+response if ${url} ~= /^https:\/\/a\.test\/s/ && ${response.status} ~= /^(301|302)$/ then response.body.replace(/ad/, "")
+''');
+      expect(content.bodyRewrite, [
+        r'http-response ^https:\/\/a\.test\/s response-head "^(?=\S+ (?:(301|302))(?: |\r\n))" ad ""',
+      ]);
+      final pattern = RegExp('response-head "([^"]*)"');
+      final head = pattern.firstMatch(content.bodyRewrite.single)![1]!;
+      expect(RegExp(head).hasMatch('HTTP/1.1 302 Found\r\n'), isTrue);
+    });
+
     test('join URL tests and alternatives on one head', () {
       final content = read(r'''
 request if ${url} ~= /^https:\/\/api\.example\.com\// && ${url} ~= /ad_id=/ then reject(200)
