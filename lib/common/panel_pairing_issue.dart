@@ -10,6 +10,8 @@ enum PanelPairingIssue { missing, rejected, hostKeyChanged }
 
 PanelPairingIssue? panelPairingIssueOf(Object error) => switch (error) {
   PanelTokenMissingException() => PanelPairingIssue.missing,
+  PanelKeyRejectedException() || PanelKeyCannotSignException() =>
+    PanelPairingIssue.rejected,
   PanelException(status: 401) => PanelPairingIssue.rejected,
   PanelSshException(
     issue: PanelSshIssue.authFailed || PanelSshIssue.invalidKey,
