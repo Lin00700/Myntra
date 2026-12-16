@@ -19,13 +19,15 @@ Directory concordDeveloperDirectory({
   final path = p.Context(
     style: operatingSystem == 'windows' ? p.Style.windows : p.Style.posix,
   );
+  final xdg = environment['XDG_DATA_HOME'];
   final base = switch (operatingSystem) {
     'windows' => environment['LOCALAPPDATA'],
     'macos' =>
       home == null ? null : path.join(home, 'Library', 'Application Support'),
     'linux' =>
-      environment['XDG_DATA_HOME'] ??
-          (home == null ? null : path.join(home, '.local', 'share')),
+      xdg != null && path.isAbsolute(xdg)
+          ? xdg
+          : (home == null ? null : path.join(home, '.local', 'share')),
     _ => null,
   };
   if (base == null || !path.isAbsolute(base)) {
