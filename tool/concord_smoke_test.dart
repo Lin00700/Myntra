@@ -55,6 +55,12 @@ void main() {
     }
     expect(await File(copy).readAsString(), 'proxies: []');
     final path = await profiles.addLinks('socks5://127.0.0.1:1080#Local');
+    final saved = await File(path).readAsString();
+    await expectLater(
+      profiles.addLinks('socks5://127.0.0.1:65536#Invalid'),
+      throwsFormatException,
+    );
+    expect(await File(path).readAsString(), saved);
     await expectLater(
       profiles.addLinks('socks5://broken'),
       throwsFormatException,

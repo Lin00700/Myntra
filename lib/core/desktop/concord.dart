@@ -29,6 +29,17 @@ final class ConcordDesktop {
     List<String> links,
   ) => _run((rpc, _) => rpc.decodeShareLinks(links));
 
+  Future<void> validateConnectionProfile(String source) async {
+    final config = _profile(source, 0);
+    await _run((rpc, home) async {
+      final file = File('${home.path}/profile.yaml');
+      await file.writeAsString(config.content);
+      if (await rpc.validate(file.path).timeout(_timeout) != null) {
+        throw const FormatException('Invalid Concord profile');
+      }
+    });
+  }
+
   Future<void> forwardLocal({
     required int proxyPort,
     required int originPort,

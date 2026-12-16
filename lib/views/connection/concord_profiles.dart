@@ -82,7 +82,9 @@ final class ConcordProfiles {
       final name = freeProxyName(linkProxyName(definition), taken);
       nodes.add({...definition, 'name': name});
     }
-    await file.writeAsStringAtomically(jsonEncode({'proxies': nodes}));
+    final content = jsonEncode({'proxies': nodes});
+    await core.validateConnectionProfile(content);
+    await file.writeAsStringAtomically(content);
     return file.path;
   }
 
