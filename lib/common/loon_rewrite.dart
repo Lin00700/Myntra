@@ -465,15 +465,37 @@ class _Translator {
   /// A regex Loon finds in a value as a match of the whole value, `filler`
   /// standing for the rest of it on a side the regex does not anchor.
   String _within(String regex, String flags, String filler) {
-    final start = regex.startsWith('^') && !regex.contains('|');
-    final end =
-        regex.endsWith(r'$') && !regex.endsWith(r'\$') && !regex.contains('|');
+    final branches = _hasTopLevelAlternation(regex);
+    final start = regex.startsWith('^') && !branches;
+    final end = regex.endsWith(r'$') && !regex.endsWith(r'\$') && !branches;
     final inner = regex.substring(start ? 1 : 0, regex.length - (end ? 1 : 0));
     return '${start ? '' : filler}(?:${_scoped(inner, flags)})${end ? '' : filler}';
   }
 
   String _scoped(String regex, String flags) =>
       flags.isEmpty ? regex : '(?$flags:$regex)';
+
+  bool _hasTopLevelAlternation(String regex) {
+    var depth = 0;
+    var inClass = false;
+    for (var index = 0; index < regex.length; index++) {
+      final char = regex[index];
+      if (char == r'\') {
+        index++;
+      } else if (inClass) {
+        inClass = char != ']';
+      } else if (char == '[') {
+        inClass = true;
+      } else if (char == '(') {
+        depth++;
+      } else if (char == ')') {
+        depth--;
+      } else if (char == '|' && depth == 0) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   void _action(LoonRewrite out) {
     final name = reader.next();
