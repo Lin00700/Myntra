@@ -4,6 +4,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yaml/yaml.dart';
 
 void main() {
+  test('Windows Concord uses a separate debug bundle without the Go core', () {
+    final build = File('tool/concord_windows.ps1').readAsStringSync();
+    final cmake = File('windows/CMakeLists.txt').readAsStringSync();
+    expect(build, contains('--flavor=concord'));
+    expect(build, contains('--dart-define=SAFE_MODE=true'));
+    expect(build, contains(r'--dart-define=CONCORD_CORE=$packagedExe'));
+    final runtime = RegExp(
+      r'install\(PROGRAMS "\$\{CONCORD_EXE\}"([\s\S]*?)else\(\)'
+      r'([\s\S]*?)endif\(\)\r?\n\r?\n# Copy the native assets',
+    ).firstMatch(cmake);
+    expect(runtime, isNotNull);
+    expect(runtime![1], contains('RENAME "concord.exe"'));
+    expect(runtime[1], contains('CONFIGURATIONS Debug'));
+    for (final legacy in [
+      'MyntraCore.exe',
+      'MyntraHelperService.exe',
+      'libcronet.dll',
+      'manifest.json',
+      'EnableLoopback.exe',
+    ]) {
+      expect(runtime[1], isNot(contains(legacy)));
+      expect(runtime[2], contains(legacy));
+    }
+  });
+
   group('Linux packaging teardown', () {
     for (final format in ['deb', 'rpm']) {
       test('$format removes the Helper unit only on a real uninstall', () {
