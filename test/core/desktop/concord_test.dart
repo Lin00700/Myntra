@@ -17,6 +17,21 @@ void main() {
 
   tearDown(() => home.delete(recursive: true));
 
+  test(
+    'Concord runs PowerShell from the absolute Windows system directory',
+    () {
+      const fallback =
+          r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe';
+      for (final root in [null, '', 'Windows', r'\Windows', 'D:Windows']) {
+        expect(concordPowerShellPath(root), fallback);
+      }
+      expect(
+        concordPowerShellPath(r'D:\System Folder'),
+        r'D:\System Folder\System32\WindowsPowerShell\v1.0\powershell.exe',
+      );
+    },
+  );
+
   test('launch failure is not a successful validation', () async {
     final validator = ConcordDesktop('${home.path}/missing');
     await expectLater(

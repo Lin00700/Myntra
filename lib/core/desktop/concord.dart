@@ -6,7 +6,8 @@ import 'dart:typed_data';
 
 import 'package:async/async.dart';
 import 'package:fl_clash/common/yaml.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
+import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' show YamlException;
 
 import 'ipc_auth.dart';
@@ -136,10 +137,21 @@ final class ConcordDesktop {
   }
 }
 
+@visibleForTesting
+String concordPowerShellPath(String? systemRoot) => p.windows.join(
+  systemRoot != null && RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(systemRoot)
+      ? systemRoot
+      : r'C:\Windows',
+  'System32',
+  'WindowsPowerShell',
+  'v1.0',
+  'powershell.exe',
+);
+
 Future<void> _protectProfileHome(Directory home) async {
   final result = Platform.isWindows
       ? await Process.run(
-          'powershell.exe',
+          concordPowerShellPath(Platform.environment['SystemRoot']),
           [
             '-NoProfile',
             '-NonInteractive',
