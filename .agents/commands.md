@@ -127,6 +127,10 @@ Concord executable when you select **Connect**. For local development, set `--da
 to your Concord executable; otherwise the app looks next to its own executable for `concord.exe` on Windows or
 `concord` on macOS and Linux. Native packaging and platform acceptance are separate from this preview.
 
+The bundled macOS executable accepts `--check-loopback` without initializing the Flutter window.
+The Windows packaging smoke test passes the bundled `concord.exe` as `CONCORD_CORE` to
+`tool/concord_smoke_test.dart`. Both check paths use local loopback fixtures; neither uses `CONCORD_FIXTURES`.
+
 ## Code Generation
 
 Run code generation after modifying models, providers, or database schema:

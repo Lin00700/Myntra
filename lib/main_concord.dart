@@ -24,15 +24,7 @@ Future<void> main(List<String> args) async {
       !safeModeBuild) {
     throw UnsupportedError('Concord desktop requires a safe mode debug build');
   }
-  WidgetsFlutterBinding.ensureInitialized();
-  await RustLib.init();
-  await desktopWindow.ensureInitialized();
-  final window = Platform.isMacOS ? desktopWindow : null;
-  if (const bool.fromEnvironment('CONCORD_FIXTURES')) {
-    runApp(ConcordApp.development(window: window));
-    await desktopWindow.show();
-    return;
-  }
+  const fixtures = bool.fromEnvironment('CONCORD_FIXTURES');
   const executable = String.fromEnvironment('CONCORD_CORE');
   final core = ConcordDesktop(
     executable.isNotEmpty
@@ -43,7 +35,7 @@ Future<void> main(List<String> args) async {
           ),
   );
   final check = ConcordCheck(core);
-  if (args.contains('--check-loopback')) {
+  if (!fixtures && args.contains('--check-loopback')) {
     try {
       final port = await check.run();
       stdout.writeln(
@@ -55,13 +47,19 @@ Future<void> main(List<String> args) async {
     }
     exit(0);
   }
+  WidgetsFlutterBinding.ensureInitialized();
+  await RustLib.init();
+  await desktopWindow.ensureInitialized();
+  final window = Platform.isMacOS ? desktopWindow : null;
   runApp(
-    ConcordApp(
-      window: window,
-      check: Platform.isLinux ? check.run : null,
-      load: core.load,
-      pick: _pickProfile,
-    ),
+    fixtures
+        ? ConcordApp.development(window: window)
+        : ConcordApp(
+            window: window,
+            check: Platform.isLinux ? check.run : null,
+            load: core.load,
+            pick: _pickProfile,
+          ),
   );
   await desktopWindow.show();
 }
