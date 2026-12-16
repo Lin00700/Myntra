@@ -6,7 +6,7 @@ import 'dart:typed_data';
 
 import 'package:async/async.dart';
 import 'package:fl_clash/common/yaml.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:yaml/yaml.dart' show YamlException;
 
 import 'ipc_auth.dart';
@@ -52,7 +52,7 @@ final class ConcordDesktop {
   Future<ConcordProfile> load(String path) async {
     final source = await File(path).readAsString();
     final port = await reserveLoopbackPort();
-    final config = await Isolate.run(() => _profile(source, port));
+    final config = await Isolate.run(() => buildConcordProfile(source, port));
     final rpc = await _open();
     try {
       final file = File('${rpc.home.path}/config.yaml');
@@ -140,7 +140,11 @@ const _selector = 'Myntra-Select';
 
 /// Import inline outbounds only. Never inherit a profile's listeners, TUN,
 /// providers, health checks or direct routing rules.
-({String content, List<String> names}) _profile(String source, int port) {
+@visibleForTesting
+({String content, List<String> names}) buildConcordProfile(
+  String source,
+  int port,
+) {
   final Object? document;
   try {
     document = loadPlainYaml(source);
@@ -181,7 +185,11 @@ const _selector = 'Myntra-Select';
     'proxy-groups': [
       {'name': _selector, 'type': 'select', 'proxies': names.toList()},
     ],
-    'rules': ['MATCH,$_selector'],
+    'rules': [
+      'NETWORK,TCP,$_selector',
+      'NETWORK,UDP,$_selector',
+      'MATCH,REJECT',
+    ],
   });
   return (content: content, names: names.toList());
 }
