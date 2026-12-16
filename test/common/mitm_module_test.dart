@@ -894,7 +894,11 @@ response if ${url} ~= /^https:\/\/a\.test\/u/ && ${response.status} == 200 then 
     test('strip the anchors of a regex whose alternation is grouped', () {
       final content = read(r'''
 response if ${url} ~= /^https:\/\/a\.test\/s/ && ${response.status} ~= /^(301|302)$/ then response.body.replace(/ad/, "")
+request if ${url} ~= /^https:\/\/a\.test\/ua/ && ${request.header['User-Agent']} ~= /(?i)foo|bar/ then reject(200)
 ''');
+      expect(content.urlRewrite, [
+        r'^https:\/\/a\.test\/ua "^(?=[\s\S]*\r\n(?i:User-Agent): [^\r\n]*(?:(?i)foo|bar)[^\r\n]*\r\n)" url-and-header reject-200',
+      ]);
       expect(content.bodyRewrite, [
         r'http-response ^https:\/\/a\.test\/s response-head "^(?=\S+ (?:(301|302))(?: |\r\n))" ad ""',
       ]);
