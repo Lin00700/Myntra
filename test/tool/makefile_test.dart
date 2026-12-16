@@ -93,6 +93,7 @@ void main() {
       final result = _make(['-n', 'concord-macos-test']);
 
       expect(result.stdout, contains('build --locked -p concord-desktop'));
+      expect(result.stdout, contains('macos/Runner/Configs/Concord.xcconfig'));
       expect(
         result.stdout,
         contains(
@@ -100,11 +101,18 @@ void main() {
           '-t lib/main_concord.dart',
         ),
       );
+      expect(
+        result.stdout,
+        contains('io.github.link2theworld.myntra.concord.dev'),
+      );
+      expect(result.stdout, contains('Myntra Concord Dev.app'));
+      expect(result.stdout, contains('Print :CFBundleDisplayName'));
+      expect(result.stdout, contains('Print :CFBundleURLTypes'));
       expect(result.stdout, contains('Contents/MacOS/MyntraCore'));
       expect(result.stdout, contains('codesign --verify --strict --deep'));
       expect(
         result.stdout,
-        contains('Contents/MacOS/Myntra" --check-loopback'),
+        contains('Contents/MacOS/Myntra Concord Dev" --check-loopback'),
       );
     });
   }, skip: _hasMake ? false : 'make is not installed');

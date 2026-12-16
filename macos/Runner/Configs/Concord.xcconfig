@@ -1,0 +1,3 @@
+MYNTRA_DEBUG_PRODUCT_NAME = Myntra Concord Dev
+MYNTRA_DEBUG_BUNDLE_IDENTIFIER = io.github.link2theworld.myntra.concord.dev
+MYNTRA_DEBUG_INFOPLIST = Runner/ConcordInfo.plist

@@ -4,8 +4,8 @@ set -eu
 target="${FLUTTER_TARGET:-}"
 case "${target##*/}" in
   main_concord.dart)
-    if [ "$CONFIGURATION" != Debug ]; then
-      echo 'error: Concord is only supported in the macOS debug app' >&2
+    if [ "$CONFIGURATION" != Debug ] || [ "${INFOPLIST_FILE:-}" != Runner/ConcordInfo.plist ]; then
+      echo 'error: Build the macOS Concord app with make concord-macos' >&2
       exit 1
     fi
     name=concord
@@ -13,6 +13,10 @@ case "${target##*/}" in
     core="$SRCROOT/../concord/target/debug/$name"
     ;;
   *)
+    if [ "${INFOPLIST_FILE:-}" = Runner/ConcordInfo.plist ]; then
+      echo 'error: The macOS Concord app requires main_concord.dart' >&2
+      exit 1
+    fi
     name=MyntraCore
     other=concord
     core="$SRCROOT/../libclash/macos/$name"
