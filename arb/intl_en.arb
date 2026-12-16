@@ -1494,6 +1494,10 @@
   "protectionPausedDesc": "Traffic goes out directly, even after a restart. Connect to resume protection.",
   "connect": "Connect",
   "disconnect": "Disconnect",
+  "concordDisconnecting": "Disconnecting…",
+  "concordConnectionFailed": "Concord could not complete the operation.",
+  "concordSessionEnded": "The Concord session ended unexpectedly.",
+  "concordFixtureMode": "Synthetic development data — no network traffic",
   "exitAddress": "Exit {address}",
   "@exitAddress": {
     "placeholders": {

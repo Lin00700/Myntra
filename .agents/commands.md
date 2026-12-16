@@ -111,6 +111,22 @@ flutter run --dart-define-from-file=env.json --dart-define=SAFE_MODE=true
 `status_4` bug icon with a menu of only show and exit and no traffic title, and the settings keep their values, so
 nothing has to be flipped back before a normal run. See the safe mode section of `architecture.md` for the owners that consult the flag.
 
+### Concord Desktop Preview
+
+The standalone Windows and macOS screen uses `lib/main_concord.dart` in a safe-mode debug build:
+
+```bash
+flutter run -d <windows-or-macos> -t lib/main_concord.dart --dart-define=SAFE_MODE=true --dart-define=CONCORD_FIXTURES=true
+```
+
+Fixture mode has its own in-memory profile and node names. It does not open a file picker, start Concord,
+listen on a port, or read or write application profiles. Disconnecting and reconnecting resets the fixture.
+
+Without `CONCORD_FIXTURES`, the screen imports inline YAML proxy nodes and uses the pinned upstream
+Concord executable when you select **Connect**. For local development, set `--dart-define=CONCORD_CORE=<absolute-path>`
+to your Concord executable; otherwise the app looks next to its own executable for `concord.exe` on Windows or
+`concord` on macOS and Linux. Native packaging and platform acceptance are separate from this preview.
+
 ## Code Generation
 
 Run code generation after modifying models, providers, or database schema:

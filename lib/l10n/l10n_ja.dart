@@ -4334,6 +4334,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get disconnect => '切断';
 
   @override
+  String get concordDisconnecting => '切断中…';
+
+  @override
+  String get concordConnectionFailed => 'Concord は操作を完了できませんでした。';
+
+  @override
+  String get concordSessionEnded => 'Concord セッションが予期せず終了しました。';
+
+  @override
+  String get concordFixtureMode => '開発用の合成データ — ネットワーク通信なし';
+
+  @override
   String exitAddress(String address) {
     return '出口 $address';
   }

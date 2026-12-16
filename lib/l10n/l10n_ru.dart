@@ -4546,6 +4546,20 @@ class AppLocalizationsRu extends AppLocalizations {
   String get disconnect => 'Отключить';
 
   @override
+  String get concordDisconnecting => 'Отключение…';
+
+  @override
+  String get concordConnectionFailed =>
+      'Concord не удалось выполнить операцию.';
+
+  @override
+  String get concordSessionEnded => 'Сеанс Concord неожиданно завершился.';
+
+  @override
+  String get concordFixtureMode =>
+      'Тестовые данные для разработки — без сетевого трафика';
+
+  @override
   String exitAddress(String address) {
     return 'Выход $address';
   }

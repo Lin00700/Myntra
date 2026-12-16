@@ -4548,6 +4548,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get disconnect => 'Disconnect';
 
   @override
+  String get concordDisconnecting => 'Disconnecting…';
+
+  @override
+  String get concordConnectionFailed =>
+      'Concord could not complete the operation.';
+
+  @override
+  String get concordSessionEnded => 'The Concord session ended unexpectedly.';
+
+  @override
+  String get concordFixtureMode =>
+      'Synthetic development data — no network traffic';
+
+  @override
   String exitAddress(String address) {
     return 'Exit $address';
   }

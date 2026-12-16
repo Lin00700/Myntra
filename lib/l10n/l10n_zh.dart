@@ -4276,6 +4276,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get disconnect => '断开';
 
   @override
+  String get concordDisconnecting => '正在断开…';
+
+  @override
+  String get concordConnectionFailed => 'Concord 未能完成操作。';
+
+  @override
+  String get concordSessionEnded => 'Concord 会话意外结束。';
+
+  @override
+  String get concordFixtureMode => '合成开发数据 — 不产生网络流量';
+
+  @override
   String exitAddress(String address) {
     return '出口 $address';
   }

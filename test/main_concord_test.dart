@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/main_concord.dart';
+import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Profile implements ConcordProfile {
@@ -12,6 +13,7 @@ class _Profile implements ConcordProfile {
   @override
   String selected = 'A';
   final exit = Completer<int>();
+  int closes = 0;
   @override
   Future<int> get exitCode => exit.future;
 
@@ -22,12 +24,13 @@ class _Profile implements ConcordProfile {
 
   @override
   Future<void> close() async {
+    closes++;
     if (!exit.isCompleted) exit.complete(0);
   }
 }
 
 void main() {
-  testWidgets('import, select, stop and recover from an invalid profile', (
+  testWidgets('import, connect, select, disconnect and recover from bad YAML', (
     tester,
   ) async {
     final profile = _Profile();
@@ -45,7 +48,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Disconnected'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Connect'))
+          .onPressed,
+      isNull,
+    );
     await tester.tap(find.text('Import from file'));
+    await tester.pumpAndSettle();
+    expect(find.text('Profile · test.yaml'), findsOneWidget);
+    expect(find.text('Disconnected'), findsOneWidget);
+    await tester.tap(find.text('Connect'));
     await tester.pumpAndSettle();
     expect(
       find.text('This file is not a config that can be imported'),
@@ -54,20 +68,94 @@ void main() {
     valid = true;
     await tester.tap(find.text('Import from file'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connected'), findsOneWidget);
     expect(find.text('Mixed port · 127.0.0.1:23456'), findsOneWidget);
     expect(find.text('Global · A'), findsOneWidget);
     await tester.tap(find.text('B'));
     await tester.pumpAndSettle();
     expect(find.text('Global · B'), findsOneWidget);
-    await tester.tap(find.text('Stop'));
+    await tester.tap(find.text('Disconnect'));
     await tester.pumpAndSettle();
     cancelled = true;
     await tester.tap(find.text('Import from file'));
     await tester.pumpAndSettle();
     expect(find.text('Loading…'), findsNothing);
-    expect(find.text('Stop'), findsNothing);
+    expect(find.text('Disconnect'), findsNothing);
+    expect(find.text('Disconnected'), findsOneWidget);
+    expect(find.text('Profile · test.yaml'), findsOneWidget);
     expect(profile.exit.isCompleted, isTrue);
+    expect(profile.closes, 1);
     expect(find.text('Import from file'), findsOneWidget);
+  });
+
+  testWidgets('connection stays pending until ready and recovers after exit', (
+    tester,
+  ) async {
+    final started = Completer<ConcordProfile>();
+    final profile = _Profile();
+    final replacement = _Profile();
+    var attempts = 0;
+    await tester.pumpWidget(
+      ConcordApp(
+        pick: () async => 'test.yaml',
+        load: (_) =>
+            ++attempts == 1 ? started.future : Future.value(replacement),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Import from file'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connecting…'), findsOneWidget);
+    final connect = find.widgetWithText(FilledButton, 'Connect');
+    expect(tester.widget<FilledButton>(connect).onPressed, isNull);
+    expect(find.text('Connected'), findsNothing);
+    expect(attempts, 1);
+    started.complete(profile);
+    await tester.pumpAndSettle();
+    expect(find.text('Connected'), findsOneWidget);
+    profile.exit.complete(1);
+    await tester.pumpAndSettle();
+    expect(find.text('Disconnected'), findsOneWidget);
+    expect(
+      find.text('The Concord session ended unexpectedly.'),
+      findsOneWidget,
+    );
+    expect(profile.closes, 1);
+    await tester.tap(connect);
+    await tester.pumpAndSettle();
+    expect(find.text('Connected'), findsOneWidget);
+    expect(find.text('The Concord session ended unexpectedly.'), findsNothing);
+    expect(attempts, 2);
+  });
+
+  testWidgets('development data is labeled, isolated and reset on reconnect', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const ConcordApp.development());
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Synthetic development data — no network traffic'),
+      findsOneWidget,
+    );
+    expect(find.text('Import from file'), findsNothing);
+    expect(find.text('Profile · concord-fixture.yaml'), findsOneWidget);
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connected'), findsOneWidget);
+    expect(find.textContaining('127.0.0.1'), findsNothing);
+    await tester.tap(find.text('Fixture Beta'));
+    await tester.pumpAndSettle();
+    expect(find.text('Global · Fixture Beta'), findsOneWidget);
+    await tester.tap(find.text('Disconnect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Disconnected'), findsOneWidget);
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Global · Fixture Alpha'), findsOneWidget);
   });
 
   testWidgets('a failed loopback check can be repeated without overlapping', (

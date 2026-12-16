@@ -1,0 +1,138 @@
+import 'package:fl_clash/core/desktop/concord.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+typedef ConcordSource = ({
+  Future<String?> Function()? pick,
+  Future<ConcordProfile> Function(String path) load,
+  String? initialPath,
+});
+
+enum ConcordActivity { idle, picking, connecting, selecting, disconnecting }
+
+enum ConcordIssue { invalidProfile, failed, exited }
+
+typedef ConcordConnectionState = ({
+  String? path,
+  ConcordProfile? profile,
+  String? selected,
+  ConcordActivity activity,
+  ConcordIssue? issue,
+});
+
+final concordConnectionProvider = NotifierProvider.autoDispose
+    .family<ConcordConnection, ConcordConnectionState, ConcordSource>(
+      ConcordConnection.new,
+    );
+
+class ConcordConnection extends Notifier<ConcordConnectionState> {
+  final ConcordSource source;
+  String? _path;
+  ConcordProfile? _profile;
+  ConcordActivity _activity = ConcordActivity.idle;
+  ConcordIssue? _issue;
+  bool _exited = false;
+
+  ConcordConnection(this.source);
+
+  @override
+  ConcordConnectionState build() {
+    _path = source.initialPath;
+    ref.onDispose(() => _profile?.close().ignore());
+    return _snapshot;
+  }
+
+  ConcordConnectionState get _snapshot => (
+    path: _path,
+    profile: _exited ? null : _profile,
+    selected: _profile?.selected,
+    activity: _activity,
+    issue: _issue,
+  );
+
+  bool get _idle => _activity == ConcordActivity.idle;
+
+  Future<void> pick() async {
+    final pick = source.pick;
+    if (!_idle || _profile != null || pick == null) return;
+    await _perform(ConcordActivity.picking, () async {
+      final path = await pick();
+      if (ref.mounted && path != null) _path = path;
+    });
+  }
+
+  Future<void> connect() async {
+    final path = _path;
+    if (!_idle || _profile != null || path == null) return;
+    await _perform(ConcordActivity.connecting, () async {
+      final ConcordProfile profile;
+      try {
+        profile = await source.load(path);
+      } on FormatException {
+        _issue = ConcordIssue.invalidProfile;
+        return;
+      }
+      if (!ref.mounted) {
+        await profile.close();
+        return;
+      }
+      _profile = profile;
+      profile.exitCode.then((_) => _onExit(profile)).ignore();
+    });
+  }
+
+  Future<void> select(String name) async {
+    final profile = _profile;
+    if (!_idle || profile == null || profile.selected == name) return;
+    await _perform(ConcordActivity.selecting, () => profile.select(name));
+  }
+
+  Future<void> disconnect() async {
+    if (!_idle || _profile == null) return;
+    await _perform(ConcordActivity.disconnecting, _close);
+  }
+
+  Future<void> _onExit(ConcordProfile profile) async {
+    if (!ref.mounted ||
+        !identical(_profile, profile) ||
+        _activity == ConcordActivity.disconnecting) {
+      return;
+    }
+    _exited = true;
+    _issue = ConcordIssue.exited;
+    if (_idle) {
+      await _perform(ConcordActivity.disconnecting, _close);
+    } else {
+      state = _snapshot;
+    }
+  }
+
+  Future<void> _close() async {
+    try {
+      await _profile?.close();
+    } finally {
+      _profile = null;
+      _exited = false;
+    }
+  }
+
+  Future<void> _perform(
+    ConcordActivity activity,
+    Future<void> Function() action,
+  ) async {
+    _activity = activity;
+    if (!_exited) _issue = null;
+    state = _snapshot;
+    try {
+      try {
+        await action();
+      } finally {
+        if (ref.mounted && _exited) await _close();
+      }
+    } catch (_) {
+      if (_issue != ConcordIssue.exited) _issue = ConcordIssue.failed;
+    } finally {
+      _activity = ConcordActivity.idle;
+      if (ref.mounted) state = _snapshot;
+    }
+  }
+}

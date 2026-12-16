@@ -1,30 +1,46 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:file_selector_linux/file_selector_linux.dart';
-
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/ui/ui.dart';
+import 'package:fl_clash/views/connection/concord_connection.dart';
+import 'package:fl_clash/views/connection/concord_development_data.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:rust_api/rust_api.dart';
 import 'package:rust_api/window.dart';
 
 Future<void> main(List<String> args) async {
-  if (!Platform.isLinux || !kDebugMode || !safeModeBuild) {
-    throw UnsupportedError('Use make run-concord on Linux');
+  if (!(Platform.isLinux || Platform.isWindows || Platform.isMacOS) ||
+      !kDebugMode ||
+      !safeModeBuild) {
+    throw UnsupportedError('Concord desktop requires a safe mode debug build');
   }
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   await desktopWindow.ensureInitialized();
-  final executable = File(
-    Platform.resolvedExecutable,
-  ).parent.uri.resolve('concord');
-  final core = ConcordDesktop(executable.toFilePath());
+  if (const bool.fromEnvironment('CONCORD_FIXTURES')) {
+    runApp(const ConcordApp.development());
+    await desktopWindow.show();
+    return;
+  }
+  const executable = String.fromEnvironment('CONCORD_CORE');
+  final core = ConcordDesktop(
+    executable.isNotEmpty
+        ? executable
+        : p.join(
+            p.dirname(Platform.resolvedExecutable),
+            Platform.isWindows ? 'concord.exe' : 'concord',
+          ),
+  );
   final check = ConcordCheck(core);
   if (args.contains('--check-loopback')) {
     try {
@@ -40,117 +56,95 @@ Future<void> main(List<String> args) async {
   }
   runApp(
     ConcordApp(
-      check: check.run,
+      check: Platform.isLinux ? check.run : null,
       load: core.load,
-      pick: () async => (await FileSelectorLinux().openFile())?.path,
+      pick: _pickProfile,
     ),
   );
   await desktopWindow.show();
 }
 
-class ConcordApp extends StatelessWidget {
-  final Future<int> Function() check;
+Future<String?> _pickProfile() async {
+  if (Platform.isLinux) return (await FileSelectorLinux().openFile())?.path;
+  return (await FilePicker.pickFile())?.path;
+}
 
-  final Future<String?> Function() pick;
+class ConcordApp extends StatelessWidget {
+  final Future<int> Function()? check;
+  final Future<String?> Function()? pick;
   final Future<ConcordProfile> Function(String path) load;
+  final String? initialPath;
+  final bool fixtures;
 
   const ConcordApp({
     super.key,
-    required this.check,
-    required this.pick,
+    this.check,
+    required Future<String?> Function() this.pick,
     required this.load,
-  });
+  }) : initialPath = null,
+       fixtures = false;
+
+  const ConcordApp.development({super.key})
+    : check = null,
+      pick = null,
+      load = ConcordDevelopmentData.load,
+      initialPath = ConcordDevelopmentData.profilePath,
+      fixtures = true;
 
   @override
   Widget build(BuildContext context) {
-    return PrismApp(
-      title: 'Myntra · Concord',
-      debugShowCheckedModeBanner: false,
-      localizationsDelegates: const [
-        appLocalizationsDelegate,
-        AppUiLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: _DesktopPage(app: this),
+    return ProviderScope(
+      child: PrismApp(
+        title: 'Myntra · Concord',
+        debugShowCheckedModeBanner: false,
+        localizationsDelegates: const [
+          appLocalizationsDelegate,
+          AppUiLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: _DesktopPage(
+          source: (pick: pick, load: load, initialPath: initialPath),
+          check: check,
+          fixtures: fixtures,
+        ),
+      ),
     );
   }
 }
 
-class _DesktopPage extends StatefulWidget {
-  final ConcordApp app;
+class _DesktopPage extends ConsumerWidget {
+  final ConcordSource source;
+  final Future<int> Function()? check;
+  final bool fixtures;
 
-  const _DesktopPage({required this.app});
-
-  @override
-  State<_DesktopPage> createState() => _DesktopPageState();
-}
-
-class _DesktopPageState extends State<_DesktopPage> {
-  ConcordProfile? _profile;
-  String? _error;
-  bool _busy = false;
-
-  Future<void> _perform(Future<void> Function() action) async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await action();
-    } catch (_) {
-      if (mounted) {
-        _error = context.appLocalizations.serviceFailed;
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _load() => _perform(() async {
-    final path = await widget.app.pick();
-    if (path == null || !mounted) return;
-    final ConcordProfile profile;
-    try {
-      profile = await widget.app.load(path);
-    } on FormatException {
-      if (mounted) _error = context.appLocalizations.importConfigInvalid;
-      return;
-    }
-    if (!mounted) {
-      await profile.close();
-      return;
-    }
-    _profile = profile;
-    unawaited(
-      profile.exitCode.then((_) async {
-        if (!mounted || _profile != profile) return;
-        setState(() {
-          _profile = null;
-          _error = context.appLocalizations.disconnected;
-        });
-        await profile.close();
-      }),
-    );
-  });
-
-  Future<void> _stop() => _perform(() async {
-    final profile = _profile;
-    _profile = null;
-    await profile?.close();
+  const _DesktopPage({
+    required this.source,
+    required this.check,
+    required this.fixtures,
   });
 
   @override
-  void dispose() {
-    unawaited(_profile?.close());
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = concordConnectionProvider(source);
+    final state = ref.watch(provider);
+    final connection = ref.read(provider.notifier);
     final labels = context.appLocalizations;
-    final profile = _profile;
+    final profile = state.profile;
+    final path = state.path;
+    final busy = state.activity != ConcordActivity.idle;
+    final canConnect = !busy && path != null;
+    final status = switch (state.activity) {
+      ConcordActivity.connecting => labels.connecting,
+      ConcordActivity.disconnecting => labels.concordDisconnecting,
+      _ => profile == null ? labels.disconnected : labels.connected,
+    };
+    final issue = switch (state.issue) {
+      ConcordIssue.invalidProfile => labels.importConfigInvalid,
+      ConcordIssue.failed => labels.concordConnectionFailed,
+      ConcordIssue.exited => labels.concordSessionEnded,
+      null => null,
+    };
     return Surface(
       color: Theme.of(context).scaffoldBackgroundColor,
       child: SafeArea(
@@ -166,26 +160,51 @@ class _DesktopPageState extends State<_DesktopPage> {
                     style: AppTextStyle.title2.of(context, emphasized: true),
                   ),
                   const SizedBox(height: 16),
-                  if (_error != null)
+                  if (fixtures) Text(labels.concordFixtureMode),
+                  Semantics(liveRegion: true, child: Text(status)),
+                  if (issue != null)
                     Text(
-                      _error!,
+                      issue,
                       style: TextStyle(color: context.colorScheme.error),
                     ),
-                  if (_busy) Text(labels.loading),
-                  if (profile == null) ...[
-                    Text('YAML · proxies → ${labels.global}'),
-                    const SizedBox(height: 12),
-                    if (!_busy)
-                      FilledButton(
-                        onPressed: _load,
-                        child: Text(labels.importFile),
-                      ),
-                    Expanded(child: _LoopbackPage(check: widget.app.check)),
-                  ] else ...[
-                    Text('${labels.mixedPort} · 127.0.0.1:${profile.port}'),
-                    const SizedBox(height: 12),
+                  if (state.activity == ConcordActivity.picking ||
+                      state.activity == ConcordActivity.selecting)
+                    Text(labels.loading),
+                  if (path != null)
                     Text(
-                      '${labels.global} · ${profile.selected}',
+                      '${labels.profile} · ${p.basename(path)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  const SizedBox(height: 12),
+                  if (profile == null) ...[
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        if (source.pick != null)
+                          FilledButton(
+                            key: ValueKey(('import', busy)),
+                            onPressed: busy ? null : connection.pick,
+                            child: Text(labels.importFile),
+                          ),
+                        FilledButton(
+                          key: ValueKey(('connect', canConnect)),
+                          onPressed: canConnect ? connection.connect : null,
+                          child: Text(labels.connect),
+                        ),
+                      ],
+                    ),
+                    if (check case final check?)
+                      Expanded(child: _LoopbackPage(check: check)),
+                  ] else ...[
+                    if (!fixtures) ...[
+                      Text('${labels.mixedPort} · 127.0.0.1:${profile.port}'),
+                      const SizedBox(height: 12),
+                    ],
+                    Text(
+                      '${labels.global} · ${state.selected}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -194,7 +213,7 @@ class _DesktopPageState extends State<_DesktopPage> {
                         itemCount: profile.nodes.length,
                         itemBuilder: (context, index) {
                           final node = profile.nodes[index];
-                          final selected = node == profile.selected;
+                          final selected = node == state.selected;
                           return ListItem(
                             title: Text(
                               node,
@@ -204,15 +223,18 @@ class _DesktopPageState extends State<_DesktopPage> {
                             trailing: Text(
                               selected ? labels.now : labels.select,
                             ),
-                            onTap: selected || _busy
+                            onTap: selected || busy
                                 ? null
-                                : () => _perform(() => profile.select(node)),
+                                : () => connection.select(node),
                           );
                         },
                       ),
                     ),
-                    if (!_busy)
-                      FilledButton(onPressed: _stop, child: Text(labels.stop)),
+                    FilledButton(
+                      key: ValueKey(('disconnect', busy)),
+                      onPressed: busy ? null : connection.disconnect,
+                      child: Text(labels.disconnect),
+                    ),
                   ],
                 ],
               ),
