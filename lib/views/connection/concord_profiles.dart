@@ -43,11 +43,13 @@ final class ConcordProfiles {
   File get _links => File(p.join(directory.path, 'share-links.yaml'));
 
   Future<String?> restore() async {
+    if (await directory.exists()) await _protectDirectory();
     final file = _links;
     return await file.exists() ? file.path : null;
   }
 
   Future<String> importFile(String path) async {
+    await _protectDirectory();
     final file = File(p.join(directory.path, 'imported.yaml'));
     await file.writeAsStringAtomically(await File(path).readAsString());
     return file.path;
@@ -63,6 +65,7 @@ final class ConcordProfiles {
         decoded.any((definitions) => definitions.isEmpty)) {
       throw const FormatException('Invalid share links');
     }
+    await _protectDirectory();
     final file = _links;
     final current = await file.exists()
         ? (jsonDecode(await file.readAsString()) as Map)['proxies'] as List
@@ -81,5 +84,36 @@ final class ConcordProfiles {
     }
     await file.writeAsStringAtomically(jsonEncode({'proxies': nodes}));
     return file.path;
+  }
+
+  Future<void> _protectDirectory() async {
+    if (await FileSystemEntity.type(directory.path, followLinks: false) ==
+        FileSystemEntityType.link) {
+      throw const FileSystemException('Concord profile directory is a link');
+    }
+    await directory.create(recursive: true);
+    final result = Platform.isWindows
+        ? await Process.run(
+            'powershell.exe',
+            [
+              '-NoProfile',
+              '-NonInteractive',
+              '-Command',
+              r'''
+$ErrorActionPreference = 'Stop'
+$acl = [System.Security.AccessControl.DirectorySecurity]::new()
+$acl.SetAccessRuleProtection($true, $false)
+$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+$acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+  $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+Set-Acl -LiteralPath $env:MYNTRA_CONCORD_PROFILE_DIR -AclObject $acl
+''',
+            ],
+            environment: {'MYNTRA_CONCORD_PROFILE_DIR': directory.path},
+          )
+        : await Process.run('/bin/chmod', ['700', directory.path]);
+    if (result.exitCode != 0) {
+      throw const FileSystemException('Could not protect Concord profiles');
+    }
   }
 }

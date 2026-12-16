@@ -50,6 +50,9 @@ void main() {
     await imported.writeAsString('proxies: []');
     final copy = await profiles.importFile(imported.path);
     expect(p.dirname(copy), directory.path);
+    if (!Platform.isWindows) {
+      expect((await directory.stat()).mode & 0x1ff, 0x1c0);
+    }
     expect(await File(copy).readAsString(), 'proxies: []');
     final path = await profiles.addLinks('socks5://127.0.0.1:1080#Local');
     await expectLater(
