@@ -242,7 +242,7 @@ class MitmNetworkChange {
 }
 
 final _ipWithPort = RegExp(
-  r'^(?:\[([0-9a-fA-F:.]+)\](?::\d{1,5})?|([0-9.]+)(?::\d{1,5})?|([0-9a-fA-F:.]+))$',
+  r'^(?:\[([0-9a-fA-F:.]+)\](?::(\d{1,5}))?|([0-9.]+)(?::(\d{1,5}))?|([0-9a-fA-F:.]+))$',
 );
 final _dnsScheme = RegExp(
   r'^(?:udp|tcp|tls|https|http|quic|system|dhcp|rcode)://\S+$',
@@ -261,10 +261,15 @@ String? mitmDnsServer(String server) {
     return value;
   }
   final match = _ipWithPort.firstMatch(value);
-  final address = match?.group(1) ?? match?.group(2) ?? match?.group(3);
-  return address != null && InternetAddress.tryParse(address) != null
-      ? value
-      : null;
+  if (match == null) {
+    return null;
+  }
+  final address = match.group(1) ?? match.group(3) ?? match.group(5)!;
+  final port = int.tryParse(match.group(2) ?? match.group(4) ?? '');
+  if (port != null && (port < 1 || port > 65535)) {
+    return null;
+  }
+  return InternetAddress.tryParse(address) != null ? value : null;
 }
 
 bool isMitmPlainDnsServer(String server) =>
