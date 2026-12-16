@@ -18,12 +18,7 @@ final class ConcordCheck {
       unawaited(request.response.close());
     });
     try {
-      final reservation = await ServerSocket.bind(
-        InternetAddress.loopbackIPv4,
-        0,
-      );
-      final port = reservation.port;
-      await reservation.close();
+      final port = await reserveLoopbackPort();
       final uri = Uri.http('127.0.0.1:${origin.port}', '/check');
       await core.forwardLocal(
         proxyPort: port,

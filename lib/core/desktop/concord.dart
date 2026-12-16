@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:async/async.dart';
+import 'package:fl_clash/common/yaml.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:yaml/yaml.dart' show YamlException;
 
 import 'ipc_auth.dart';
 import 'launcher.dart';
@@ -45,74 +49,240 @@ final class ConcordDesktop {
     await rpc.command('engine.stop');
   });
 
+  Future<ConcordProfile> load(String path) async {
+    final source = await File(path).readAsString();
+    final port = await reserveLoopbackPort();
+    final config = await Isolate.run(() => _profile(source, port));
+    final rpc = await _open();
+    try {
+      final file = File('${rpc.home.path}/config.yaml');
+      await file.writeAsString(config.content);
+      final issue = await rpc.validate(file.path).timeout(_timeout);
+      if (issue != null) {
+        throw const FormatException('Invalid Concord profile');
+      }
+      await rpc.command('config.apply');
+      final group = await rpc.group();
+      if (!listEquals(group.nodes, config.names) ||
+          !group.nodes.contains(group.selected)) {
+        throw const FormatException('Missing selector');
+      }
+      await rpc.command('engine.start');
+      final engine = (await rpc.hello())['engine'] as Map;
+      if (engine['state'] != 'running' ||
+          (engine['faults'] as List?)?.isNotEmpty == true) {
+        throw StateError('Concord could not start its listener');
+      }
+      await file.delete();
+      return _Profile(rpc, port, group.nodes, group.selected);
+    } catch (_) {
+      await rpc.close();
+      rethrow;
+    }
+  }
+
   Future<T> _run<T>(Future<T> Function(_Session, Directory) action) async {
+    final rpc = await _open();
+    try {
+      return await action(rpc, rpc.home);
+    } finally {
+      await rpc.close();
+    }
+  }
+
+  Future<_Session> _open() async {
     final home = await Directory.systemTemp.createTemp('myntra-concord-');
+    CoreProcessLease? lease;
+    Socket? socket;
     try {
       final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       try {
-        return await _launch(listener, home, action);
+        final token = createCoreSessionId();
+        final process = await Process.start(executable, ['${listener.port}']);
+        lease = DirectCoreLease(sessionId: token, process: process);
+        unawaited(process.stdout.drain<void>());
+        unawaited(process.stderr.drain<void>());
+        process.stdin.writeln(token);
+        await process.stdin.close().timeout(_timeout);
+        socket = await listener.first.timeout(_timeout);
+        final rpc = _Session(socket, home, lease, process.exitCode);
+        await rpc.connect(token).timeout(_timeout);
+        return rpc;
       } finally {
         await listener.close();
       }
-    } finally {
-      await home.delete(recursive: true);
-    }
-  }
-
-  Future<T> _launch<T>(
-    ServerSocket listener,
-    Directory home,
-    Future<T> Function(_Session, Directory) action,
-  ) async {
-    final token = createCoreSessionId();
-    final process = await Process.start(executable, ['${listener.port}']);
-    final lease = DirectCoreLease(sessionId: token, process: process);
-    unawaited(process.stdout.drain<void>());
-    unawaited(process.stderr.drain<void>());
-    try {
-      process.stdin.writeln(token);
-      await process.stdin.close().timeout(_timeout);
-      final socket = await listener.first.timeout(_timeout);
-      final rpc = _Session(socket);
-      try {
-        await rpc.connect(token, home.path).timeout(_timeout);
-        return await action(rpc, home);
-      } finally {
-        socket.destroy();
-        await rpc.input.cancel();
-      }
-    } finally {
-      await _stop(lease);
-    }
-  }
-
-  Future<void> _stop(CoreProcessLease lease) async {
-    final result = await lease.stop(_timeout);
-    if (!result.exitConfirmed) {
-      throw StateError('Concord did not stop');
+    } catch (_) {
+      socket?.destroy();
+      await _release(home, lease);
+      rethrow;
     }
   }
 }
 
+Future<void> _release(Directory home, CoreProcessLease? lease) async {
+  try {
+    if (lease != null && !(await lease.stop(_timeout)).exitConfirmed) {
+      throw StateError('Concord did not stop');
+    }
+  } finally {
+    await home.delete(recursive: true);
+  }
+}
+
+Future<int> reserveLoopbackPort() async {
+  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final port = socket.port;
+  await socket.close();
+  return port;
+}
+
+const _selector = 'Myntra-Select';
+
+/// Import inline outbounds only. Never inherit a profile's listeners, TUN,
+/// providers, health checks or direct routing rules.
+({String content, List<String> names}) _profile(String source, int port) {
+  final Object? document;
+  try {
+    document = loadPlainYaml(source);
+  } on YamlException {
+    throw const FormatException('Invalid YAML');
+  }
+  final nodes = document is Map ? document['proxies'] : null;
+  if (nodes is! List || nodes.isEmpty) {
+    throw const FormatException('No inline proxies');
+  }
+  final names = <String>{};
+  for (final node in nodes) {
+    if (node is! Map ||
+        node['server'] is! String ||
+        node['type'] is! String ||
+        (node['type'] as String).toLowerCase() == 'direct') {
+      throw const FormatException('Invalid proxy');
+    }
+    final name = node['name'];
+    if (name is! String ||
+        name.trim().isEmpty ||
+        !names.add(name) ||
+        const {
+          _selector,
+          'GLOBAL',
+          'DIRECT',
+          'REJECT',
+          'PASS',
+        }.contains(name)) {
+      throw const FormatException('Invalid proxy name');
+    }
+  }
+  final content = jsonEncode({
+    'mixed-port': port,
+    'bind-address': '127.0.0.1',
+    'allow-lan': false,
+    'proxies': nodes,
+    'proxy-groups': [
+      {'name': _selector, 'type': 'select', 'proxies': names.toList()},
+    ],
+    'rules': ['MATCH,$_selector'],
+  });
+  return (content: content, names: names.toList());
+}
+
+abstract interface class ConcordProfile {
+  int get port;
+  List<String> get nodes;
+  String get selected;
+  Future<int> get exitCode;
+  Future<void> select(String name);
+  Future<void> close();
+}
+
+final class _Profile implements ConcordProfile {
+  final _Session _rpc;
+  @override
+  final int port;
+  @override
+  final List<String> nodes;
+  @override
+  String selected;
+  @override
+  Future<int> get exitCode => _rpc.exitCode;
+  bool _selecting = false;
+
+  _Profile(this._rpc, this.port, this.nodes, this.selected);
+
+  @override
+  Future<void> select(String name) async {
+    if (_selecting || !nodes.contains(name)) {
+      throw StateError('Invalid selection');
+    }
+    _selecting = true;
+    try {
+      await _rpc
+          ._call('proxy.select', {'group': _selector, 'proxy': name})
+          .timeout(_timeout);
+      final group = await _rpc.group();
+      if (group.selected != name) {
+        throw StateError('Selection was not applied');
+      }
+      selected = name;
+    } catch (_) {
+      await close();
+      rethrow;
+    } finally {
+      _selecting = false;
+    }
+  }
+
+  @override
+  Future<void> close() => _rpc.close();
+}
+
 final class _Session {
   final Socket socket;
+  final Directory home;
+  final CoreProcessLease lease;
+  final Future<int> exitCode;
   final ChunkedStreamReader<int> input;
   int _id = 0;
+  Future<void>? _closing;
 
-  _Session(this.socket) : input = ChunkedStreamReader<int>(socket);
+  _Session(this.socket, this.home, this.lease, this.exitCode)
+    : input = ChunkedStreamReader<int>(socket);
 
-  Future<void> connect(String token, String home) async {
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    socket.destroy();
+    try {
+      await input.cancel();
+    } finally {
+      await _release(home, lease);
+    }
+  }
+
+  Future<void> connect(String token) async {
     final auth = IpcHandshake(token);
     await _send(auth.receive(await _read(16))!);
     auth.receive(await _read(32));
-    final hello = await _call('core.hello', {
-      'protocol': {'min': 1, 'max': 1},
-      'client': {'name': 'Myntra', 'version': 'developer'},
-    });
-    if (hello['protocol'] != 1) {
+    if ((await hello())['protocol'] != 1) {
       throw const FormatException('Unsupported Concord protocol');
     }
-    await _call('core.init', {'home': home});
+    await _call('core.init', {'home': home.path});
+  }
+
+  Future<Map<String, dynamic>> hello() => _call('core.hello', {
+    'protocol': {'min': 1, 'max': 1},
+    'client': {'name': 'Myntra', 'version': 'developer'},
+  }).timeout(_timeout);
+
+  Future<({List<String> nodes, String selected})> group() async {
+    final result = await _call('proxy.groups', {}).timeout(_timeout);
+    final group = (result['groups'] as List).singleWhere(
+      (item) => item['name'] == _selector,
+    );
+    return (
+      nodes: List<String>.unmodifiable(group['all'] as List),
+      selected: group['now'] as String,
+    );
   }
 
   Future<String?> validate(String path) async {
