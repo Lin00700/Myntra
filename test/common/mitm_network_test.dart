@@ -135,6 +135,12 @@ void main() {
   test('DNS servers and routes read as the Core takes them', () {
     expect(mitmDnsServer('system'), 'system://');
     expect(mitmDnsServer('223.5.5.5'), '223.5.5.5');
+    expect(mitmDnsServer('223.5.5.5:53'), '223.5.5.5:53');
+    expect(mitmDnsServer('2400:3200::1'), '2400:3200::1');
+    expect(mitmDnsServer('999.1.1.1:53'), isNull);
+    expect(mitmDnsServer('223.5.5.5:65535'), '223.5.5.5:65535');
+    expect(mitmDnsServer('223.5.5.5:65536'), isNull);
+    expect(mitmDnsServer('[2400:3200::1]:0'), isNull);
     expect(mitmDnsServer('[2400:3200::1]:53'), '[2400:3200::1]:53');
     expect(
       mitmDnsServer('h3://dns.a.test/dns-query'),
