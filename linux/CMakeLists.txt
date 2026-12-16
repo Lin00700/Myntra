@@ -49,6 +49,12 @@ endfunction()
 # Flutter library and tool build rules.
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
+get_directory_property(FLUTTER_ENV DIRECTORY "${FLUTTER_MANAGED_DIR}"
+  DEFINITION FLUTTER_TOOL_ENVIRONMENT)
+if("${FLUTTER_ENV}" MATCHES "FLUTTER_TARGET=([^;]*/)?main_concord[.]dart(;|$)")
+  set(CONCORD_DESKTOP ON)
+  set(APPLICATION_ID "com.myntra.concord.developer")
+endif()
 
 # System-level dependencies.
 find_package(PkgConfig REQUIRED)
@@ -107,16 +113,22 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
     COMPONENT Runtime)
 endforeach(bundled_library)
 
-# Produced by the setup build hook during flutter_assemble.
-set(CORE_ARTIFACTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../libclash/linux")
-install(PROGRAMS
-  "${CORE_ARTIFACTS_DIR}/FlClashCore"
-  "${CORE_ARTIFACTS_DIR}/FlClashHelperService"
-  DESTINATION "${CMAKE_INSTALL_PREFIX}"
-  COMPONENT Runtime)
-install(FILES "${CORE_ARTIFACTS_DIR}/manifest.json"
-  DESTINATION "${CMAKE_INSTALL_PREFIX}"
-  COMPONENT Runtime)
+if(CONCORD_DESKTOP)
+  install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/../concord/target/debug/concord"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}"
+    COMPONENT Runtime)
+else()
+  # Produced by the setup build hook during flutter_assemble.
+  set(CORE_ARTIFACTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../libclash/linux")
+  install(PROGRAMS
+    "${CORE_ARTIFACTS_DIR}/MyntraCore"
+    "${CORE_ARTIFACTS_DIR}/MyntraHelperService"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}"
+    COMPONENT Runtime)
+  install(FILES "${CORE_ARTIFACTS_DIR}/manifest.json"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}"
+    COMPONENT Runtime)
+endif()
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")
