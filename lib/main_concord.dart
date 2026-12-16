@@ -61,7 +61,7 @@ Future<void> main(List<String> args) async {
         : ConcordApp(
             window: window,
             check: Platform.isLinux ? check.run : null,
-            load: core.load,
+            load: core.loadContent,
             pick: _pickProfile,
             addLinks: links.addLinks,
             loadLinks: links.connect,
@@ -72,17 +72,19 @@ Future<void> main(List<String> args) async {
 
 void _exitApplication() => exit(0);
 
-Future<String?> _pickProfile() async {
-  if (Platform.isLinux) return (await FileSelectorLinux().openFile())?.path;
-  return (await FilePicker.pickFile())?.path;
+Future<ConcordFile?> _pickProfile() async {
+  final path = Platform.isLinux
+      ? (await FileSelectorLinux().openFile())?.path
+      : (await FilePicker.pickFile())?.path;
+  return path == null ? null : ConcordFile.read(path);
 }
 
 class ConcordApp extends StatelessWidget {
   final Future<int> Function()? check;
-  final Future<String?> Function()? pick;
+  final Future<ConcordFile?> Function()? pick;
   final Future<String> Function(String text)? addLinks;
   final Future<ConcordProfile> Function()? loadLinks;
-  final Future<ConcordProfile> Function(String path) load;
+  final Future<ConcordProfile> Function(String content) load;
   final String? initialPath;
   final bool fixtures;
   final DesktopWindow? window;
@@ -91,7 +93,7 @@ class ConcordApp extends StatelessWidget {
   const ConcordApp({
     super.key,
     this.check,
-    required Future<String?> Function() this.pick,
+    required Future<ConcordFile?> Function() this.pick,
     required this.load,
     this.addLinks,
     this.loadLinks,

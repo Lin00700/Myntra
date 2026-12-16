@@ -1,11 +1,23 @@
+import 'dart:io';
+
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+final class ConcordFile {
+  final String path;
+  final String content;
+
+  const ConcordFile(this.path, this.content);
+
+  static Future<ConcordFile> read(String path) async =>
+      ConcordFile(path, await File(path).readAsString());
+}
+
 typedef ConcordSource = ({
-  Future<String?> Function()? pick,
+  Future<ConcordFile?> Function()? pick,
   Future<String> Function(String text)? addLinks,
   Future<ConcordProfile> Function()? loadLinks,
-  Future<ConcordProfile> Function(String path) load,
+  Future<ConcordProfile> Function(String content) load,
   String? initialPath,
 });
 
@@ -36,6 +48,7 @@ final concordConnectionProvider = NotifierProvider.autoDispose
 class ConcordConnection extends Notifier<ConcordConnectionState> {
   final ConcordSource source;
   String? _path;
+  String? _fileContent;
   bool _fromLinks = false;
   ConcordProfile? _profile;
   ConcordActivity _activity = ConcordActivity.idle;
@@ -67,9 +80,10 @@ class ConcordConnection extends Notifier<ConcordConnectionState> {
     final pick = source.pick;
     if (!_idle || _profile != null || pick == null) return;
     await _perform(ConcordActivity.picking, () async {
-      final path = await pick();
-      if (ref.mounted && path != null) {
-        _path = path;
+      final file = await pick();
+      if (ref.mounted && file != null) {
+        _path = file.path;
+        _fileContent = file.content;
         _fromLinks = false;
       }
     });
@@ -81,6 +95,7 @@ class ConcordConnection extends Notifier<ConcordConnectionState> {
     await _perform(ConcordActivity.importingLinks, () async {
       try {
         _path = await addLinks(text);
+        _fileContent = null;
         _fromLinks = true;
       } on FormatException {
         _issue = ConcordIssue.invalidLinks;
@@ -94,7 +109,9 @@ class ConcordConnection extends Notifier<ConcordConnectionState> {
     await _perform(ConcordActivity.connecting, () async {
       final ConcordProfile profile;
       try {
-        profile = await (_fromLinks ? source.loadLinks!() : source.load(path));
+        profile = await (_fromLinks
+            ? source.loadLinks!()
+            : source.load(_fileContent ?? path));
       } on FormatException {
         _issue = ConcordIssue.invalidProfile;
         return;

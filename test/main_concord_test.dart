@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/main_concord.dart';
 import 'package:fl_clash/ui/ui.dart';
+import 'package:fl_clash/views/connection/concord_connection.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_api/window.dart' show WindowEvent;
@@ -101,9 +102,10 @@ void main() {
     await tester.pumpWidget(
       ConcordApp(
         check: () async => 1,
-        pick: () async => cancelled ? null : 'test.yaml',
-        load: (path) async {
-          expect(path, 'test.yaml');
+        pick: () async =>
+            cancelled ? null : const ConcordFile('test.yaml', 'proxies: []'),
+        load: (content) async {
+          expect(content, 'proxies: []');
           if (!valid) throw const FormatException();
           return profile;
         },
@@ -161,7 +163,7 @@ void main() {
     var attempts = 0;
     await tester.pumpWidget(
       ConcordApp(
-        pick: () async => 'test.yaml',
+        pick: () async => const ConcordFile('test.yaml', 'proxies: []'),
         load: (_) =>
             ++attempts == 1 ? started.future : Future.value(replacement),
       ),
@@ -232,7 +234,7 @@ void main() {
       ConcordApp(
         window: window,
         onExit: () => exits++,
-        pick: () async => 'test.yaml',
+        pick: () async => const ConcordFile('test.yaml', 'proxies: []'),
         load: (_) => started.future,
       ),
     );

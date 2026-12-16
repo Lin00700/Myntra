@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
+import 'package:fl_clash/views/connection/concord_connection.dart';
 import 'package:fl_clash/views/connection/concord_session_links.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -61,7 +62,11 @@ proxies:
   - {name: File, type: socks5, server: 127.0.0.1, port: 1080}
 ''';
     await imported.writeAsString(yaml);
-    final fileProfile = await core.load(imported.path);
+    final snapshot = await ConcordFile.read(imported.path);
+    final moved = await imported.rename(p.join(home.path, 'moved.yaml'));
+    final replacement = yaml.replaceFirst('name: File', 'name: Replacement');
+    await imported.writeAsString(replacement);
+    final fileProfile = await core.loadContent(snapshot.content);
     expect(fileProfile.nodes, ['File']);
     await fileProfile.close();
     expect(await links.addLinks('socks5://127.0.0.1:1080#Local'), 'Local');
@@ -89,7 +94,8 @@ proxies:
     );
     expect(await developer.exists(), isFalse);
     expect(await release.readAsString(), 'release data');
-    expect(await imported.readAsString(), yaml);
+    expect(await moved.readAsString(), yaml);
+    expect(await imported.readAsString(), replacement);
   });
 }
 
