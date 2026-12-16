@@ -1312,6 +1312,7 @@
   "concordConnectionFailed": "Concord no pudo completar la operación.",
   "concordSessionEnded": "La sesión de Concord terminó inesperadamente.",
   "concordFixtureMode": "Datos de desarrollo sintéticos — sin tráfico de red",
+  "concordManualProxyOnly": "Solo se admiten las aplicaciones con un proxy configurado manualmente. Vuelve a importar después de salir.",
   "exitAddress": "Salida {address}",
   "exitChecking": "Comprobando la dirección de salida",
   "currentNode": "Nodo {name}",

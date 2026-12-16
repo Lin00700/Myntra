@@ -4562,6 +4562,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Synthetic development data — no network traffic';
 
   @override
+  String get concordManualProxyOnly =>
+      'Only apps configured to use the proxy manually are supported. Import again after quitting.';
+
+  @override
   String exitAddress(String address) {
     return 'Exit $address';
   }

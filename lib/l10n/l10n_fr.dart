@@ -4617,6 +4617,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Données de développement simulées — aucun trafic réseau';
 
   @override
+  String get concordManualProxyOnly =>
+      'Seules les applications dont le proxy est configuré manuellement sont prises en charge. Réimportez après avoir quitté.';
+
+  @override
   String exitAddress(String address) {
     return 'Sortie $address';
   }

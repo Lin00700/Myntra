@@ -1312,6 +1312,7 @@
   "concordConnectionFailed": "Concord は操作を完了できませんでした。",
   "concordSessionEnded": "Concord セッションが予期せず終了しました。",
   "concordFixtureMode": "開発用の合成データ — ネットワーク通信なし",
+  "concordManualProxyOnly": "手動でプロキシを設定したアプリのみが対象です。終了後は再度インポートしてください。",
   "exitAddress": "出口 {address}",
   "exitChecking": "出口アドレスを確認中",
   "currentNode": "ノード {name}",

@@ -4612,6 +4612,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Datos de desarrollo sintéticos — sin tráfico de red';
 
   @override
+  String get concordManualProxyOnly =>
+      'Solo se admiten las aplicaciones con un proxy configurado manualmente. Vuelve a importar después de salir.';
+
+  @override
   String exitAddress(String address) {
     return 'Salida $address';
   }

@@ -7986,6 +7986,12 @@ abstract class AppLocalizations {
   /// **'Synthetic development data — no network traffic'**
   String get concordFixtureMode;
 
+  /// No description provided for @concordManualProxyOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only apps configured to use the proxy manually are supported. Import again after quitting.'**
+  String get concordManualProxyOnly;
+
   /// No description provided for @exitAddress.
   ///
   /// In en, this message translates to:

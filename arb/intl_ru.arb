@@ -1312,6 +1312,7 @@
   "concordConnectionFailed": "Concord не удалось выполнить операцию.",
   "concordSessionEnded": "Сеанс Concord неожиданно завершился.",
   "concordFixtureMode": "Тестовые данные для разработки — без сетевого трафика",
+  "concordManualProxyOnly": "Поддерживаются только приложения с ручной настройкой прокси. После выхода выполните импорт заново.",
   "exitAddress": "Выход {address}",
   "exitChecking": "Проверяем адрес выхода",
   "currentNode": "Узел {name}",

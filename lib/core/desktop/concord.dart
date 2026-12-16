@@ -29,16 +29,15 @@ final class ConcordDesktop {
     List<String> links,
   ) => _run((rpc, _) => rpc.decodeShareLinks(links));
 
-  Future<void> validateConnectionProfile(String source) async {
-    final config = _profile(source, 0);
-    await _run((rpc, home) async {
-      final file = File('${home.path}/profile.yaml');
-      await file.writeAsString(config.content);
-      if (await rpc.validate(file.path).timeout(_timeout) != null) {
-        throw const FormatException('Invalid Concord profile');
-      }
-    });
-  }
+  Future<void> validateProxies(List<Map<String, dynamic>> proxies) =>
+      _run((rpc, _) async {
+        final result = await rpc
+            ._call('validate.proxies', {'proxies': proxies})
+            .timeout(_timeout);
+        if ((result['issues'] as List).isNotEmpty) {
+          throw const FormatException('Invalid Concord profile');
+        }
+      });
 
   Future<void> forwardLocal({
     required int proxyPort,
@@ -64,8 +63,10 @@ final class ConcordDesktop {
     await rpc.command('engine.stop');
   });
 
-  Future<ConcordProfile> load(String path) async {
-    final source = await File(path).readAsString();
+  Future<ConcordProfile> load(String path) async =>
+      loadContent(await File(path).readAsString());
+
+  Future<ConcordProfile> loadContent(String source) async {
     final port = await reserveLoopbackPort();
     final config = await Isolate.run(() => _profile(source, port));
     final rpc = await _open();
@@ -77,6 +78,7 @@ final class ConcordDesktop {
         throw const FormatException('Invalid Concord profile');
       }
       await rpc.command('config.apply');
+      await file.delete();
       final group = await rpc.group();
       if (!listEquals(group.nodes, config.names) ||
           !group.nodes.contains(group.selected)) {
@@ -88,7 +90,6 @@ final class ConcordDesktop {
           (engine['faults'] as List?)?.isNotEmpty == true) {
         throw StateError('Concord could not start its listener');
       }
-      await file.delete();
       return _Profile(rpc, port, group.nodes, group.selected);
     } catch (_) {
       await rpc.close();
@@ -324,9 +325,19 @@ final class _Session {
       for (final (index, line) in results.indexed)
         [
           for (final proxy in line as List)
-            _restoreSocksPassword(links[index], proxy as Map<String, dynamic>),
+            _decodeProxyLink(links[index], proxy as Map<String, dynamic>),
         ],
     ];
+  }
+
+  Map<String, dynamic> _decodeProxyLink(
+    String link,
+    Map<String, dynamic> proxy,
+  ) {
+    if (proxy['type'] == 'http' && proxy['tls'] == true) {
+      return {...proxy, 'skip-cert-verify': false};
+    }
+    return _restoreSocksPassword(link, proxy);
   }
 
   Map<String, dynamic> _restoreSocksPassword(

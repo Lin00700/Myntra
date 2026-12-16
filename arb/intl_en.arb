@@ -1498,6 +1498,7 @@
   "concordConnectionFailed": "Concord could not complete the operation.",
   "concordSessionEnded": "The Concord session ended unexpectedly.",
   "concordFixtureMode": "Synthetic development data — no network traffic",
+  "concordManualProxyOnly": "Only apps configured to use the proxy manually are supported. Import again after quitting.",
   "exitAddress": "Exit {address}",
   "@exitAddress": {
     "placeholders": {

@@ -50,10 +50,8 @@ void main() {
           expect(text, 'socks5://127.0.0.1:1080#A');
           return 'share-links.yaml';
         },
-        load: (path) async {
-          expect(path, 'share-links.yaml');
-          return profile;
-        },
+        load: (_) => throw StateError('Expected a share-link session'),
+        loadLinks: () async => profile,
       ),
     );
     await tester.pumpAndSettle();
@@ -65,6 +63,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    expect(
+      find.text(
+        'Only apps configured to use the proxy manually are supported. Import again after quitting.',
+      ),
+      findsOneWidget,
+    );
     await add('invalid');
     expect(find.text('No proxy could be read from the links'), findsOneWidget);
     await add('socks5://127.0.0.1:1080#A');
@@ -73,6 +77,19 @@ void main() {
     await tester.tap(find.text('Connect'));
     await tester.pumpAndSettle();
     expect(find.text('Global · A'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      ConcordApp(pick: () async => null, load: (_) async => _Profile()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Profile · share-links.yaml'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Connect'))
+          .onPressed,
+      isNull,
+    );
   });
 
   testWidgets('import, connect, select, disconnect and recover from bad YAML', (

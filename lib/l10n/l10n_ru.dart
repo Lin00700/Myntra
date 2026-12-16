@@ -4560,6 +4560,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Тестовые данные для разработки — без сетевого трафика';
 
   @override
+  String get concordManualProxyOnly =>
+      'Поддерживаются только приложения с ручной настройкой прокси. После выхода выполните импорт заново.';
+
+  @override
   String exitAddress(String address) {
     return 'Выход $address';
   }

@@ -4288,6 +4288,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get concordFixtureMode => '合成开发数据 — 不产生网络流量';
 
   @override
+  String get concordManualProxyOnly => '仅支持手动设置代理的应用。退出后需重新导入。';
+
+  @override
   String exitAddress(String address) {
     return '出口 $address';
   }

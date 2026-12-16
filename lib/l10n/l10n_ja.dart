@@ -4346,6 +4346,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get concordFixtureMode => '開発用の合成データ — ネットワーク通信なし';
 
   @override
+  String get concordManualProxyOnly =>
+      '手動でプロキシを設定したアプリのみが対象です。終了後は再度インポートしてください。';
+
+  @override
   String exitAddress(String address) {
     return '出口 $address';
   }

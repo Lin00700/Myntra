@@ -11,7 +11,7 @@ import 'package:fl_clash/models/common.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/connection/concord_connection.dart';
 import 'package:fl_clash/views/connection/concord_development_data.dart';
-import 'package:fl_clash/views/connection/concord_profiles.dart';
+import 'package:fl_clash/views/connection/concord_session_links.dart';
 import 'package:fl_clash/widgets/input.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -54,28 +54,17 @@ Future<void> main(List<String> args) async {
   await RustLib.init();
   await desktopWindow.ensureInitialized();
   final window = Platform.isMacOS ? desktopWindow : null;
-  final profiles = fixtures
-      ? null
-      : ConcordProfiles(
-          concordDeveloperDirectory(
-            operatingSystem: Platform.operatingSystem,
-            environment: Platform.environment,
-          ),
-          core,
-        );
+  final links = fixtures ? null : ConcordSessionLinks(core);
   runApp(
-    profiles == null
+    links == null
         ? ConcordApp.development(window: window)
         : ConcordApp(
             window: window,
             check: Platform.isLinux ? check.run : null,
             load: core.load,
-            pick: () async {
-              final path = await _pickProfile();
-              return path == null ? null : profiles.importFile(path);
-            },
-            addLinks: profiles.addLinks,
-            initialPath: await profiles.restore(),
+            pick: _pickProfile,
+            addLinks: links.addLinks,
+            loadLinks: links.connect,
           ),
   );
   await desktopWindow.show();
@@ -92,6 +81,7 @@ class ConcordApp extends StatelessWidget {
   final Future<int> Function()? check;
   final Future<String?> Function()? pick;
   final Future<String> Function(String text)? addLinks;
+  final Future<ConcordProfile> Function()? loadLinks;
   final Future<ConcordProfile> Function(String path) load;
   final String? initialPath;
   final bool fixtures;
@@ -104,10 +94,11 @@ class ConcordApp extends StatelessWidget {
     required Future<String?> Function() this.pick,
     required this.load,
     this.addLinks,
-    this.initialPath,
+    this.loadLinks,
     this.window,
     this.onExit = _exitApplication,
-  }) : fixtures = false;
+  }) : initialPath = null,
+       fixtures = false;
 
   const ConcordApp.development({
     super.key,
@@ -116,6 +107,7 @@ class ConcordApp extends StatelessWidget {
   }) : check = null,
        pick = null,
        addLinks = null,
+       loadLinks = null,
        load = ConcordDevelopmentData.load,
        initialPath = ConcordDevelopmentData.profilePath,
        fixtures = true;
@@ -136,6 +128,7 @@ class ConcordApp extends StatelessWidget {
           source: (
             pick: pick,
             addLinks: addLinks,
+            loadLinks: loadLinks,
             load: load,
             initialPath: initialPath,
           ),
@@ -268,6 +261,11 @@ class _DesktopPageState extends ConsumerState<_DesktopPage>
                   ),
                   const SizedBox(height: 16),
                   if (fixtures) Text(labels.concordFixtureMode),
+                  if (!fixtures)
+                    Text(
+                      labels.concordManualProxyOnly,
+                      textAlign: TextAlign.center,
+                    ),
                   Semantics(liveRegion: true, child: Text(status)),
                   if (issue != null)
                     Text(

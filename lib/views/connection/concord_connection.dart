@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 typedef ConcordSource = ({
   Future<String?> Function()? pick,
   Future<String> Function(String text)? addLinks,
+  Future<ConcordProfile> Function()? loadLinks,
   Future<ConcordProfile> Function(String path) load,
   String? initialPath,
 });
@@ -35,6 +36,7 @@ final concordConnectionProvider = NotifierProvider.autoDispose
 class ConcordConnection extends Notifier<ConcordConnectionState> {
   final ConcordSource source;
   String? _path;
+  bool _fromLinks = false;
   ConcordProfile? _profile;
   ConcordActivity _activity = ConcordActivity.idle;
   ConcordIssue? _issue;
@@ -66,7 +68,10 @@ class ConcordConnection extends Notifier<ConcordConnectionState> {
     if (!_idle || _profile != null || pick == null) return;
     await _perform(ConcordActivity.picking, () async {
       final path = await pick();
-      if (ref.mounted && path != null) _path = path;
+      if (ref.mounted && path != null) {
+        _path = path;
+        _fromLinks = false;
+      }
     });
   }
 
@@ -76,6 +81,7 @@ class ConcordConnection extends Notifier<ConcordConnectionState> {
     await _perform(ConcordActivity.importingLinks, () async {
       try {
         _path = await addLinks(text);
+        _fromLinks = true;
       } on FormatException {
         _issue = ConcordIssue.invalidLinks;
       }
@@ -88,7 +94,7 @@ class ConcordConnection extends Notifier<ConcordConnectionState> {
     await _perform(ConcordActivity.connecting, () async {
       final ConcordProfile profile;
       try {
-        profile = await source.load(path);
+        profile = await (_fromLinks ? source.loadLinks!() : source.load(path));
       } on FormatException {
         _issue = ConcordIssue.invalidProfile;
         return;

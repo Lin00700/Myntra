@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
-import 'package:fl_clash/views/connection/concord_profiles.dart';
+import 'package:fl_clash/views/connection/concord_session_links.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -44,54 +44,52 @@ void main() {
     expect(await service.validate(profile.path), isNotEmpty);
     expect(await profile.readAsString(), broken);
   });
-  test('imports local share links and keeps release data untouched', () async {
+  test('imports profiles for one session without writing app data', () async {
     final home = await Directory.systemTemp.createTemp('profiles-');
     addTearDown(() => home.delete(recursive: true));
     final release = File(p.join(home.path, 'Myntra', 'share-links.yaml'));
     await release.create(recursive: true);
     await release.writeAsString('release data');
-    final directory = concordDeveloperDirectory(
-      operatingSystem: Platform.isWindows ? 'windows' : 'linux',
-      environment: {'LOCALAPPDATA': home.path, 'XDG_DATA_HOME': home.path},
+    final developer = Directory(
+      p.join(home.path, 'io.github.link2theworld.myntra.concord.developer'),
     );
     const core = ConcordDesktop(String.fromEnvironment('CONCORD_CORE'));
-    final profiles = ConcordProfiles(directory, core);
-    expect(await profiles.restore(), isNull);
+    final links = ConcordSessionLinks(core);
     final imported = File(p.join(home.path, 'selected.yaml'));
-    await imported.writeAsString('proxies: []');
-    final copy = await profiles.importFile(imported.path);
-    expect(p.dirname(copy), directory.path);
-    if (!Platform.isWindows) {
-      expect((await directory.stat()).mode & 0x1ff, 0x1c0);
-    }
-    expect(await File(copy).readAsString(), 'proxies: []');
-    final path = await profiles.addLinks('socks5://127.0.0.1:1080#Local');
-    final saved = await File(path).readAsString();
+    const yaml = '''
+proxies:
+  - {name: File, type: socks5, server: 127.0.0.1, port: 1080}
+''';
+    await imported.writeAsString(yaml);
+    final fileProfile = await core.load(imported.path);
+    expect(fileProfile.nodes, ['File']);
+    await fileProfile.close();
+    expect(await links.addLinks('socks5://127.0.0.1:1080#Local'), 'Local');
     await expectLater(
-      profiles.addLinks('socks5://127.0.0.1:65536#Invalid'),
+      links.addLinks('socks5://127.0.0.1:65536#Invalid'),
       throwsFormatException,
     );
-    expect(await File(path).readAsString(), saved);
-    await expectLater(
-      profiles.addLinks('socks5://broken'),
-      throwsFormatException,
-    );
-    await profiles.addLinks('socks5://127.0.0.1:1081#Local');
-    await profiles.addLinks(
+    await expectLater(links.addLinks('socks5://broken'), throwsFormatException);
+    await links.addLinks('socks5://127.0.0.1:1081#Local');
+    await links.addLinks(
       'http://127.0.0.1:8080#HTTP\nhttps://127.0.0.1:8443#HTTPS',
     );
-    final entries =
-        (jsonDecode(await File(path).readAsString()) as Map)['proxies'] as List;
-    final https = entries.singleWhere((node) => node['name'] == 'HTTPS') as Map;
+    final https = (await core.decodeShareLinks([
+      'https://127.0.0.1:8443#HTTPS',
+    ])).single.single;
     expect(https['tls'], isTrue);
     expect(https['skip-cert-verify'], isFalse);
-    expect(await ConcordProfiles(directory, core).restore(), path);
-    final profile = await core.load(path);
+    final profile = await links.connect();
     addTearDown(profile.close);
     expect(profile.nodes, ['Local', 'Local-01', 'HTTP', 'HTTPS']);
     expect(profile.selected, 'Local');
+    await expectLater(
+      ConcordSessionLinks(core).connect(),
+      throwsFormatException,
+    );
+    expect(await developer.exists(), isFalse);
     expect(await release.readAsString(), 'release data');
-    expect(await imported.readAsString(), 'proxies: []');
+    expect(await imported.readAsString(), yaml);
   });
 }
 

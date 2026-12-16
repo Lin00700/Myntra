@@ -133,11 +133,10 @@ The Windows packaging smoke test passes the bundled `concord.exe` as `CONCORD_CO
 
 In the real preview, choose **Import from link**, paste a share link such as
 `socks5://127.0.0.1:1080#Local`, confirm, then select **Connect**. The pinned Concord core
-decodes the links locally. Imported YAML is copied, not modified in place. The saved share-link
-profile is restored on launch; the preview does not open the normal app's preferences or database.
-Its profile directory is `%LOCALAPPDATA%\io.github.link2theworld.myntra.concord.developer`
-on Windows, `~/Library/Application Support/io.github.link2theworld.myntra.concord.developer`
-on macOS, and under `${XDG_DATA_HOME:-$HOME/.local/share}` on Linux.
+decodes the links locally. Imports last only for the current app session; reselect the YAML
+or paste the links again after exit. The preview never changes the original YAML or opens the
+normal app's preferences or database. Only apps configured manually to use the local proxy
+send traffic through Concord.
 
 ## Code Generation
 
