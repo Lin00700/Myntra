@@ -167,7 +167,12 @@ ConcordBuiltPolicy buildConcordPolicy(
 
   final warnings = analyzeOutboundCompatibility(validProxies);
 
-  final proxyProviders = _downloadThroughServer(rawProxyProviders);
+  final proxyProviders = validProxies.isNotEmpty
+      ? _downloadThroughServer(rawProxyProviders)
+      : {
+          for (final entry in rawProxyProviders.entries)
+            entry.key: Map<String, dynamic>.from(entry.value),
+        };
   final ruleProviders = _downloadThroughServer(rawRuleProviders);
 
   final pinResult = _pinProfileRules(

@@ -196,6 +196,31 @@ proxy-providers:
     );
 
     test(
+      'does not force HTTP proxy-provider bootstrap through empty Myntra group',
+      () {
+        const yaml = '''
+proxy-providers:
+  remote-sub:
+    type: http
+    url: https://example.com/sub.yaml
+    path: ./remote-sub.yaml
+''';
+
+        final built = buildConcordPolicy(
+          yaml,
+          const ConcordPolicyOptions(mixedPort: 7890),
+        );
+
+        final providers =
+            built.config['proxy-providers'] as Map<String, dynamic>;
+        expect(
+          (providers['remote-sub'] as Map).containsKey('proxy'),
+          isFalse,
+        );
+      },
+    );
+
+    test(
       'enables China-direct MRS and AS132203 rules without generic DIRECT catch-all',
       () {
         const yaml = '''
