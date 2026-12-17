@@ -18,6 +18,7 @@ import '../method.dart';
 import '../spill.dart';
 import 'concord_links.dart';
 import 'concord_session_rpc.dart';
+import 'concord_settings.dart';
 import 'concord_transport.dart';
 import 'lifecycle.dart';
 import 'model.dart';
@@ -346,48 +347,34 @@ final class ConcordService extends CoreHandlerInterface {
   }
 
   @override
-  Future<void> updateConfig(UpdateParams params) => _engineCommand((
-    generation,
-  ) async {
-    final wasRunning = _readyMixedPort != null;
-    _readyMixedPort = null;
-    try {
-      await call('config.patch', {
-        'tun': {
-          'enable': params.tun.enable,
-          'device': params.tun.device,
-          'autoRoute': true,
-        },
-        'mixedPort': params.mixedPort,
-        'allowLan': params.allowLan,
-        'findProcessMode': params.findProcessMode.name,
-        'mode': (_profilePath == null ? Mode.rule : params.mode).name,
-        'logLevel': params.logLevel.name,
-        if (params.ipv6 != null) 'ipv6': params.ipv6,
-        if (params.tcpConcurrent != null) 'tcpConcurrent': params.tcpConcurrent,
-        if (params.unifiedDelay != null) 'unifiedDelay': params.unifiedDelay,
-        'externalController': params.externalController.value,
-        'secret': params.secret,
-        'authentication': params.authentication,
-        'geoAutoUpdate': params.geoAutoUpdate,
-        'options': _options(params.options),
+  Future<void> updateConfig(UpdateParams params) =>
+      _engineCommand((generation) async {
+        final wasRunning = _readyMixedPort != null;
+        _readyMixedPort = null;
+        try {
+          await call('config.patch', {
+            ...params.concordSettings(
+              savedProfile: _profilePath != null,
+              patch: true,
+            ),
+            'options': _options(params.options),
+          });
+          _requireGeneration(generation);
+          final status = await engineStates().first;
+          _requireGeneration(generation);
+          if (status.faults.isNotEmpty ||
+              status.phase == ConcordEnginePhase.failed) {
+            _requireReady(status);
+          }
+          if (wasRunning) {
+            await _publishReadyPort(generation, await call('config.general'));
+          }
+        } catch (_) {
+          if (generation == _generation) _configured = false;
+          await _stopAfterFailure(generation);
+          rethrow;
+        }
       });
-      _requireGeneration(generation);
-      final status = await engineStates().first;
-      _requireGeneration(generation);
-      if (status.faults.isNotEmpty ||
-          status.phase == ConcordEnginePhase.failed) {
-        _requireReady(status);
-      }
-      if (wasRunning) {
-        await _publishReadyPort(generation, await call('config.general'));
-      }
-    } catch (_) {
-      if (generation == _generation) _configured = false;
-      await _stopAfterFailure(generation);
-      rethrow;
-    }
-  });
 
   ConcordJson _options(CoreOptions options) => {
     'testUrl': options.testUrl,

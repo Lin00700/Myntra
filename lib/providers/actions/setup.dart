@@ -487,11 +487,7 @@ class SetupAction extends _$SetupAction {
         await _restartCoreAfterAuthorization();
         return;
       }
-      final networkSetting = ref.read(networkSettingProvider);
-      final params = _effectivePatchConfig(patchConfig).toUpdateParams(
-        authentication: networkSetting.authentication.credentials,
-        options: ref.read(coreOptionsProvider),
-      );
+      final params = _hostUpdateParams(patchConfig);
       if (system.isIOS) {
         await service?.syncUpdateParams(params);
       }
@@ -504,6 +500,15 @@ class SetupAction extends _$SetupAction {
       }
     });
   }
+
+  UpdateParams _hostUpdateParams(PatchClashConfig patchConfig) =>
+      _effectivePatchConfig(patchConfig).toUpdateParams(
+        authentication: ref
+            .read(networkSettingProvider)
+            .authentication
+            .credentials,
+        options: ref.read(coreOptionsProvider),
+      );
 
   @protected
   Duration get minApplyDebounce => const Duration(seconds: 2);
@@ -676,7 +681,9 @@ class SetupAction extends _$SetupAction {
               .credentials,
         ),
         if (_core.isConcord) ...{
-          ..._concordGeneralOverrides(patchConfig),
+          ..._hostUpdateParams(
+            patchConfig,
+          ).concordSettings(savedProfile: false),
           'rules': const ['MATCH,REJECT'],
         },
       });
@@ -829,17 +836,13 @@ class SetupAction extends _$SetupAction {
         .credentials;
     overlay.addAll({
       ...inboundConfigOf(patchConfig, authentication: authentication),
-      ..._concordGeneralOverrides(patchConfig),
+      ..._hostUpdateParams(patchConfig).concordSettings(savedProfile: true),
       'bind-address': '127.0.0.1',
-      'mode': patchConfig.mode.name,
-      'tun': {'enable': false},
-      'external-controller': '',
       'external-controller-tls': '',
       'external-controller-unix': '',
       'external-controller-pipe': '',
       'external-ui': '',
       'external-ui-url': '',
-      'secret': '',
     });
     for (final (key, overrides) in [
       (
@@ -948,18 +951,6 @@ class SetupAction extends _$SetupAction {
     );
   }
 
-  Map<String, Object?> _concordGeneralOverrides(PatchClashConfig patchConfig) {
-    final overrides = patchConfig.generalOverrideJson;
-    return {
-      for (final key in const [
-        GeneralOverrideKey.ipv6,
-        GeneralOverrideKey.tcpConcurrent,
-        GeneralOverrideKey.unifiedDelay,
-      ])
-        if (overrides.containsKey(key.path)) key.path: overrides[key.path],
-    };
-  }
-
   Future<Set<String>> _outboundNamesOf(int profileId, String digest) async {
     final cached = _outboundNames;
     if (cached != null && cached.digest == digest) {
@@ -1049,6 +1040,7 @@ class SetupAction extends _$SetupAction {
         redirPort: 0,
         tproxyPort: 0,
         externalController: ExternalControllerStatus.close,
+        secret: '',
       );
     }
     if (ref.read(safeModeProvider)) {

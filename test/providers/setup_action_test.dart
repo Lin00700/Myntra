@@ -2267,6 +2267,8 @@ void main() {
             'result': {
               'config': {
                 'mode': 'rule',
+                'find-process-mode': 'strict',
+                'log-level': 'info',
                 'ipv6': false,
                 'tcp-concurrent': true,
                 'unified-delay': true,
@@ -2288,6 +2290,8 @@ void main() {
         final setup = scoped.read(setupActionProvider.notifier);
         const patch = PatchClashConfig(
           mode: Mode.global,
+          findProcessMode: FindProcessMode.always,
+          logLevel: LogLevel.warning,
           ipv6: true,
           unifiedDelay: false,
           tcpConcurrent: false,
@@ -2303,6 +2307,11 @@ void main() {
           patchConfig: patch,
         );
         expect(loadYaml(saved.yaml), containsPair('mode', 'global'));
+        expect(
+          loadYaml(saved.yaml),
+          containsPair('find-process-mode', 'always'),
+        );
+        expect(loadYaml(saved.yaml), containsPair('log-level', 'warning'));
         expect(loadYaml(saved.yaml), containsPair('ipv6', true));
         expect(loadYaml(saved.yaml), containsPair('tcp-concurrent', false));
         expect(loadYaml(saved.yaml), containsPair('unified-delay', false));
@@ -2318,6 +2327,7 @@ void main() {
           patchConfig: patch,
         );
         expect(loadYaml(empty.yaml), containsPair('rules', ['MATCH,REJECT']));
+        expect(loadYaml(empty.yaml), containsPair('mode', 'rule'));
         expect(loadYaml(empty.yaml), containsPair('ipv6', true));
       },
     );

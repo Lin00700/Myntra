@@ -165,8 +165,16 @@ void main() {
       ),
     );
     expect(params('profile.build')['overlay'], {'mode': 'global'});
-    await service.updateConfig(_update.copyWith(mode: Mode.direct));
+    await service.updateConfig(
+      _update.copyWith(
+        mode: Mode.direct,
+        findProcessMode: FindProcessMode.always,
+        logLevel: LogLevel.warning,
+      ),
+    );
     expect(params('config.patch')['mode'], 'direct');
+    expect(params('config.patch')['findProcessMode'], 'always');
+    expect(params('config.patch')['logLevel'], 'warning');
   });
 
   test('delay probes use the Concord API and preserve the result', () async {
