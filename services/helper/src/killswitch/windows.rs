@@ -722,5 +722,6 @@ pub fn status() -> io::Result<GuardStatus> {
         lan: installed.settings(allowed.as_deref()).lan,
         installed: true,
         message: wsl.message,
+        ..GuardStatus::default()
     })
 }
