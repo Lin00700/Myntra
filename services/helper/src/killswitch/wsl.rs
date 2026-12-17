@@ -1,9 +1,21 @@
-fn coverage(version: [u32; 3], installed: bool, firewall: bool) -> &'static str {
-    if !installed || (firewall && version >= [2, 0, 0]) {
+fn coverage(
+    version: [u32; 3],
+    installed: bool,
+    firewall: bool,
+    virtio_policy_covers_guests: bool,
+) -> &'static str {
+    if !installed
+        || (firewall && version >= [2, 0, 0])
+        || (version >= [2, 5, 1] && virtio_policy_covers_guests)
+    {
         "covered"
     } else {
         "outdated"
     }
+}
+
+fn vm_started_under_policy(policy_at: Option<u64>, vm_started: u64) -> bool {
+    policy_at.is_some_and(|time| vm_started > time)
 }
 
 fn should_restore(current: Option<u32>, pinned: u32, managed: bool) -> bool {
@@ -15,17 +27,27 @@ pub use platform::{protect, release, status};
 
 #[cfg(target_os = "windows")]
 mod platform {
-    use super::{coverage, should_restore};
+    use super::{coverage, should_restore, vm_started_under_policy};
     use base64::{engine::general_purpose::STANDARD, Engine};
     use std::ffi::OsString;
     use std::io;
+    use std::mem::{size_of, zeroed};
     use std::os::windows::{ffi::OsStringExt, io::AsRawHandle, process::CommandExt};
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
     use std::time::{SystemTime, UNIX_EPOCH};
-    use windows_sys::Win32::Foundation::{WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_NO_MORE_FILES, FILETIME, HANDLE, INVALID_HANDLE_VALUE, WAIT_FAILED,
+        WAIT_OBJECT_0, WAIT_TIMEOUT,
+    };
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
     use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
-    use windows_sys::Win32::System::Threading::WaitForSingleObject;
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
     use winreg::{enums::*, RegKey};
 
     const POLICY: &str = r"SOFTWARE\Policies\WSL";
@@ -44,6 +66,8 @@ mod platform {
     const POLICIES_SAVED: &str = "PoliciesSaved";
     const CONTAINERS_OFF: &str = "ContainersOff";
     const FIREWALL_BLOCKED: &str = "FirewallBlocked";
+    const CONCORD_APPLIED: &str = "ConcordApplied";
+    const CONCORD_POLICIES_AT: &str = "ConcordPoliciesAt";
     const RIGHTS: u32 = KEY_READ | KEY_WRITE | KEY_WOW64_64KEY;
 
     pub struct Status {
@@ -158,6 +182,70 @@ mod platform {
         powershell(&format!("{FIREWALL_CAPABILITY} {read}")).is_ok_and(|value| value == BLOCKED)
     }
 
+    struct Handle(HANDLE);
+
+    impl Drop for Handle {
+        fn drop(&mut self) {
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    fn vm_started_at(pid: u32) -> Option<u64> {
+        // SAFETY: the process handle is checked and each timestamp has its own storage.
+        unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process == 0 {
+                return None;
+            }
+            let process = Handle(process);
+            let mut timestamps: [FILETIME; 4] = zeroed();
+            let [created, exited, kernel, user] = &mut timestamps;
+            if GetProcessTimes(process.0, created, exited, kernel, user) == 0 {
+                return None;
+            }
+            let ticks =
+                (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+            ticks
+                .checked_sub(116_444_736_000_000_000)
+                .map(|time| time / 10_000_000)
+        }
+    }
+
+    fn no_unverified_vm(policy_at: Option<u64>) -> bool {
+        // SAFETY: the snapshot handle is checked and the entry is initialized as required.
+        unsafe {
+            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snapshot == INVALID_HANDLE_VALUE {
+                return false;
+            }
+            let snapshot = Handle(snapshot);
+            let mut entry: PROCESSENTRY32W = zeroed();
+            entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+            if Process32FirstW(snapshot.0, &mut entry) == 0 {
+                return false;
+            }
+            loop {
+                let len = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&unit| unit == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let image = String::from_utf16_lossy(&entry.szExeFile[..len]).to_ascii_lowercase();
+                let image = image.strip_suffix(".exe").unwrap_or(&image);
+                if matches!(image, "vmmemwsl" | "vmmem")
+                    && !vm_started_at(entry.th32ProcessID)
+                        .is_some_and(|start| vm_started_under_policy(policy_at, start))
+                {
+                    return false;
+                }
+                if Process32NextW(snapshot.0, &mut entry) == 0 {
+                    return io::Error::last_os_error().raw_os_error()
+                        == Some(ERROR_NO_MORE_FILES as i32);
+                }
+            }
+        }
+    }
+
     fn firewall_values(state: &str) -> io::Result<(&str, &str)> {
         match state.split_once(',') {
             Some((
@@ -265,6 +353,21 @@ mod platform {
         Ok(())
     }
 
+    fn virtio_policy_active(policy: &RegKey) -> bool {
+        POLICIES.iter().all(|(name, value)| {
+            policy
+                .get_value::<u32, _>(name)
+                .is_ok_and(|current| current == *value)
+        })
+    }
+
+    fn unix_now() -> io::Result<u64> {
+        Ok(SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(io::Error::other)?
+            .as_secs())
+    }
+
     pub fn protect() -> io::Result<()> {
         if !version().1 {
             return Ok(());
@@ -272,16 +375,16 @@ mod platform {
         let (backup, _) = machine().create_subkey_with_flags(BACKUP, RIGHTS)?;
         let (policy, _) = machine().create_subkey_with_flags(POLICY, RIGHTS)?;
         save_policies(&backup, &policy)?;
+        backup.set_value(CONCORD_APPLIED, &1u32)?;
+        if !virtio_policy_active(&policy) {
+            delete_value(&backup, CONCORD_POLICIES_AT)?;
+        }
         let mut changed = false;
         for (name, value) in POLICIES[..3].iter().copied() {
             changed |= pin(&policy, name, value)?;
         }
         if changed {
-            let seconds = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(io::Error::other)?
-                .as_secs();
-            backup.set_value("PinnedAt", &seconds)?;
+            backup.set_value("PinnedAt", &unix_now()?)?;
         }
         let (name, value) = POLICIES[3];
         if block_firewall(&backup).is_err() {
@@ -290,8 +393,12 @@ mod platform {
                 pin(&policy, name, value)?;
             }
         } else if has_value(&backup, CONTAINERS_OFF)? {
+            delete_value(&backup, CONCORD_POLICIES_AT)?;
             restore(&policy, &backup, name, value, true)?;
             delete_value(&backup, CONTAINERS_OFF)?;
+        }
+        if virtio_policy_active(&policy) && !has_value(&backup, CONCORD_POLICIES_AT)? {
+            backup.set_value(CONCORD_POLICIES_AT, &unix_now()?)?;
         }
         Ok(())
     }
@@ -299,12 +406,20 @@ mod platform {
     pub fn status() -> Status {
         let (version, installed) = version();
         let firewall = installed && firewall_holds();
-        let state = coverage(version, installed, firewall);
+        let backup = read_key(BACKUP).ok();
+        let virtio = installed
+            && !firewall
+            && version >= [2, 5, 1]
+            && read_key(POLICY).is_ok_and(|policy| virtio_policy_active(&policy))
+            && no_unverified_vm(
+                backup
+                    .as_ref()
+                    .and_then(|key| key.get_value(CONCORD_POLICIES_AT).ok()),
+            );
+        let state = coverage(version, installed, firewall, virtio);
         Status {
             coverage: state,
-            pinned_at: read_key(BACKUP)
-                .and_then(|key| key.get_value("PinnedAt"))
-                .ok(),
+            pinned_at: backup.and_then(|key| key.get_value("PinnedAt").ok()),
             message: if state == "outdated" {
                 "WSL traffic is not confirmed blocked".into()
             } else {
@@ -319,6 +434,9 @@ mod platform {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(error),
         };
+        if !has_value(&backup, CONCORD_APPLIED)? {
+            return Ok(());
+        }
         match backup.get_value::<String, _>("FirewallOriginal") {
             Ok(original) => {
                 let (enabled, outbound) = firewall_values(&original)?;
@@ -367,15 +485,25 @@ mod platform {
 
 #[cfg(test)]
 mod tests {
-    use super::{coverage, should_restore};
+    use super::{coverage, should_restore, vm_started_under_policy};
 
     #[test]
     fn coverage_requires_supported_and_verified_policy() {
-        assert_eq!(coverage([0; 3], false, false), "covered");
-        assert_eq!(coverage([2, 0, 0], true, true), "covered");
-        assert_eq!(coverage([2, 5, 1], true, false), "outdated");
-        assert_eq!(coverage([2, 5, 0], true, false), "outdated");
-        assert_eq!(coverage([0; 3], true, true), "outdated");
+        assert_eq!(coverage([0; 3], false, false, false), "covered");
+        assert_eq!(coverage([2, 0, 0], true, true, false), "covered");
+        assert_eq!(coverage([2, 5, 1], true, false, false), "outdated");
+        assert_eq!(coverage([2, 5, 1], true, false, true), "covered");
+        assert_eq!(coverage([2, 5, 0], true, false, false), "outdated");
+        assert_eq!(coverage([2, 5, 0], true, false, true), "outdated");
+        assert_eq!(coverage([0; 3], true, true, false), "outdated");
+    }
+
+    #[test]
+    fn an_active_vm_must_have_started_after_policy_was_verified() {
+        assert!(!vm_started_under_policy(None, 101));
+        assert!(!vm_started_under_policy(Some(100), 99));
+        assert!(!vm_started_under_policy(Some(100), 100));
+        assert!(vm_started_under_policy(Some(100), 101));
     }
 
     #[test]

@@ -566,7 +566,9 @@ pub fn release() -> io::Result<GuardStatus> {
     let engine = Engine::open()?;
     engine.transaction(|| {
         let prior = engine.read()?;
-        wsl::release()?;
+        if prior.settings.is_some() {
+            wsl::release()?;
+        }
         if prior.ids.is_empty() {
             return Ok(());
         }
@@ -611,6 +613,9 @@ pub fn repair(core: &Path) -> io::Result<GuardStatus> {
     let engine = Engine::open()?;
     let repaired = engine.transaction(|| {
         let prior = engine.read()?;
+        if !prior.ids.is_empty() && prior.settings.is_none() {
+            return Err(io::Error::other("cannot repair existing Myntra filters without Concord state; engage Concord to replace them"));
+        }
         if prior.ids.is_empty() && allowed.is_none() {
             return Ok(false);
         }

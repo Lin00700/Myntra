@@ -164,7 +164,9 @@ struct Settings {
 
 #[cfg(any(target_os = "windows", test))]
 fn lan_within(prefix: &IpNet, allowed: &[IpNet]) -> bool {
-    allowed.iter().any(|range| range.contains(prefix))
+    IpNet::aggregate(&allowed.to_vec())
+        .iter()
+        .any(|range| range.contains(prefix))
 }
 
 #[cfg(any(target_os = "windows", test))]
@@ -290,6 +292,31 @@ mod tests {
         assert!(lan_within(&"192.168.1.7/32".parse().unwrap(), &allowed));
         assert!(!lan_within(&"192.168.0.0/16".parse().unwrap(), &allowed));
         assert!(!lan_within(&allowed[0], &[]));
+    }
+
+    #[test]
+    fn strict_allowance_combines_adjacent_prefixes_without_filling_gaps() {
+        let requested = "192.168.1.0/24".parse().unwrap();
+        let adjacent = [
+            "192.168.1.128/25".parse().unwrap(),
+            "192.168.1.0/25".parse().unwrap(),
+        ];
+        assert!(lan_within(&requested, &adjacent));
+        assert!(!lan_within(&requested, &adjacent[..1]));
+        assert!(!lan_within(
+            &requested,
+            &[
+                "192.168.1.0/25".parse().unwrap(),
+                "192.168.1.128/26".parse().unwrap()
+            ]
+        ));
+        assert!(lan_within(
+            &"fd00::/64".parse().unwrap(),
+            &[
+                "fd00::/65".parse().unwrap(),
+                "fd00::8000:0:0:0/65".parse().unwrap()
+            ]
+        ));
     }
 
     #[test]
