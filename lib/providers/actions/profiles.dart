@@ -590,7 +590,10 @@ class ProfilesAction extends _$ProfilesAction {
 
   Future<Profile> _downloadForOnboarding(Profile profile) => _download(
     profile,
-    directOnboarding: _core.isConcord && !ref.read(isStartProvider),
+    directOnboarding:
+        _core.isConcord &&
+        (!ref.read(isStartProvider) ||
+            ref.read(currentProfileProvider) == null),
   );
 
   Future<Profile> _withAgeSecretKey(
