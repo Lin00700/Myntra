@@ -31,10 +31,6 @@ void main() {
       final paths = AppPath.concord(root);
       if (!Platform.isWindows) {
         await root.create();
-        expect(
-          (await Process.run('/bin/chmod', ['755', root.path])).exitCode,
-          0,
-        );
         await paths.tempFilePath;
         expect((await root.stat()).mode & 0x1ff, 0x1c0);
       }

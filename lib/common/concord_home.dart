@@ -1,5 +1,7 @@
+import 'dart:ffi';
 import 'dart:io';
 
+import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 
@@ -14,9 +16,20 @@ String concordPowerShellPath(String? systemRoot) => p.windows.join(
   'powershell.exe',
 );
 
+final _libc = DynamicLibrary.process();
+final _chmod = Platform.isMacOS || Platform.isIOS
+    ? _libc.lookupFunction<
+        Int Function(Pointer<Utf8>, Uint16),
+        int Function(Pointer<Utf8>, int)
+      >('chmod')
+    : _libc.lookupFunction<
+        Int Function(Pointer<Utf8>, Uint32),
+        int Function(Pointer<Utf8>, int)
+      >('chmod');
+
 Future<void> protectConcordHome(Directory home) async {
-  final result = Platform.isWindows
-      ? await Process.run(
+  final exitCode = Platform.isWindows
+      ? (await Process.run(
           concordPowerShellPath(Platform.environment['SystemRoot']),
           [
             '-NoProfile',
@@ -33,9 +46,11 @@ Set-Acl -LiteralPath $env:MYNTRA_CONCORD_SESSION_HOME -AclObject $acl
 ''',
           ],
           environment: {'MYNTRA_CONCORD_SESSION_HOME': home.path},
-        )
-      : await Process.run('/bin/chmod', ['700', home.path]);
-  if (result.exitCode != 0) {
+        )).exitCode
+      : using(
+          (arena) => _chmod(home.path.toNativeUtf8(allocator: arena), 0x1c0),
+        );
+  if (exitCode != 0) {
     throw const FileSystemException('Could not protect Concord home');
   }
 }

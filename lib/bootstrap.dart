@@ -63,6 +63,7 @@ class Bootstrap {
     int version,
     CoreController? concordCore,
   ) async {
+    if (concordCore != null) await appPath.homeDirPath;
     await _claimDataDirectory();
     final (dynamicColor, packageInfo, storedConfig) = await (
       readColorSeeds(),
