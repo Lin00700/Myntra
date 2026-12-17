@@ -4,6 +4,7 @@ import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/yaml.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../event.dart';
 import '../interface.dart';
@@ -13,10 +14,11 @@ import 'concord_session_rpc.dart';
 import 'concord_transport.dart';
 import 'lifecycle.dart';
 import 'model.dart';
+import 'transport.dart';
 
 final class ConcordService extends CoreHandlerInterface {
-  final DesktopCoreLifecycle _lifecycle;
-  final ConcordTransport _transport;
+  final DesktopCoreLifecycleController _lifecycle;
+  final DesktopCoreTransport _transport;
   final ConcordRpc _rpc;
   late final StreamSubscription<DesktopCoreFailure> _crashes;
   Future<CoreLifecycleResult>? _closing;
@@ -32,6 +34,12 @@ final class ConcordService extends CoreHandlerInterface {
     );
     return ConcordService._(lifecycle, transport, ConcordRpc(transport));
   }
+
+  @visibleForTesting
+  factory ConcordService.test(
+    DesktopCoreLifecycleController lifecycle,
+    DesktopCoreTransport transport,
+  ) => ConcordService._(lifecycle, transport, ConcordRpc(transport));
 
   ConcordService._(this._lifecycle, this._transport, this._rpc) {
     _crashes = _lifecycle.crashEvents.listen((failure) {
