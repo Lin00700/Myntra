@@ -141,8 +141,10 @@ mod platform {
             .parent()
             .ok_or_else(|| io::Error::other("unable to resolve Windows root"))?;
         let powershell = system.join(r"WindowsPowerShell\v1.0");
+        let modules = powershell.join("Modules");
         let script = format!(
-            "$ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Stop'; {script}"
+            "$env:PSModulePath = '{}'; $ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Stop'; {script}",
+            modules.display()
         );
         let encoded = STANDARD.encode(
             script
@@ -155,7 +157,7 @@ mod platform {
             .env_clear()
             .env("SystemRoot", root)
             .env("windir", root)
-            .env("PSModulePath", powershell.join("Modules"))
+            .env("PSModulePath", &modules)
             .current_dir(system)
             .args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded])
             .creation_flags(0x08000000)
