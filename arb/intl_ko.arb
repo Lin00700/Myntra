@@ -818,6 +818,7 @@
   "ipSourceRateLimited": "요청 제한됨",
   "ipSourceIpMismatch": "아웃바운드 IP가 다름",
   "hideIp": "IP 숨기기",
+  "unsupportedByConcordCore": "Concord 코어에서 지원하지 않음",
   "editorUnavailable": "편집기를 사용할 수 없음",
   "replace": "바꾸기",
   "replaceAll": "모두 바꾸기",

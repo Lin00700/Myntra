@@ -17,6 +17,7 @@ import '../interface.dart';
 import '../method.dart';
 import '../spill.dart';
 import 'concord_links.dart';
+import 'concord_mappers.dart';
 import 'concord_session_rpc.dart';
 import 'concord_settings.dart';
 import 'concord_transport.dart';
@@ -324,9 +325,32 @@ final class ConcordService extends CoreHandlerInterface {
   }
 
   Future<String> _buildProfile(SetupBase base) async {
+    if (base.generated == true) {
+      final stage = await Directory(_home).createTemp('profile-build-');
+      try {
+        final source = await File(
+          p.join(stage.path, 'profile.yaml'),
+        ).writeAsString(base.overlay);
+        await call('profile.inspect', {
+          'profile': {'path': source.path},
+        });
+        final config = loadPlainYaml(base.overlay) as Map<String, dynamic>;
+        config.remove('rules');
+        return await _buildSavedProfile(source.path, config);
+      } finally {
+        await stage.delete(recursive: true);
+      }
+    }
+    return _buildSavedProfile(
+      base.path,
+      loadPlainYaml(base.overlay) ?? <String, Object?>{},
+    );
+  }
+
+  Future<String> _buildSavedProfile(String path, Object overlay) async {
     final result = await call('profile.build', {
-      'profile': {'path': base.path},
-      'overlay': loadPlainYaml(base.overlay) ?? <String, Object?>{},
+      'profile': {'path': path},
+      'overlay': overlay,
     });
     final yaml = result['text'] as String;
     final config = loadPlainYaml(yaml) as Map<String, dynamic>;
@@ -411,6 +435,60 @@ final class ConcordService extends CoreHandlerInterface {
         return (await call('convert.subscription', {
           'profile': {'path': params['path']},
         }))['proxies'];
+      case CoreMethod.proxyValidate:
+        return (await call(
+          'validate.proxies',
+          arguments! as ConcordJson,
+        ))['issues'];
+      case CoreMethod.proxyDefinition:
+        try {
+          return (await call(
+            'proxy.definition',
+            arguments! as ConcordJson,
+          ))['proxy'];
+        } on ConcordRpcError catch (error) {
+          if (error.code == 'not_found') return null;
+          rethrow;
+        }
+      case CoreMethod.filterValidate:
+        return (await call(
+          'validate.filters',
+          arguments! as ConcordJson,
+        ))['issues'];
+      case CoreMethod.shareLinkEncode:
+        return (await call(
+          'convert.encodeLinks',
+          arguments! as ConcordJson,
+        ))['links'];
+      case CoreMethod.ruleSetCompile:
+        return call('ruleSet.compile', arguments! as ConcordJson);
+      case CoreMethod.ruleSetDump:
+        return (await call('ruleSet.dump', {'profile': arguments}))['text'];
+      case CoreMethod.providerList:
+        if (!_configured) return const [];
+        return [
+          for (final provider in concordProviderListToExternal(
+            await call('provider.list'),
+          ))
+            concordProviderToCoreJson(provider),
+        ];
+      case CoreMethod.providerGet:
+        try {
+          return concordProviderToCoreJson(
+            concordProviderInfoToExternal(
+              await call('provider.get', arguments! as ConcordJson),
+            ),
+          );
+        } on ConcordRpcError catch (error) {
+          if (error.code == 'not_found') return null;
+          rethrow;
+        }
+      case CoreMethod.providerUpdate:
+        await call('provider.update', arguments! as ConcordJson);
+        return null;
+      case CoreMethod.providerSideLoad:
+        await call('provider.sideLoad', arguments! as ConcordJson);
+        return null;
       case CoreMethod.configDecrypt:
         final params = arguments! as ConcordJson;
         return (await call('config.decrypt', {

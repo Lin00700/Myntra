@@ -2636,6 +2636,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get hideIp => 'IP を隠す';
 
   @override
+  String get unsupportedByConcordCore => 'Concord コアではサポートされていません';
+
+  @override
   String get editorUnavailable => 'エディターを利用できません';
 
   @override

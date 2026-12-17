@@ -818,6 +818,7 @@
   "ipSourceRateLimited": "Лимит запросов",
   "ipSourceIpMismatch": "Другой исходящий IP",
   "hideIp": "Скрыть IP",
+  "unsupportedByConcordCore": "Не поддерживается ядром Concord",
   "editorUnavailable": "Редактор недоступен",
   "replace": "Заменить",
   "replaceAll": "Заменить все",

@@ -818,6 +818,7 @@
   "ipSourceRateLimited": "Limite de débit atteinte",
   "ipSourceIpMismatch": "IP sortante différente",
   "hideIp": "Masquer l’IP",
+  "unsupportedByConcordCore": "Non pris en charge par le noyau Concord",
   "editorUnavailable": "Éditeur indisponible",
   "replace": "Remplacer",
   "replaceAll": "Tout remplacer",

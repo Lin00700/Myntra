@@ -818,6 +818,7 @@
   "ipSourceRateLimited": "限流",
   "ipSourceIpMismatch": "出站 IP 不一致",
   "hideIp": "隐藏 IP",
+  "unsupportedByConcordCore": "Concord 核心不支持",
   "editorUnavailable": "编辑器不可用",
   "replace": "替换",
   "replaceAll": "全部替换",
