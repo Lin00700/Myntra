@@ -3,6 +3,17 @@ import 'package:fl_clash/common/protocol.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('safe-mode Concord registers only its own scheme', () {
+    expect(desktopProtocolSchemes(isConcord: true, safeMode: true), [
+      'myntra-concord',
+    ]);
+    expect(desktopProtocolSchemes(isConcord: false, safeMode: true), isEmpty);
+    expect(
+      desktopProtocolSchemes(isConcord: false, safeMode: false),
+      protocolSchemes,
+    );
+  });
+
   group('LinuxProtocolRegistrationPlan', () {
     const plan = LinuxProtocolRegistrationPlan(
       schemes: protocolSchemes,
@@ -45,6 +56,20 @@ void main() {
       );
 
       expect(plan.exec, r'"/opt/my \"apps\"/\$HOME/100%%/Fl\`Clash\\bin" %u');
+    });
+
+    test('Concord uses a different desktop entry and only its own scheme', () {
+      const concord = LinuxProtocolRegistrationPlan(
+        schemes: concordProtocolSchemes,
+        executable: '/opt/concord',
+        applicationsDir: '/tmp',
+      );
+      expect(concord.desktopPath, isNot(plan.desktopPath));
+      expect(concord.xdgMimeArguments, [
+        'default',
+        'myntra-concord-url-handler.desktop',
+        'x-scheme-handler/myntra-concord',
+      ]);
     });
   });
 }

@@ -20,7 +20,9 @@ String? profileUrlFromQrCodes(Iterable<String?> values) {
       return text;
     }
     final uri = Uri.tryParse(text);
-    if (uri == null || !protocolSchemes.contains(uri.scheme)) {
+    if (uri == null ||
+        !(protocolSchemes.contains(uri.scheme) ||
+            concordProtocolSchemes.contains(uri.scheme))) {
       continue;
     }
     final url = _installConfigUrl(uri);
@@ -90,11 +92,13 @@ class LinkManager {
   /// [pairCallBack] fires for `myntra://pair` with all query parameters ignored.
   Future<void> initAppLinksListen(
     Function(String url) installConfigCallBack, {
+    List<String> schemes = protocolSchemes,
     void Function(String link)? panelCallBack,
     void Function()? pairCallBack,
   }) async {
     destroy();
     subscription = uriLinkStream().listen((uri) {
+      if (!schemes.contains(uri.scheme)) return;
       _handle(uri, installConfigCallBack, panelCallBack, pairCallBack);
     });
   }
@@ -105,9 +109,6 @@ class LinkManager {
     void Function(String link)? panelCallBack,
     void Function()? pairCallBack,
   ) {
-    if (!protocolSchemes.contains(uri.scheme)) {
-      return;
-    }
     commonPrint.log('onAppLink: ${uri.scheme}://${uri.host}');
     if (uri.isScheme('myntra') && uri.host == 'pair') {
       pairCallBack?.call();
@@ -118,7 +119,8 @@ class LinkManager {
       return;
     }
     final url = _installConfigUrl(uri);
-    if (url != null) {
+    if (url != null &&
+        (!concordProtocolSchemes.contains(uri.scheme) || url.isUrl)) {
       installConfigCallBack(url);
     }
   }

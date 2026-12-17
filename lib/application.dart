@@ -81,7 +81,7 @@ class ApplicationState extends ConsumerState<Application> {
       }
       _autoUpdateProfilesTask();
       _initPairingInbox();
-      if (!ref.read(coreHandlerProvider).isConcord) _initLink();
+      _initLink();
       if (!safeModeBuild) {
         unawaited(app?.initShortcuts());
       }
@@ -125,9 +125,11 @@ class ApplicationState extends ConsumerState<Application> {
   }
 
   void _initLink() {
+    final concord = ref.read(coreHandlerProvider).isConcord;
     linkManager.initAppLinksListen(
-      panelCallBack: _openPanelLink,
-      pairCallBack: _handlePairLink,
+      schemes: concord ? concordProtocolSchemes : protocolSchemes,
+      panelCallBack: concord ? null : _openPanelLink,
+      pairCallBack: concord ? null : _handlePairLink,
       (url) async {
         unawaited(window?.show());
         final message = currentAppLocalizations.createProfileFromUrlTip(url);
