@@ -55,9 +55,7 @@ Future<ResolvedVersion> resolveVersion(
   if (tag != null) {
     final version = releaseVersionOfTag(tag);
     final matches = switch (line) {
-      ReleaseLine.concord => RegExp(
-        r'^concord-v\d+\.\d+\.\d+(-pre\.\d+(\+\d+)?)?$',
-      ).hasMatch(tag),
+      ReleaseLine.concord => isConcordReleaseTag(tag),
       _ =>
         !tag.startsWith('concord-v') &&
             isRsReleaseVersion(version) == (line == ReleaseLine.rs),
