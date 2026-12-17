@@ -40,7 +40,7 @@ final class ConcordService extends CoreHandlerInterface {
   final DesktopCoreLifecycleController _lifecycle;
   final DesktopCoreTransport _transport;
   final ConcordRpc _rpc;
-  final String _geodataPath;
+  final String? _geodataPath;
   late final StreamSubscription<DesktopCoreFailure> _crashes;
   Future<CoreLifecycleResult>? _closing;
   int? _initialized;
@@ -86,7 +86,7 @@ final class ConcordService extends CoreHandlerInterface {
     this._transport,
     this._rpc, {
     String? geodataPath,
-  }) : _geodataPath = geodataPath ?? appPath.concordGeodataPath {
+  }) : _geodataPath = geodataPath {
     _crashes = _lifecycle.crashEvents.listen((failure) {
       coreEventManager.sendEvent(
         CoreEvent(
@@ -206,7 +206,7 @@ final class ConcordService extends CoreHandlerInterface {
     _carrierWatch = null;
     _geodata = await stageChinaGeodata(
       homeDir: Directory(home),
-      sourceDir: Directory(_geodataPath),
+      sourceDir: Directory(_geodataPath ?? appPath.concordGeodataPath),
     );
     await _openTelemetry();
   }
