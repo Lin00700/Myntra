@@ -119,7 +119,7 @@ class StatusCard extends ConsumerStatefulWidget {
 
 class _StatusCardState extends ConsumerState<StatusCard>
     with WidgetsBindingObserver, ActivePollingMixin<StatusCard> {
-  late final OutboundIpProbe _probe;
+  OutboundIpProbe? _probe;
   GuardStatus _status = const GuardStatus();
 
   @override
@@ -134,12 +134,15 @@ class _StatusCardState extends ConsumerState<StatusCard>
   @override
   void initState() {
     super.initState();
-    _probe = ref.read(outboundIpProbeProvider.notifier)..watch(routedOutbound);
+    if (!ref.read(coreHandlerProvider).isConcord) {
+      final probe = ref.read(outboundIpProbeProvider.notifier);
+      _probe = probe..watch(routedOutbound);
+    }
   }
 
   @override
   void dispose() {
-    _probe.unwatch(routedOutbound);
+    _probe?.unwatch(routedOutbound);
     super.dispose();
   }
 
@@ -163,6 +166,7 @@ class _StatusCardState extends ConsumerState<StatusCard>
     });
     final appLocalizations = context.appLocalizations;
     final colors = SkyColors.of(context);
+    final isConcord = ref.watch(coreHandlerProvider).isConcord;
     final isStart = ref.watch(isStartProvider);
     final hasProfile = ref.watch(
       profilesProvider.select((state) => state.isNotEmpty),
@@ -190,57 +194,64 @@ class _StatusCardState extends ConsumerState<StatusCard>
     final paused = ref.watch(
       appSettingProvider.select((state) => state.protectionPaused),
     );
-    final (glyph, title, detail, color) = switch (state) {
-      GuardState.protected => (
-        AppGlyphs.lock,
-        appLocalizations.guardProtected,
-        appLocalizations.guardProtectedDesc,
-        colors.accent,
-      ),
-      GuardState.blocked when !isStart => (
-        AppGlyphs.lock,
-        appLocalizations.guardHeld,
-        appLocalizations.guardHeldDesc,
-        colors.ink,
-      ),
-      GuardState.blocked => (
-        AppGlyphs.lock,
-        appLocalizations.guardBlocked,
-        appLocalizations.guardBlockedDesc,
-        colors.ink,
-      ),
-      GuardState.exposed => (
-        AppGlyphs.warning,
-        appLocalizations.guardExposed,
-        appLocalizations.guardExposedDesc,
-        colors.danger,
-      ),
-      GuardState.off when opened => (
-        AppGlyphs.lockOpen,
-        appLocalizations.guardAllowedUntilRestart,
-        appLocalizations.guardAllowedDesc,
-        colors.danger,
-      ),
-      GuardState.off when paused => (
-        AppGlyphs.lockOpen,
-        appLocalizations.protectionPaused,
-        appLocalizations.protectionPausedDesc,
-        colors.danger,
-      ),
-      GuardState.off when unprotected => (
-        AppGlyphs.warning,
-        appLocalizations.guardOff,
-        appLocalizations.guardOffUnprotectedDesc,
-        colors.danger,
-      ),
-      GuardState.off => (
-        AppGlyphs.lockOpen,
-        appLocalizations.guardOff,
-        appLocalizations.guardOffDesc,
-        colors.inkMuted,
-      ),
-    };
-    final ip = isStart
+    final (glyph, title, detail, color) = isConcord
+        ? (
+            isStart ? AppGlyphs.check : AppGlyphs.lockOpen,
+            isStart ? appLocalizations.connected : appLocalizations.guardOff,
+            null,
+            isStart ? colors.accent : colors.inkMuted,
+          )
+        : switch (state) {
+            GuardState.protected => (
+              AppGlyphs.lock,
+              appLocalizations.guardProtected,
+              appLocalizations.guardProtectedDesc,
+              colors.accent,
+            ),
+            GuardState.blocked when !isStart => (
+              AppGlyphs.lock,
+              appLocalizations.guardHeld,
+              appLocalizations.guardHeldDesc,
+              colors.ink,
+            ),
+            GuardState.blocked => (
+              AppGlyphs.lock,
+              appLocalizations.guardBlocked,
+              appLocalizations.guardBlockedDesc,
+              colors.ink,
+            ),
+            GuardState.exposed => (
+              AppGlyphs.warning,
+              appLocalizations.guardExposed,
+              appLocalizations.guardExposedDesc,
+              colors.danger,
+            ),
+            GuardState.off when opened => (
+              AppGlyphs.lockOpen,
+              appLocalizations.guardAllowedUntilRestart,
+              appLocalizations.guardAllowedDesc,
+              colors.danger,
+            ),
+            GuardState.off when paused => (
+              AppGlyphs.lockOpen,
+              appLocalizations.protectionPaused,
+              appLocalizations.protectionPausedDesc,
+              colors.danger,
+            ),
+            GuardState.off when unprotected => (
+              AppGlyphs.warning,
+              appLocalizations.guardOff,
+              appLocalizations.guardOffUnprotectedDesc,
+              colors.danger,
+            ),
+            GuardState.off => (
+              AppGlyphs.lockOpen,
+              appLocalizations.guardOff,
+              appLocalizations.guardOffDesc,
+              colors.inkMuted,
+            ),
+          };
+    final ip = isStart && !isConcord
         ? ref.watch(
             outboundIpProbeProvider.select(
               (state) => state.entryOf(routedOutbound).value,
@@ -259,7 +270,7 @@ class _StatusCardState extends ConsumerState<StatusCard>
         .of(context)
         .copyWith(color: colors.inkMuted);
     return SkyCard(
-      semanticLabel: appLocalizations.protection,
+      semanticLabel: isConcord ? title : appLocalizations.protection,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -277,9 +288,11 @@ class _StatusCardState extends ConsumerState<StatusCard>
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(detail, style: lineStyle),
-          if (isStart && state != GuardState.off) ...[
+          if (detail != null) ...[
+            const SizedBox(height: 8),
+            Text(detail, style: lineStyle),
+          ],
+          if (!isConcord && isStart && state != GuardState.off) ...[
             const SizedBox(height: 12),
             Text(
               ip == null
