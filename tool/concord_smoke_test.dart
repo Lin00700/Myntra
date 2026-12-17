@@ -3,12 +3,21 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:async/async.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
+import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
+import 'package:fl_clash/core/desktop/concord_service.dart';
+import 'package:fl_clash/core/desktop/model.dart';
+import 'package:fl_clash/core/method.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/views/connection/concord_connection.dart';
 import 'package:fl_clash/views/connection/concord_session_links.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:riverpod/riverpod.dart';
 
 void main() {
   if (const String.fromEnvironment('CONCORD_CORE').isEmpty) {
@@ -23,6 +32,143 @@ void main() {
     expect(await const ConcordCheck(core).run(), isPositive);
   });
   test('SOCKS5 UDP does not go direct with an HTTP outbound', _rejectUdp);
+  test(
+    'Concord lifecycle negotiates, applies, patches and rejects invalid profiles',
+    () async {
+      final home = await Directory.systemTemp.createTemp('concord-backend-');
+      addTearDown(() => home.delete(recursive: true));
+      final backend = ConcordService(
+        const String.fromEnvironment('CONCORD_CORE'),
+      );
+      addTearDown(backend.close);
+      final first = await backend.start();
+      expect(await backend.isInit, isFalse);
+      await backend.initialize(home.path);
+      expect(await backend.isInit, isTrue);
+      expect(backend.capabilities!.methods, contains('config.patch'));
+      expect(backend.capabilities!.proxyTypes, contains('socks5'));
+      await expectLater(
+        backend.startListener(),
+        throwsA(isA<CoreMethodException>()),
+      );
+      final base = await File(
+        p.join(home.path, 'profile.yaml'),
+      ).writeAsString('rules:\n  - MATCH,REJECT\n');
+      const options = CoreOptions(testUrl: 'http://127.0.0.1/');
+      await backend.setupConfig(
+        SetupParams(
+          base: SetupBase(path: base.path, overlay: 'log-level: warning'),
+          selectedMap: const {},
+          options: options,
+        ),
+      );
+      expect(
+        (await backend.engineStates().first).phase,
+        ConcordEnginePhase.configured,
+      );
+      final port = await reserveLoopbackPort();
+      await backend.updateConfig(
+        const UpdateParams(
+          tun: Tun(enable: false),
+          mixedPort: 0,
+          allowLan: false,
+          findProcessMode: FindProcessMode.strict,
+          mode: Mode.rule,
+          logLevel: LogLevel.warning,
+          externalController: ExternalControllerStatus.close,
+          options: options,
+        ).copyWith(mixedPort: port),
+      );
+      expect((await backend.call('config.general'))['mixedPort'], port);
+      await backend.startListener();
+      expect((await backend.engineStates().first).isReady, isTrue);
+      await base.writeAsString('rules: [');
+      await expectLater(
+        backend.setupConfig(
+          SetupParams(
+            base: SetupBase(path: base.path, overlay: ''),
+            selectedMap: const {},
+            options: options,
+          ),
+        ),
+        throwsA(
+          isA<ConcordRpcError>().having(
+            (error) => error.fellBack,
+            'fell back',
+            true,
+          ),
+        ),
+      );
+      expect((await backend.engineStates().first).isReady, isFalse);
+      await expectLater(
+        Socket.connect(InternetAddress.loopbackIPv4, port),
+        throwsA(isA<SocketException>()),
+      );
+      final restarted = await backend.restart();
+      expect(
+        restarted.session!.connectionGeneration,
+        greaterThan(first.session!.connectionGeneration),
+      );
+      expect(await backend.isInit, isFalse);
+      expect(backend.capabilities, isNull);
+    },
+  );
+  test('Concord reports a blocked listener as a fault, not readiness', () async {
+    final home = await Directory.systemTemp.createTemp('concord-fault-');
+    addTearDown(() => home.delete(recursive: true));
+    final occupied = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(occupied.close);
+    final backend = ConcordService(
+      const String.fromEnvironment('CONCORD_CORE'),
+    );
+    addTearDown(backend.close);
+    await backend.start();
+    await backend.initialize(home.path);
+    await File(p.join(home.path, 'config.yaml')).writeAsString(
+      "mixed-port: ${occupied.port}\nbind-address: 127.0.0.1\nrules: ['MATCH,REJECT']\n",
+    );
+    await backend.apply();
+    await expectLater(
+      backend.startEngine(),
+      throwsA(
+        isA<CoreMethodException>().having(
+          (error) => error.details,
+          'status',
+          isA<ConcordEngineStatus>().having(
+            (status) => status.faults,
+            'faults',
+            isNotEmpty,
+          ),
+        ),
+      ),
+    );
+    expect((await backend.engineStates().first).isReady, isFalse);
+  });
+  test(
+    'a missing Concord executable does not launch another backend',
+    () async {
+      final home = await Directory.systemTemp.createTemp('concord-missing-');
+      addTearDown(() => home.delete(recursive: true));
+      final missing = CoreController.concord(p.join(home.path, 'missing'));
+      final container = ProviderContainer(
+        overrides: [coreHandlerProvider.overrideWithValue(missing)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(coreHandlerProvider);
+      addTearDown(controller.close);
+      await expectLater(
+        controller.start(),
+        throwsA(
+          isA<DesktopCoreFailure>().having(
+            (failure) => failure.cause,
+            'launch failure',
+            isA<ProcessException>(),
+          ),
+        ),
+      );
+      expect(await controller.isInit, isFalse);
+    },
+  );
   test('preserves colons in Concord and v2rayN SOCKS passwords', () async {
     const core = ConcordDesktop(String.fromEnvironment('CONCORD_CORE'));
     final links = await core.decodeShareLinks([

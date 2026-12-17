@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
+import 'package:fl_clash/core/desktop/concord_service.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/spill.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -18,6 +19,10 @@ extension type CoreController._(CoreHandlerInterface _interface)
     return _instance ??= CoreController._(
       system.isMobile ? coreLib! : coreService!,
     );
+  }
+
+  factory CoreController.concord(String executable) {
+    return CoreController._(ConcordService(executable));
   }
 
   @visibleForTesting
