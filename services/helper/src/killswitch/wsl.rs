@@ -1,18 +1,13 @@
-fn coverage(
-    version: [u32; 3],
-    installed: bool,
-    pinned: bool,
-    firewall: bool,
-    containers_off: bool,
-) -> &'static str {
-    if !installed
-        || (firewall && version >= [2, 0, 0])
-        || (pinned && containers_off && version >= [2, 5, 1])
-    {
+fn coverage(version: [u32; 3], installed: bool, firewall: bool) -> &'static str {
+    if !installed || (firewall && version >= [2, 0, 0]) {
         "covered"
     } else {
         "outdated"
     }
+}
+
+fn should_restore(current: Option<u32>, pinned: u32, managed: bool) -> bool {
+    managed && current == Some(pinned)
 }
 
 #[cfg(target_os = "windows")]
@@ -20,19 +15,21 @@ pub use platform::{protect, release, status};
 
 #[cfg(target_os = "windows")]
 mod platform {
-    use super::coverage;
+    use super::{coverage, should_restore};
+    use base64::{engine::general_purpose::STANDARD, Engine};
     use std::ffi::OsString;
     use std::io;
-    use std::os::windows::{ffi::OsStringExt, process::CommandExt};
-    use std::path::PathBuf;
+    use std::os::windows::{ffi::OsStringExt, io::AsRawHandle, process::CommandExt};
+    use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
     use std::time::{SystemTime, UNIX_EPOCH};
+    use windows_sys::Win32::Foundation::{WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT};
     use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+    use windows_sys::Win32::System::Threading::WaitForSingleObject;
     use winreg::{enums::*, RegKey};
 
     const POLICY: &str = r"SOFTWARE\Policies\WSL";
-    const BACKUP: &str = r"SOFTWARE\Myntra\ConcordWSLGuard";
-    const LEGACY: &str = r"SOFTWARE\Myntra\WSLGuard";
+    const BACKUP: &str = r"SOFTWARE\Myntra\WSLGuard";
     const MSI: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Lxss\MSI";
     const MPS: &str = r"SYSTEM\CurrentControlSet\Services\MpsSvc\Parameters";
     const POLICIES: [(&str, u32); 4] = [
@@ -43,6 +40,10 @@ mod platform {
     ];
     const CREATOR: &str = "{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}";
     const BLOCKED: &str = "True,Block";
+    const FIREWALL_CAPABILITY: &str = "$null = CimCmdlets\\Get-CimInstance -Namespace root/standardcimv2 -ClassName MSFT_NetFirewallHyperVProfile;";
+    const POLICIES_SAVED: &str = "PoliciesSaved";
+    const CONTAINERS_OFF: &str = "ContainersOff";
+    const FIREWALL_BLOCKED: &str = "FirewallBlocked";
     const RIGHTS: u32 = KEY_READ | KEY_WRITE | KEY_WOW64_64KEY;
 
     pub struct Status {
@@ -85,22 +86,59 @@ mod platform {
                 "unable to resolve Windows system directory",
             ));
         }
-        let exe = PathBuf::from(OsString::from_wide(&buffer[..count]))
-            .join(r"WindowsPowerShell\v1.0\powershell.exe");
-        let output = Command::new(exe)
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-Command",
-                &format!("$ErrorActionPreference = 'Stop'; {script}"),
-            ])
-            .creation_flags(0x08000000)
-            .stdin(Stdio::null())
-            .output()?;
+        let system = PathBuf::from(OsString::from_wide(&buffer[..count]));
+        let mut child = powershell_command(&system, script)?.spawn()?;
+        // SAFETY: the child owns this process handle until it is reaped below.
+        match unsafe { WaitForSingleObject(child.as_raw_handle() as isize, 60_000) } {
+            WAIT_OBJECT_0 => {}
+            result => {
+                let error = match result {
+                    WAIT_TIMEOUT => io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "WSL Hyper-V firewall command timed out",
+                    ),
+                    WAIT_FAILED => io::Error::last_os_error(),
+                    _ => io::Error::other("unable to wait for WSL Hyper-V firewall command"),
+                };
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error);
+            }
+        }
+        let output = child.wait_with_output()?;
         if !output.status.success() {
             return Err(io::Error::other("WSL Hyper-V firewall command failed"));
         }
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    }
+
+    fn powershell_command(system: &Path, script: &str) -> io::Result<Command> {
+        let root = system
+            .parent()
+            .ok_or_else(|| io::Error::other("unable to resolve Windows root"))?;
+        let powershell = system.join(r"WindowsPowerShell\v1.0");
+        let script = format!(
+            "$ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Stop'; {script}"
+        );
+        let encoded = STANDARD.encode(
+            script
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .collect::<Vec<_>>(),
+        );
+        let mut command = Command::new(powershell.join("powershell.exe"));
+        command
+            .env_clear()
+            .env("SystemRoot", root)
+            .env("windir", root)
+            .env("PSModulePath", powershell.join("Modules"))
+            .current_dir(system)
+            .args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded])
+            .creation_flags(0x08000000)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        Ok(command)
     }
 
     fn read_creator(store: &str) -> String {
@@ -116,7 +154,8 @@ mod platform {
         {
             return false;
         }
-        powershell(&read_creator("ActiveStore")).is_ok_and(|value| value == BLOCKED)
+        let read = read_creator("ActiveStore");
+        powershell(&format!("{FIREWALL_CAPABILITY} {read}")).is_ok_and(|value| value == BLOCKED)
     }
 
     fn firewall_values(state: &str) -> io::Result<(&str, &str)> {
@@ -138,11 +177,15 @@ mod platform {
         {
             return Err(io::Error::other("Hyper-V firewall disabled"));
         }
-        if backup.get_value::<String, _>("FirewallOriginal").is_err() {
+        if has_value(backup, FIREWALL_BLOCKED)? && firewall_holds() {
+            return Ok(());
+        }
+        delete_value(backup, FIREWALL_BLOCKED)?;
+        if !has_value(backup, "FirewallOriginal")? {
             let read = read_creator("PersistentStore");
             let state = powershell(&format!(
                 r"
-                $null = CimCmdlets\Get-CimInstance -Namespace root/standardcimv2 -ClassName MSFT_NetFirewallHyperVProfile;
+                {FIREWALL_CAPABILITY}
                 try {{ $null = NetSecurity\Get-NetFirewallHyperVVMCreator -VMCreatorId '{CREATOR}' }}
                 catch {{ $null = CimCmdlets\Invoke-CimMethod -Namespace root/standardcimv2 -ClassName MSFT_NetFirewallHyperVVMCreator -MethodName RegisterHyperVVMCreator -Arguments @{{ VMCreatorId = '{CREATOR}'; FriendlyName = 'WSL' }} }};
                 {read}"
@@ -153,6 +196,7 @@ mod platform {
         let read = read_creator("ActiveStore");
         let state = powershell(&format!(
             r"
+            {FIREWALL_CAPABILITY}
             NetSecurity\Set-NetFirewallHyperVVMSetting -PolicyStore PersistentStore -Name '{CREATOR}' -Enabled True -DefaultOutboundAction Block;
             {read}"
         ))?;
@@ -161,7 +205,7 @@ mod platform {
                 "WSL Hyper-V outbound block did not take effect",
             ));
         }
-        Ok(())
+        backup.set_value(FIREWALL_BLOCKED, &1u32)
     }
 
     fn delete_value(key: &RegKey, name: &str) -> io::Result<()> {
@@ -171,67 +215,66 @@ mod platform {
         }
     }
 
-    fn pin(policy: &RegKey, backup: &RegKey, name: &str, value: u32) -> io::Result<bool> {
+    fn has_value(key: &RegKey, name: &str) -> io::Result<bool> {
+        match key.get_raw_value(name) {
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn save_policies(backup: &RegKey, policy: &RegKey) -> io::Result<()> {
+        if has_value(backup, POLICIES_SAVED)? {
+            return Ok(());
+        }
+        for (name, _) in POLICIES {
+            if let Ok(value) = policy.get_value::<u32, _>(name) {
+                backup.set_value(name, &value)?;
+            }
+        }
+        backup.set_value(POLICIES_SAVED, &1u32)
+    }
+
+    fn pin(policy: &RegKey, name: &str, value: u32) -> io::Result<bool> {
         if policy
             .get_value::<u32, _>(name)
             .is_ok_and(|current| current == value)
         {
             return Ok(false);
         }
-        let marker = format!("{name}Saved");
-        if backup.get_value::<u32, _>(&marker).is_err() {
-            match policy.get_raw_value(name) {
-                Ok(original) => backup.set_raw_value(name, &original)?,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                    delete_value(backup, name)?
-                }
-                Err(error) => return Err(error),
-            }
-            backup.set_value(&marker, &1u32)?;
-        }
         policy.set_value(name, &value)?;
         Ok(true)
     }
 
-    fn restore(policy: &RegKey, backup: &RegKey, name: &str, value: u32) -> io::Result<()> {
-        let marker = format!("{name}Saved");
-        if backup.get_value::<u32, _>(&marker)? == 1
-            && policy
-                .get_value::<u32, _>(name)
-                .is_ok_and(|current| current == value)
-        {
-            match backup.get_raw_value(name) {
-                Ok(original) => policy.set_raw_value(name, &original)?,
+    fn restore(
+        policy: &RegKey,
+        backup: &RegKey,
+        name: &str,
+        value: u32,
+        managed: bool,
+    ) -> io::Result<()> {
+        if should_restore(policy.get_value::<u32, _>(name).ok(), value, managed) {
+            match backup.get_value::<u32, _>(name) {
+                Ok(original) => policy.set_value(name, &original)?,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {
                     delete_value(policy, name)?
                 }
                 Err(error) => return Err(error),
             };
         }
-        delete_value(backup, &marker)?;
-        delete_value(backup, name)
+        Ok(())
     }
 
     pub fn protect() -> io::Result<()> {
         if !version().1 {
             return Ok(());
         }
-        if read_key(LEGACY).is_ok() {
-            return Err(io::Error::other(
-                "release the legacy Myntra WSL guard first",
-            ));
-        }
         let (backup, _) = machine().create_subkey_with_flags(BACKUP, RIGHTS)?;
         let (policy, _) = machine().create_subkey_with_flags(POLICY, RIGHTS)?;
+        save_policies(&backup, &policy)?;
         let mut changed = false;
         for (name, value) in POLICIES[..3].iter().copied() {
-            changed |= pin(&policy, &backup, name, value)?;
-        }
-        let (name, value) = POLICIES[3];
-        if block_firewall(&backup).is_err() {
-            changed |= pin(&policy, &backup, name, value)?;
-        } else if backup.get_value::<u32, _>(format!("{name}Saved")).is_ok() {
-            restore(&policy, &backup, name, value)?;
+            changed |= pin(&policy, name, value)?;
         }
         if changed {
             let seconds = SystemTime::now()
@@ -240,26 +283,23 @@ mod platform {
                 .as_secs();
             backup.set_value("PinnedAt", &seconds)?;
         }
+        let (name, value) = POLICIES[3];
+        if block_firewall(&backup).is_err() {
+            if !should_restore(policy.get_value::<u32, _>(name).ok(), value, true) {
+                backup.set_value(CONTAINERS_OFF, &1u32)?;
+                pin(&policy, name, value)?;
+            }
+        } else if has_value(&backup, CONTAINERS_OFF)? {
+            restore(&policy, &backup, name, value, true)?;
+            delete_value(&backup, CONTAINERS_OFF)?;
+        }
         Ok(())
     }
 
     pub fn status() -> Status {
         let (version, installed) = version();
-        let policy = read_key(POLICY).ok();
-        let matches = |&(name, value): &(&str, u32)| {
-            policy.as_ref().is_some_and(|key| {
-                key.get_value::<u32, _>(name)
-                    .is_ok_and(|current| current == value)
-            })
-        };
         let firewall = installed && firewall_holds();
-        let state = coverage(
-            version,
-            installed,
-            POLICIES[..3].iter().all(matches),
-            firewall,
-            matches(&POLICIES[3]),
-        );
+        let state = coverage(version, installed, firewall);
         Status {
             coverage: state,
             pinned_at: read_key(BACKUP)
@@ -297,19 +337,25 @@ mod platform {
                     ))?;
                 }
                 delete_value(&backup, "FirewallOriginal")?;
+                delete_value(&backup, FIREWALL_BLOCKED)?;
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
         }
         match machine().open_subkey_with_flags(POLICY, RIGHTS) {
             Ok(policy) => {
-                for (name, value) in POLICIES {
-                    match backup.get_value::<u32, _>(format!("{name}Saved")) {
-                        Ok(_) => restore(&policy, &backup, name, value)?,
-                        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                        Err(error) => return Err(error),
-                    }
+                let saved = has_value(&backup, POLICIES_SAVED)?;
+                for (name, value) in POLICIES[..3].iter().copied() {
+                    restore(&policy, &backup, name, value, saved)?;
                 }
+                let (name, value) = POLICIES[3];
+                restore(
+                    &policy,
+                    &backup,
+                    name,
+                    value,
+                    saved && has_value(&backup, CONTAINERS_OFF)?,
+                )?;
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error),
@@ -321,15 +367,22 @@ mod platform {
 
 #[cfg(test)]
 mod tests {
-    use super::coverage;
+    use super::{coverage, should_restore};
 
     #[test]
     fn coverage_requires_supported_and_verified_policy() {
-        assert_eq!(coverage([0; 3], false, false, false, false), "covered");
-        assert_eq!(coverage([2, 0, 0], true, false, true, false), "covered");
-        assert_eq!(coverage([2, 5, 1], true, true, false, true), "covered");
-        assert_eq!(coverage([2, 5, 1], true, true, false, false), "outdated");
-        assert_eq!(coverage([2, 5, 0], true, true, false, true), "outdated");
-        assert_eq!(coverage([0; 3], true, false, true, false), "outdated");
+        assert_eq!(coverage([0; 3], false, false), "covered");
+        assert_eq!(coverage([2, 0, 0], true, true), "covered");
+        assert_eq!(coverage([2, 5, 1], true, false), "outdated");
+        assert_eq!(coverage([2, 5, 0], true, false), "outdated");
+        assert_eq!(coverage([0; 3], true, true), "outdated");
+    }
+
+    #[test]
+    fn only_undo_managed_policies_still_at_the_guard_value() {
+        assert!(should_restore(Some(4), 4, true));
+        assert!(!should_restore(Some(4), 4, false));
+        assert!(!should_restore(Some(0), 4, true));
+        assert!(!should_restore(None, 4, true));
     }
 }

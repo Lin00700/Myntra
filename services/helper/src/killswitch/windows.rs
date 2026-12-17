@@ -1,4 +1,7 @@
-use super::{guard_state, plan, wsl, Condition, Family, GuardStatus, Mode, Rule, Settings};
+use super::{
+    guard_state, lan_within, parse_lan_prefixes, plan, wsl, Condition, Family, GuardState,
+    GuardStatus, Mode, Rule, Settings,
+};
 use ipnet::IpNet;
 use std::ffi::c_void;
 use std::io;
@@ -15,11 +18,13 @@ use windows_sys::Win32::NetworkManagement::IpHelper::{
 };
 use windows_sys::Win32::NetworkManagement::WindowsFilteringPlatform::*;
 use windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
+use winreg::{enums::*, RegKey};
 
 const PROVIDER: GUID = GUID::from_u128(0x6d796e74_7261_0001_6b69_6c6c73776974);
 const SUBLAYER: GUID = GUID::from_u128(0x6d796e74_7261_0002_6b69_6c6c73776974);
 const PREFIX: &[u8] = b"Myntra Concord Guard v1:";
 const PROP_VIRTUAL: u32 = 53;
+const STRICT_KEY: &str = r"SOFTWARE\Myntra\Strict";
 
 fn check(code: u32) -> io::Result<()> {
     if code == 0 {
@@ -107,6 +112,18 @@ struct Installed {
     paused: bool,
 }
 
+impl Installed {
+    fn settings(&self, strict_lan: Option<&[IpNet]>) -> Settings {
+        let mut settings = self.settings.clone().unwrap_or_else(|| Settings {
+            lan: strict_lan.unwrap_or_default().to_vec(),
+        });
+        if let Some(allowed) = strict_lan {
+            settings.lan.retain(|prefix| lan_within(prefix, allowed));
+        }
+        settings
+    }
+}
+
 #[derive(serde::Deserialize, serde::Serialize)]
 enum Marker {
     Rule,
@@ -157,16 +174,16 @@ impl Engine {
                 if !same_guid(filter.subLayerKey, SUBLAYER) {
                     continue;
                 }
+                state.ids.push(filter.filterId);
                 let blob = &filter.providerData;
                 let data = if blob.size == 0 {
                     &[]
                 } else {
                     unsafe { std::slice::from_raw_parts(blob.data, blob.size as usize) }
                 };
-                let marker = data.strip_prefix(PREFIX).ok_or_else(|| {
-                    io::Error::other("the Myntra WFP sublayer is owned by another edition")
-                })?;
-                state.ids.push(filter.filterId);
+                let Some(marker) = data.strip_prefix(PREFIX) else {
+                    continue;
+                };
                 match serde_json::from_slice(marker)? {
                     Marker::Rule => {}
                     Marker::Block(settings) => {
@@ -181,8 +198,8 @@ impl Engine {
                 }
             }
         }
-        if blocks != 2 && !state.ids.is_empty() {
-            return Err(io::Error::other("incomplete persistent Windows guard"));
+        if blocks != 2 {
+            state.settings = None;
         }
         if tun != 2 {
             state.active = None;
@@ -443,6 +460,49 @@ fn port_condition(field: GUID, port: u16) -> FWPM_FILTER_CONDITION0 {
     condition(field, FWP_UINT16, FWP_CONDITION_VALUE0_0 { uint16: port })
 }
 
+fn strict_lan() -> io::Result<Option<Vec<IpNet>>> {
+    let key = match RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(STRICT_KEY, KEY_QUERY_VALUE | KEY_WOW64_64KEY)
+    {
+        Ok(key) => key,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    match key.get_value::<u32, _>("On") {
+        Ok(0) => return Ok(None),
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    }
+    let lines: Vec<String> = match key.get_value("LAN") {
+        Ok(lines) => lines,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(error),
+    };
+    if lines == [""] {
+        return Ok(Some(Vec::new()));
+    }
+    if lines.iter().any(|line| line.parse::<IpNet>().is_err()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid strict-mode LAN prefix",
+        ));
+    }
+    parse_lan_prefixes(&lines)
+        .map(Some)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+fn enable_strict(lan: &[IpNet]) -> io::Result<()> {
+    let (key, _) = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .create_subkey_with_flags(STRICT_KEY, KEY_SET_VALUE | KEY_WOW64_64KEY)?;
+    key.set_value(
+        "LAN",
+        &lan.iter().map(ToString::to_string).collect::<Vec<_>>(),
+    )?;
+    key.set_value("On", &1u32)
+}
+
 pub fn engage(
     interface: &str,
     lan: Vec<IpNet>,
@@ -450,67 +510,62 @@ pub fn engage(
     core: &Path,
 ) -> io::Result<GuardStatus> {
     let mode = Mode::Engage(tun_luid(interface)?);
+    let allowed = strict_lan()?;
+    if allowed
+        .as_ref()
+        .is_some_and(|allowed| lan.iter().any(|prefix| !lan_within(prefix, allowed)))
+    {
+        return Err(strict_refusal());
+    }
+    let settings = Settings { lan };
     let engine = Engine::open()?;
     engine.transaction(|| {
         let prior = engine.read()?;
-        let strict_lan = prior
-            .settings
-            .as_ref()
-            .filter(|saved| saved.strict)
-            .map(|saved| &saved.strict_lan);
-        if strict_lan.is_some_and(|allowed| {
-            lan.iter()
-                .any(|prefix| !allowed.iter().any(|range| range.contains(prefix)))
-        }) {
-            return Err(strict_refusal());
-        }
-        let settings = Settings {
-            strict: strict || strict_lan.is_some(),
-            strict_lan: strict_lan.cloned().unwrap_or_else(|| lan.clone()),
-            lan,
-        };
         engine.install(prior, &settings, mode, Some(core))
     })?;
+    if strict && allowed.is_none() {
+        enable_strict(&settings.lan)?;
+    }
     wsl::protect()?;
     status()
 }
 
 pub fn hold(strict: bool) -> io::Result<GuardStatus> {
+    let allowed = strict_lan()?;
     let engine = Engine::open()?;
-    engine.transaction(|| {
+    let settings = engine.transaction(|| {
         let prior = engine.read()?;
-        let mut settings = prior.settings.clone().unwrap_or_default();
-        settings.strict |= strict;
-        engine.install(prior, &settings, Mode::Hold, None)
+        let settings = prior.settings(allowed.as_deref());
+        engine.install(prior, &settings, Mode::Hold, None)?;
+        Ok(settings)
     })?;
+    if strict && allowed.is_none() {
+        enable_strict(&settings.lan)?;
+    }
     wsl::protect()?;
     status()
 }
 
 pub fn open_pause() -> io::Result<GuardStatus> {
+    if strict_lan()?.is_some() {
+        return Err(strict_refusal());
+    }
     let engine = Engine::open()?;
     engine.transaction(|| {
         let prior = engine.read()?;
-        let settings = prior.settings.clone().unwrap_or_default();
-        if settings.strict {
-            return Err(strict_refusal());
-        }
+        let settings = prior.settings(None);
         engine.install(prior, &settings, Mode::Pause, None)
     })?;
     status()
 }
 
 pub fn release() -> io::Result<GuardStatus> {
+    if strict_lan()?.is_some() {
+        return Err(strict_refusal());
+    }
     let engine = Engine::open()?;
     engine.transaction(|| {
         let prior = engine.read()?;
-        if prior
-            .settings
-            .as_ref()
-            .is_some_and(|settings| settings.strict)
-        {
-            return Err(strict_refusal());
-        }
         wsl::release()?;
         if prior.ids.is_empty() {
             return Ok(());
@@ -529,36 +584,37 @@ pub fn release() -> io::Result<GuardStatus> {
 }
 
 pub fn set_strict(enabled: bool, core: &Path) -> io::Result<GuardStatus> {
-    let engine = Engine::open()?;
-    engine.transaction(|| {
-        let prior = engine.read()?;
-        let mut settings = prior.settings.clone().unwrap_or_default();
-        if !enabled {
-            return if settings.strict {
-                Err(strict_refusal())
-            } else {
-                Ok(())
-            };
-        }
-        if !settings.strict {
-            settings.strict = true;
-            settings.strict_lan = settings.lan.clone();
-        }
-        reinstall(&engine, prior, &settings, core)
-    })?;
-    if enabled {
-        wsl::protect()?;
+    let allowed = strict_lan()?;
+    if !enabled {
+        return if allowed.is_some() {
+            Err(strict_refusal())
+        } else {
+            status()
+        };
     }
+    let engine = Engine::open()?;
+    let settings = engine.transaction(|| {
+        let prior = engine.read()?;
+        let settings = prior.settings(allowed.as_deref());
+        reinstall(&engine, prior, &settings, core)?;
+        Ok(settings)
+    })?;
+    if allowed.is_none() {
+        enable_strict(&settings.lan)?;
+    }
+    wsl::protect()?;
     status()
 }
 
 pub fn repair(core: &Path) -> io::Result<GuardStatus> {
+    let allowed = strict_lan()?;
     let engine = Engine::open()?;
     let repaired = engine.transaction(|| {
         let prior = engine.read()?;
-        let Some(settings) = prior.settings.clone() else {
+        if prior.ids.is_empty() && allowed.is_none() {
             return Ok(false);
-        };
+        }
+        let settings = prior.settings(allowed.as_deref());
         reinstall(&engine, prior, &settings, core)?;
         Ok(true)
     })?;
@@ -599,18 +655,33 @@ fn interface_up(luid: u64) -> bool {
 
 pub fn status() -> io::Result<GuardStatus> {
     let installed = Engine::open()?.read()?;
-    let Some(settings) = installed.settings else {
-        return Ok(GuardStatus::default());
-    };
+    let allowed = strict_lan()?;
+    let strict = allowed.is_some();
+    if installed.ids.is_empty() {
+        return Ok(GuardStatus {
+            strict,
+            lan: allowed.unwrap_or_default(),
+            state: if strict {
+                GuardState::Exposed
+            } else {
+                GuardState::Off
+            },
+            ..GuardStatus::default()
+        });
+    }
     let wsl = wsl::status();
     let active = installed.active.is_some_and(interface_up);
     Ok(GuardStatus {
-        state: guard_state(true, active, installed.paused, Some(wsl.coverage)),
+        state: if installed.settings.is_some() {
+            guard_state(true, active, installed.paused, Some(wsl.coverage))
+        } else {
+            GuardState::Exposed
+        },
         paused: installed.paused,
         wsl: Some(wsl.coverage),
         wsl_pinned_at: wsl.pinned_at,
-        strict: settings.strict,
-        lan: settings.lan,
+        strict,
+        lan: installed.settings(allowed.as_deref()).lan,
         installed: true,
         message: wsl.message,
     })

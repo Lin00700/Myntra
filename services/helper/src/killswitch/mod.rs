@@ -156,12 +156,15 @@ pub struct GuardStatus {
     pub lan: Vec<IpNet>,
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", test))]
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 struct Settings {
-    strict: bool,
     lan: Vec<IpNet>,
-    strict_lan: Vec<IpNet>,
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn lan_within(prefix: &IpNet, allowed: &[IpNet]) -> bool {
+    allowed.iter().any(|range| range.contains(prefix))
 }
 
 #[cfg(any(target_os = "windows", test))]
@@ -268,6 +271,26 @@ fn guard_state(installed: bool, active: bool, paused: bool, wsl: Option<&str>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_filter_settings_decode_only_lan_not_administrative_strict_mode() {
+        let settings: Settings = serde_json::from_value(serde_json::json!({
+            "strict": true, "lan": ["192.168.1.0/24"], "strict_lan": ["192.168.0.0/16"],
+        }))
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(settings).unwrap(),
+            serde_json::json!({"lan": ["192.168.1.0/24"]})
+        );
+    }
+
+    #[test]
+    fn strict_allowance_accepts_only_subsets() {
+        let allowed = ["192.168.1.0/24".parse().unwrap()];
+        assert!(lan_within(&"192.168.1.7/32".parse().unwrap(), &allowed));
+        assert!(!lan_within(&"192.168.0.0/16".parse().unwrap(), &allowed));
+        assert!(!lan_within(&allowed[0], &[]));
+    }
 
     #[test]
     fn lan_accepts_only_subsets_of_local_networks() {
