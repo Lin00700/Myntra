@@ -171,6 +171,31 @@ rules:
     );
 
     test(
+      'preserves selected provider node across routing-mode rebuilds even when inline proxies exist',
+      () {
+        const yaml = '''
+proxies:
+  - {name: InlineA, type: http, server: a.example.com, port: 8080}
+proxy-providers:
+  sub:
+    type: file
+    path: ./sub.yaml
+''';
+
+        final built = buildConcordPolicy(
+          yaml,
+          const ConcordPolicyOptions(
+            mixedPort: 7890,
+            routingMode: ConcordRoutingMode.chinaDirect,
+            selectedGroups: {concordLockdownGroup: 'ProviderNode1'},
+          ),
+        );
+
+        expect(built.initialSelection[concordLockdownGroup], 'ProviderNode1');
+      },
+    );
+
+    test(
       'enables China-direct MRS and AS132203 rules without generic DIRECT catch-all',
       () {
         const yaml = '''

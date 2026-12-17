@@ -272,8 +272,15 @@ ConcordBuiltPolicy buildConcordPolicy(
   ];
 
   final requestedMain = options.selectedGroups[concordLockdownGroup];
+  final canPreserveProviderSelection =
+      proxyProviders.isNotEmpty &&
+      requestedMain != null &&
+      requestedMain.isNotEmpty &&
+      !concordReservedProxyNames.contains(requestedMain);
   final initialMain =
-      (requestedMain != null && selectableNodes.contains(requestedMain))
+      (requestedMain != null &&
+          (selectableNodes.contains(requestedMain) ||
+              canPreserveProviderSelection))
       ? requestedMain
       : (selectableNodes.isNotEmpty ? selectableNodes.first : null);
   final selectedCandidate = initialMain == null
