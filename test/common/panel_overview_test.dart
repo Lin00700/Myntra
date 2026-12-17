@@ -83,6 +83,8 @@ void main() {
       for (final error in <Object>[
         const PanelTokenMissingException(),
         const PanelException(status: 401),
+        const PanelKeyRejectedException(),
+        const PanelKeyCannotSignException(),
         const PanelSshException(PanelSshIssue.authFailed),
         const PanelSshException(PanelSshIssue.hostKeyMismatch),
         const PanelCertificateException(presented: 'new', pinned: 'old'),

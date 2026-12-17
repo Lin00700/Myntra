@@ -69,7 +69,7 @@ final class ConcordDesktop {
 
   Future<ConcordProfile> loadContent(String source) async {
     final port = await reserveLoopbackPort();
-    final config = await Isolate.run(() => _profile(source, port));
+    final config = await Isolate.run(() => buildConcordProfile(source, port));
     final rpc = await _open();
     try {
       await _protectProfileHome(rpc.home);
@@ -260,7 +260,11 @@ const _selector = 'Myntra-Select';
 
 /// Import inline outbounds only. Never inherit a profile's listeners, TUN,
 /// providers, health checks or direct routing rules.
-({String content, List<String> names}) _profile(String source, int port) {
+@visibleForTesting
+({String content, List<String> names}) buildConcordProfile(
+  String source,
+  int port,
+) {
   final Object? document;
   try {
     document = loadPlainYaml(source);
@@ -301,7 +305,11 @@ const _selector = 'Myntra-Select';
     'proxy-groups': [
       {'name': _selector, 'type': 'select', 'proxies': names.toList()},
     ],
-    'rules': ['MATCH,$_selector'],
+    'rules': [
+      'NETWORK,TCP,$_selector',
+      'NETWORK,UDP,$_selector',
+      'MATCH,REJECT',
+    ],
   });
   return (content: content, names: names.toList());
 }

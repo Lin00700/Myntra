@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:async/async.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
 import 'package:fl_clash/views/connection/concord_connection.dart';
@@ -20,6 +22,7 @@ void main() {
     const core = ConcordDesktop(String.fromEnvironment('CONCORD_CORE'));
     expect(await const ConcordCheck(core).run(), isPositive);
   });
+  test('SOCKS5 UDP does not go direct with an HTTP outbound', _rejectUdp);
   test('preserves colons in Concord and v2rayN SOCKS passwords', () async {
     const core = ConcordDesktop(String.fromEnvironment('CONCORD_CORE'));
     final links = await core.decodeShareLinks([
@@ -97,6 +100,72 @@ proxies:
     expect(await moved.readAsString(), yaml);
     expect(await imported.readAsString(), replacement);
   });
+}
+
+Future<void> _rejectUdp() async {
+  final loopback = InternetAddress.loopbackIPv4;
+  final target = await RawDatagramSocket.bind(loopback, 0);
+  addTearDown(target.close);
+  final received = Completer<Datagram>();
+  final listener = target.listen((event) {
+    if (event != RawSocketEvent.read) return;
+    final packet = target.receive();
+    if (packet != null && !received.isCompleted) received.complete(packet);
+  });
+  addTearDown(listener.cancel);
+
+  final outbound = await ServerSocket.bind(loopback, 0);
+  addTearDown(outbound.close);
+  const core = ConcordDesktop(String.fromEnvironment('CONCORD_CORE'));
+  final profile = await core.loadContent('''
+proxies:
+  - {name: HTTP, type: http, server: 127.0.0.1, port: ${outbound.port}}
+''');
+  addTearDown(profile.close);
+  expect(profile.selected, 'HTTP');
+
+  const timeout = Duration(seconds: 5);
+  final control = await Socket.connect(
+    loopback,
+    profile.port,
+    timeout: timeout,
+  );
+  addTearDown(control.destroy);
+  final replies = ChunkedStreamReader<int>(control);
+  addTearDown(replies.cancel);
+  control.add([5, 1, 0]);
+  expect(await replies.readChunk(2).timeout(timeout), [5, 0]);
+
+  final client = await RawDatagramSocket.bind(loopback, 0);
+  addTearDown(client.close);
+  control.add([
+    5,
+    3,
+    0,
+    1,
+    ...loopback.rawAddress,
+    client.port >> 8,
+    client.port & 0xff,
+  ]);
+  final relay = await replies.readChunk(10).timeout(timeout);
+  expect(relay.take(8), [5, 0, 0, 1, ...loopback.rawAddress]);
+  final relayPort = (relay[8] << 8) | relay[9];
+  final packet = [
+    0,
+    0,
+    0,
+    1,
+    ...loopback.rawAddress,
+    target.port >> 8,
+    target.port & 0xff,
+    ...utf8.encode('Concord UDP fixture'),
+  ];
+  expect(client.send(packet, loopback, relayPort), packet.length);
+  await expectLater(
+    received.future.timeout(const Duration(seconds: 1)),
+    throwsA(isA<TimeoutException>()),
+    reason: 'The loopback destination must not receive a direct UDP packet.',
+  );
 }
 
 Future<void> _selection() async {
