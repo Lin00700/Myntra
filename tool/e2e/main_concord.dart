@@ -92,6 +92,13 @@ Future<void> _run() async {
   probes.asksTime = await _asksTime();
   _say('UDP to $_timeServer ${probes.asksTime ? 'answers' : 'is closed'} here');
   if (!_isDirect(before)) return;
+  if (!probes.asksTime) {
+    final wire = probes.wire = await _Wire.open();
+    _check(
+      'UDP that nothing blocks shows on the wire',
+      wire != null && await wire.carries(_timeServer, _asksTime),
+    );
+  }
 
   if (!await _helperReturns()) return;
   final app = await _App.open(a, b);
@@ -120,6 +127,7 @@ Future<void> _run() async {
   await app.service.close();
   await probes.stop();
   probes.report();
+  probes.wire?.close();
   await a.close();
   await b.close();
 }
@@ -458,11 +466,72 @@ Future<bool> _resolvesDirectly() async {
   return !(address[0] == 198 && (address[1] & 0xfe) == 18);
 }
 
+/// The physical interface as it carries UDP for the probes. pf drops a blocked
+/// packet before a capture sees it, so a probe seen here left directly; this
+/// is how a runner whose network refuses UDP still tells a leak.
+final class _Wire {
+  _Wire._(this._capture);
+
+  final Process _capture;
+  final _seen = <String, int>{};
+
+  static Future<_Wire?> open() async {
+    if (!Platform.isMacOS) return null;
+    final route = await Process.run('/sbin/route', ['-n', 'get', 'default']);
+    final device = RegExp(
+      r'interface:\s*(\S+)',
+    ).firstMatch('${route.stdout}')?.group(1);
+    if (device == null) return null;
+    final capture = await Process.start('sudo', [
+      ...['-n', 'tcpdump', '-i', device, '-n', '-l', '-q'],
+      'udp and (dst host $_timeServer or dst host $_nameserver)',
+    ]);
+    final wire = _Wire._(capture);
+    final listening = Completer<void>();
+    capture.stderr
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((line) {
+          if (line.contains('listening on') && !listening.isCompleted) {
+            listening.complete();
+          }
+        });
+    capture.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen(wire._count);
+    try {
+      await listening.future.timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      capture.kill();
+      return null;
+    }
+    _say('watching UDP on $device');
+    return wire;
+  }
+
+  void _count(String line) {
+    for (final host in [_timeServer, _nameserver]) {
+      if (line.contains('> $host.')) _seen[host] = (_seen[host] ?? 0) + 1;
+    }
+  }
+
+  Future<bool> carries(String host, Future<bool> Function() probe) async {
+    final before = _seen[host] ?? 0;
+    final answered = await probe();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    return answered || (_seen[host] ?? 0) > before;
+  }
+
+  void close() => _capture.kill();
+}
+
 /// Asks without a pause, so a gap of a moment shows. Only an answer asked for
 /// and received while the block had to stand counts.
 final class _Probes {
   bool guarded = true;
   bool asksTime = false;
+  _Wire? wire;
   bool _running = true;
   final _loops = <Future<void>>[];
   var _asked = 0;
@@ -483,8 +552,10 @@ final class _Probes {
           return _isDirect(answer);
         }),
       )
-      ..add(_loop('DNS', _resolvesDirectly));
-    if (asksTime) _loops.add(_loop('UDP', _asksTime));
+      ..add(_loop('DNS', () => _leaves(_nameserver, _resolvesDirectly)));
+    if (asksTime || wire != null) {
+      _loops.add(_loop('UDP', () => _leaves(_timeServer, _asksTime)));
+    }
   }
 
   Future<void> _loop(String kind, Future<bool> Function() leaks) async {
@@ -499,6 +570,9 @@ final class _Probes {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
   }
+
+  Future<bool> _leaves(String host, Future<bool> Function() probe) =>
+      wire?.carries(host, probe) ?? probe();
 
   Future<void> stop() {
     _running = false;
