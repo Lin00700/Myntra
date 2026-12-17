@@ -1,0 +1,129 @@
+<#
+.SYNOPSIS
+Builds the portable Windows Concord development bundle.
+.DESCRIPTION
+Initialize the pinned submodules and run flutter pub get before building.
+Use native PowerShell and Flutter 3.50.1 for the same architecture. Have the
+Flutter Windows and test artifacts, Rust toolchains and Cargo dependencies
+cached, with Visual Studio C++ tools, CMake and LLVM on the host. Upstream
+also requires NASM on x64, or clang-cl and Ninja on ARM64.
+.PARAMETER SmokeTest
+Exercise the packaged Concord executable against loopback-only fixtures.
+.EXAMPLE
+.\tool\concord_windows.ps1 -SmokeTest
+#>
+[CmdletBinding()]
+param([switch]$SmokeTest)
+
+$ErrorActionPreference = 'Stop'
+
+function Invoke-Checked([string]$Program, [string[]]$Arguments) {
+    & $Program @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Program exited with code $LASTEXITCODE."
+    }
+}
+
+switch ($env:PROCESSOR_ARCHITECTURE) {
+    'AMD64' { $arch = 'x64'; $triple = 'x86_64-pc-windows-msvc' }
+    'ARM64' { $arch = 'arm64'; $triple = 'aarch64-pc-windows-msvc' }
+    default { throw 'Run this script with native PowerShell on x64 or ARM64 Windows.' }
+}
+
+foreach ($program in @('git', 'rustup', 'flutter')) {
+    if (-not (Get-Command $program -ErrorAction SilentlyContinue)) {
+        throw "$program is required on PATH."
+    }
+}
+
+$root = Split-Path -Parent $PSScriptRoot
+$concord = Join-Path $root 'concord'
+$target = Join-Path $concord 'target'
+$exe = Join-Path $target "$triple/debug/concord.exe"
+$buildDir = 'build/concord-dev'
+$bundle = Join-Path $root "$buildDir/windows/$arch/concord/runner/Debug"
+$packagedExe = Join-Path $bundle 'concord.exe'
+$pubspec = Join-Path $root 'pubspec.yaml'
+$previousAppData = $env:APPDATA
+$previousExe = $env:MYNTRA_CONCORD_EXE
+$previousOffline = $env:CARGO_NET_OFFLINE
+
+Push-Location $root
+try {
+    $submodule = Invoke-Checked git @('submodule', 'status', '--', 'concord')
+    if ($submodule -notmatch '^ [0-9a-f]+ concord(?: |$)') {
+        throw 'Initialize Concord at the commit pinned by this checkout: git submodule update --init concord'
+    }
+
+    $env:CARGO_NET_OFFLINE = 'true'
+    Push-Location $concord
+    try {
+        Invoke-Checked rustup @('run', '1.100.0', 'cargo', 'build', '--locked',
+            '-p', 'concord-desktop', '--target', $triple, '--target-dir', $target)
+    } finally {
+        Pop-Location
+    }
+
+    $original = [IO.File]::ReadAllBytes($pubspec)
+    $pubspecText = [IO.File]::ReadAllText($pubspec)
+    $setupDefine = [regex]'(?m)^(    setup:\r?\n      build_assets: )(true|false)(\r?$)'
+    if ($setupDefine.Matches($pubspecText).Count -ne 1) {
+        throw 'Cannot find the setup build_assets switch in pubspec.yaml.'
+    }
+    $concordPubspec = $setupDefine.Replace($pubspecText, '${1}false${3}', 1)
+    $overrideSetup = $concordPubspec -cne $pubspecText
+    try {
+        if ($overrideSetup) {
+            [IO.File]::WriteAllText($pubspec, $concordPubspec)
+        }
+        # Flutter's Windows architecture migration deletes its build directory's sibling runner.
+        $env:APPDATA = Join-Path $root "$buildDir/flutter-config"
+        New-Item -ItemType Directory -Path $env:APPDATA -Force | Out-Null
+        Invoke-Checked flutter @('--suppress-analytics', '--no-version-check', 'config',
+            "--build-dir=$buildDir")
+        $env:MYNTRA_CONCORD_EXE = $exe
+        Invoke-Checked flutter @('--suppress-analytics', '--no-version-check', 'build', 'windows',
+            '--debug', '--no-pub', '--flavor=concord',
+            '--dart-define=SAFE_MODE=true', '--target=lib/main_concord.dart')
+
+        foreach ($file in @('Myntra.exe', 'concord.exe', 'flutter_windows.dll', 'rust_api.dll',
+                'data/icudtl.dat', 'data/flutter_assets/kernel_blob.bin')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $bundle $file) -PathType Leaf)) {
+                throw "Missing from the Concord bundle: $file"
+            }
+        }
+        foreach ($file in @('MyntraCore.exe', 'MyntraHelperService.exe', 'libcronet.dll',
+                'manifest.json', 'EnableLoopback.exe')) {
+            if (Test-Path -LiteralPath (Join-Path $bundle $file)) {
+                throw "Unexpected legacy artifact in the Concord bundle: $file"
+            }
+        }
+        if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash -LiteralPath $packagedExe).Hash) {
+            throw 'The packaged executable does not match the pinned Concord build.'
+        }
+        if ($SmokeTest) {
+            Invoke-Checked flutter @('--suppress-analytics', '--no-version-check', 'test', '--no-pub',
+                '--dart-define=SAFE_MODE=true', "--dart-define=CONCORD_CORE=$packagedExe",
+                'tool/concord_smoke_test.dart')
+        }
+    } finally {
+        if ($overrideSetup) {
+            if ([IO.File]::ReadAllText($pubspec) -cne $concordPubspec) {
+                throw 'pubspec.yaml changed during the build. Restore the setup build_assets setting manually.'
+            }
+            [IO.File]::WriteAllBytes($pubspec, $original)
+        }
+    }
+
+    $dist = Join-Path $root 'dist'
+    New-Item -ItemType Directory -Path $dist -Force | Out-Null
+    $archive = Join-Path $dist "Myntra-Concord-Windows-$arch-dev.zip"
+    Compress-Archive -Path (Join-Path $bundle '*') -DestinationPath $archive -Force
+    Write-Output "Bundle: $bundle"
+    Write-Output "Archive: $archive"
+} finally {
+    $env:APPDATA = $previousAppData
+    $env:MYNTRA_CONCORD_EXE = $previousExe
+    $env:CARGO_NET_OFFLINE = $previousOffline
+    Pop-Location
+}
