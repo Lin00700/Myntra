@@ -58,6 +58,12 @@ func TestBootRulesBlockWithoutATun(t *testing.T) {
 	}
 }
 
+func TestRulesKeepLoopbackConnectionsOlderThanTheBlock(t *testing.T) {
+	if block := rules(nil, nil, true); !strings.HasPrefix(block, "pass quick on lo0 all no state\n") {
+		t.Fatalf("loopback does not pass first and without state:\n%s", block)
+	}
+}
+
 func TestRulesPassDHCPOnlyToLocalServers(t *testing.T) {
 	block := rules(nil, nil, true)
 	if strings.Contains(block, "to any port 67") || strings.Contains(block, "to any port 547") {

@@ -50,7 +50,9 @@ func pfctl(stdin string, args ...string) (string, error) {
 // running as the user does not.
 func rules(tun *net.Interface, lan []netip.Prefix, root bool) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "pass quick on lo0 all\n")
+	// With state, pf passes a TCP connection by its first packet alone, which
+	// would cut every older one between two programs on this Mac.
+	fmt.Fprintf(&b, "pass quick on lo0 all no state\n")
 	if tun != nil {
 		fmt.Fprintf(&b, "pass out quick on %s all\n", tun.Name)
 	}
