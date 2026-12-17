@@ -143,7 +143,7 @@ and the core's own connections, to your server and the few listed under [Limitat
 
 ## How Myntra compares
 
-| Capability | Myntra | Standard Clash / FlClash clients | Typical commercial VPN |
+| Capability | Myntra | Standard Clash clients | Typical commercial VPN |
 | --- | --- | --- | --- |
 | **Bypass-proof firewall kill switch** | OS-level WFP (Windows) &amp; pf (macOS), survives core crash &amp; boot | Usually TUN routing only; apps can bind physical NIC | App-managed, varies by vendor |
 | **NaiveProxy (Chromium stack)** | Built-in via `cronet-go` (HTTP/2 &amp; QUIC) | Usually not built in | Rarely supported |
@@ -212,10 +212,10 @@ switch does. It brings no servers, so you need one of your own. The easiest way 
 [Mintyx](https://github.com/Link2theWorld/mintyx), as [Quick start](#quick-start) shows. For NaiveProxy, add a
 Hysteria2 or TUIC node on the same host to carry UDP.
 
-### How is it different from FlClash or other Clash clients?
+### How is Myntra different from other Clash clients?
 
-Myntra is a fork of FlClash cut down to one job. There is no system-proxy mode, TUN and strict route cannot be turned
-off, the firewall blocks what escapes the TUN, the LAN is blocked by default, and NaiveProxy is built in.
+Myntra is built to keep traffic inside the tunnel. It has no system-proxy mode: TUN and strict routing stay on, the
+firewall blocks traffic that escapes the tunnel, and LAN access is blocked by default. NaiveProxy is built in.
 
 ## Prohibited use
 
@@ -321,11 +321,12 @@ how to build the iOS app and sign it with your own Apple developer account.
   `sudo rm -rf "/Library/Application Support/Myntra/Core"`. If the app is already gone and the machine is offline,
   the repair tool in the FAQ does all of this on either system.
 
-## Credits
+## Acknowledgements
 
-Myntra is a fork of [FlClash](https://github.com/chen08209/FlClash) and runs the
-[mihomo](https://github.com/MetaCubeX/mihomo) core. NaiveProxy support comes from
-[NaiveProxy](https://github.com/klzgrad/naiveproxy) and [cronet-go](https://github.com/SagerNet/cronet-go).
+Thanks to the [FlClash](https://github.com/chen08209/FlClash) contributors for the original GPL-3.0 code and to
+[mihomo](https://github.com/MetaCubeX/mihomo) for the proxy core.
+NaiveProxy support comes from [NaiveProxy](https://github.com/klzgrad/naiveproxy) and
+[cronet-go](https://github.com/SagerNet/cronet-go).
 
 ## License
 

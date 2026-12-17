@@ -170,14 +170,14 @@ Myntra 接手。
 最省事的办法是用 [Mintyx](https://github.com/Link2theWorld/mintyx) 部署，见[快速开始](#快速开始)。用 NaiveProxy 的话，
 最好在同一台机器上再开一个 Hysteria2 或 TUIC 节点承载 UDP。
 
-### 和 FlClash 等 Clash 客户端有什么不同？
+### Myntra 和其他 Clash 客户端有什么不同？
 
-Myntra 从 FlClash 分叉而来，只做一件事。没有系统代理模式，TUN 和严格路由关不掉，漏出 TUN 的流量被防火墙拦下，
-局域网默认拦截，NaiveProxy 内置。
+Myntra 专注于把流量留在隧道内。它不提供系统代理模式：TUN 和严格路由始终开启，防火墙拦截绕过隧道的流量，
+默认禁止访问局域网，并内置 NaiveProxy 支持。
 
 ## 与其他客户端有何不同
 
-| 防护维度 | Myntra | 普通 Clash / FlClash 客户端 | 常见商业 VPN |
+| 防护维度 | Myntra | 普通 Clash 客户端 | 常见商业 VPN |
 | --- | --- | --- | --- |
 | **防火墙级断网保护** | Windows WFP / macOS pf，核心崩溃或开机前仍生效 | 通常仅靠 TUN 路由，程序绑物理网卡可绕过 | 随厂商实现不一 |
 | **NaiveProxy（Chromium 栈）** | 内置 `cronet-go`（HTTP/2 &amp; QUIC） | 通常不内置 | 极少支持 |
@@ -275,7 +275,8 @@ iOS 版，并用自己的 Apple 开发者账号签名。
 
 ## 致谢
 
-Myntra fork 自 [FlClash](https://github.com/chen08209/FlClash)，内核是 [mihomo](https://github.com/MetaCubeX/mihomo)。
+感谢 [FlClash](https://github.com/chen08209/FlClash) 贡献者提供以 GPL-3.0 发布的原始代码，
+以及 [mihomo](https://github.com/MetaCubeX/mihomo) 提供代理内核。
 NaiveProxy 支持来自 [NaiveProxy](https://github.com/klzgrad/naiveproxy) 和
 [cronet-go](https://github.com/SagerNet/cronet-go)。
 
