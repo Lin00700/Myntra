@@ -93,8 +93,8 @@ set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 
 if(FLUTTER_APP_FLAVOR STREQUAL "concord")
   install(CODE [[
-    if(NOT CMAKE_INSTALL_CONFIG_NAME STREQUAL "Debug")
-      message(FATAL_ERROR "The Windows Concord bundle is for Debug only")
+    if(NOT CMAKE_INSTALL_CONFIG_NAME MATCHES "^(Debug|Release)$")
+      message(FATAL_ERROR "The Windows Concord bundle requires Debug or Release")
     endif()
   ]] COMPONENT Runtime)
 endif()

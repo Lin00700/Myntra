@@ -15,6 +15,10 @@ void main() {
     expect(build, contains(r'$env:APPDATA = Join-Path $root'));
     expect(build, contains('--dart-define=SAFE_MODE=true'));
     expect(build, contains(r'--dart-define=CONCORD_CORE=$packagedExe'));
+    expect(
+      cmake,
+      contains(r'CMAKE_INSTALL_CONFIG_NAME MATCHES "^(Debug|Release)$"'),
+    );
     final runtime = RegExp(
       r'install\(PROGRAMS "\$\{CONCORD_EXE\}"([\s\S]*?)else\(\)'
       r'([\s\S]*?)endif\(\)\r?\n\r?\n# Copy the native assets',
