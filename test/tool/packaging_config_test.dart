@@ -40,7 +40,12 @@ void main() {
   });
 
   test('Concord payload check rejects nested, mixed-case legacy binaries', () {
-    const payload = ['Myntra Concord.exe', 'concord.exe'];
+    const payload = [
+      'Myntra Concord.exe',
+      'concord.exe',
+      'geodata/cn_domain.mrs',
+      'geodata/cn_ip.mrs',
+    ];
     expect(concordPayloadFailures(payload, ReleaseOs.windows), isEmpty);
     expect(
       concordPayloadFailures([

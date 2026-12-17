@@ -169,6 +169,11 @@ extension type CoreController._(CoreHandlerInterface _interface)
     await (_interface.setupConfig(params), preloadInvoke()).wait;
   }
 
+  String? get concordMatchTarget => switch (_interface) {
+    ConcordService(:final matchTarget) => matchTarget,
+    _ => null,
+  };
+
   Stream<Object?>? concordProxyChanges() => switch (_interface) {
     final ConcordService concord => concord.proxyChanges(),
     _ => null,

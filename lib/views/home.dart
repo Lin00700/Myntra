@@ -18,9 +18,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The group the Core builds from every node of the profile.
-const myntraGroup = 'Myntra';
-
 const _builtinOutbounds = {'REJECT', 'REJECT-DROP', 'DIRECT', 'PASS'};
 
 /// Hansa's single column over the Flover sky: what protects the machine,
@@ -258,7 +255,9 @@ class _StatusCardState extends ConsumerState<StatusCard>
             ),
           )
         : null;
-    final node = ref.watch(selectedProxyNameProvider(myntraGroup));
+    final node = ref.watch(
+      selectedProxyNameProvider(ref.watch(serverGroupProvider)),
+    );
     final warning = node == null
         ? ''
         : ref.watch(
@@ -441,7 +440,7 @@ class RoutingSwitch extends ConsumerWidget {
       label: appLocalizations.routing,
       child: SkySegmented<Mode>(
         values: _modes,
-        selected: mode,
+        selected: mode == Mode.rule ? Mode.rule : Mode.global,
         labelOf: (mode) => routingLabel(appLocalizations, mode),
         onChanged: (mode) =>
             ref.read(setupActionProvider.notifier).changeMode(mode),
@@ -469,7 +468,7 @@ class ServerList extends ConsumerWidget {
     final group = ref
         .watch(visibleGroupsStateProvider)
         .value
-        .getGroup(myntraGroup);
+        .getGroup(ref.watch(serverGroupProvider));
     final allServers = [
       for (final proxy in group?.all ?? const <Proxy>[])
         if (!_builtinOutbounds.contains(proxy.name)) proxy,
@@ -733,7 +732,7 @@ class _SelectableServerRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(
       selectedProxyNameProvider(
-        myntraGroup,
+        ref.watch(serverGroupProvider),
       ).select((name) => name == proxy.name),
     );
     return ContextMenuRegion(
@@ -747,7 +746,7 @@ class _SelectableServerRow extends ConsumerWidget {
           HomeTipScope.maybeOf(context)?.targetTapped(HomeTip.servers);
           ref
               .read(proxiesActionProvider.notifier)
-              .changeProxyDebounce(myntraGroup, proxy.name);
+              .changeProxyDebounce(ref.read(serverGroupProvider), proxy.name);
         },
       ),
     );

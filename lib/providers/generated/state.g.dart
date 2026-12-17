@@ -179,7 +179,7 @@ final class SetupPatchProvider
   }
 }
 
-String _$setupPatchHash() => r'd09fb41d40ced4cd47c9131fe55e983e35128724';
+String _$setupPatchHash() => r'cadca405a8fdca1f9aea7d838b47ed4410a0713d';
 
 @ProviderFor(trayState)
 final trayStateProvider = TrayStateProvider._();
@@ -2117,6 +2117,55 @@ final class DelaysAtLastTestBatchProvider
 
 String _$delaysAtLastTestBatchHash() =>
     r'830e4b670d6a0ffa5ea8edc112a1d591a5adfaec';
+
+/// The group Home lists and picks from. A Concord profile that routes by its
+/// own rules has Home pick for the group those send everything else to.
+
+@ProviderFor(serverGroup)
+final serverGroupProvider = ServerGroupProvider._();
+
+/// The group Home lists and picks from. A Concord profile that routes by its
+/// own rules has Home pick for the group those send everything else to.
+
+final class ServerGroupProvider
+    extends $FunctionalProvider<String, String, String>
+    with $Provider<String> {
+  /// The group Home lists and picks from. A Concord profile that routes by its
+  /// own rules has Home pick for the group those send everything else to.
+  ServerGroupProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'serverGroupProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$serverGroupHash();
+
+  @$internal
+  @override
+  $ProviderElement<String> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  String create(Ref ref) {
+    return serverGroup(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(String value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<String>(value),
+    );
+  }
+}
+
+String _$serverGroupHash() => r'a640083f4c1b2e08ba71883d318cfb9d88584058';
 
 @ProviderFor(visibleGroupsState)
 final visibleGroupsStateProvider = VisibleGroupsStateProvider._();

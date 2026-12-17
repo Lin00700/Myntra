@@ -110,7 +110,9 @@ void main() {
                 ZipEncoder().encode(
                   Archive()
                     ..addFile(ArchiveFile('Myntra Concord.exe', 1, [0]))
-                    ..addFile(ArchiveFile('concord.exe', 1, [0])),
+                    ..addFile(ArchiveFile('concord.exe', 1, [0]))
+                    ..addFile(ArchiveFile('geodata/cn_domain.mrs', 1, [0]))
+                    ..addFile(ArchiveFile('geodata/cn_ip.mrs', 1, [0])),
                 ),
               );
             } else {

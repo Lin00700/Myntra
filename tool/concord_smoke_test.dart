@@ -8,6 +8,7 @@ import 'package:fl_clash/common/yaml.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
+import 'package:fl_clash/core/desktop/concord_links.dart';
 import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
 import 'package:fl_clash/core/desktop/model.dart';
@@ -44,6 +45,7 @@ void main() {
     expect(await const ConcordCheck(core).run(), isPositive);
   });
   test('SOCKS5 UDP does not go direct with an HTTP outbound', _rejectUdp);
+  test('global mode only leaves through the server picked', _globalMode);
   test('shared Concord controller decodes a node share link', () async {
     final home = await Directory.systemTemp.createTemp('concord-links-');
     addTearDown(() => home.delete(recursive: true));
@@ -450,10 +452,10 @@ rules: ['MATCH,unsupported']
           Rule.parse('MATCH,REJECT', id: 2),
         ],
       ),
-      patchConfig: const PatchClashConfig(),
+      patchConfig: const PatchClashConfig(mode: Mode.rule),
     );
     final customYaml = await core.buildProfile(custom.base!);
-    expect(customYaml, contains('dialer-proxy: Relay hop'));
+    expect(customYaml, contains('dialer-proxy: "Relay hop"'));
     expect(await File(custom.base!.path).exists(), isFalse);
     await core.setupConfig(
       params: SetupParams(
@@ -493,7 +495,7 @@ function main(config) {
           ).copyWith(customExit: true),
         ],
       ),
-      patchConfig: const PatchClashConfig(),
+      patchConfig: const PatchClashConfig(mode: Mode.rule),
     );
     final built = loadPlainYaml(await core.buildProfile(scripted.base!)) as Map;
     expect(built['rules'], ['DOMAIN,script.example,DIRECT', 'MATCH,REJECT']);
@@ -811,10 +813,7 @@ proxies:
   );
 }
 
-Future<void> _selection() async {
-  final home = await Directory.systemTemp.createTemp('selector-');
-  addTearDown(() => home.delete(recursive: true));
-  final hits = <String>[];
+Future<HttpServer> _origin(List<String> hits) async {
   final target = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   addTearDown(() => target.close(force: true));
   target.listen((request) async {
@@ -822,39 +821,138 @@ Future<void> _selection() async {
     request.response.write('direct');
     await request.response.close();
   });
+  return target;
+}
 
-  Future<ServerSocket> endpoint(String name) async {
-    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(server.close);
-    server.listen((socket) async {
-      hits.add(name);
-      var connected = false;
-      await for (final line in const LineSplitter().bind(
-        utf8.decoder.bind(socket),
-      )) {
-        if (line.startsWith('CONNECT ')) {
-          expect(line, startsWith('CONNECT 127.0.0.1:${target.port} '));
-        }
-        if (line.isNotEmpty) continue;
-        if (!connected) {
-          socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-          connected = true;
-          await socket.flush();
-        } else {
-          socket.write(
-            'HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\n$name',
-          );
-          await socket.flush();
-          await socket.close();
-          break;
-        }
+/// An HTTP proxy that answers every tunnelled request with its own name.
+Future<ServerSocket> _endpoint(
+  String name,
+  List<String> hits,
+  String target,
+) async {
+  final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(server.close);
+  server.listen((socket) async {
+    hits.add(name);
+    var connected = false;
+    await for (final line in const LineSplitter().bind(
+      utf8.decoder.bind(socket),
+    )) {
+      if (line.startsWith('CONNECT ')) {
+        expect(line, startsWith('CONNECT $target '));
       }
-    });
-    return server;
+      if (line.isNotEmpty) continue;
+      if (!connected) {
+        socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        connected = true;
+        await socket.flush();
+      } else {
+        socket.write(
+          'HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\n$name',
+        );
+        await socket.flush();
+        await socket.close();
+        break;
+      }
+    }
+  });
+  return server;
+}
+
+/// Global mode must not fall back to what a profile, or Concord's own GLOBAL
+/// group, sends direct.
+Future<void> _globalMode() async {
+  final home = await Directory.systemTemp.createTemp('concord-global-');
+  addTearDown(() => home.delete(recursive: true));
+  final hits = <String>[];
+  final target = await _origin(hits);
+  final a = await _endpoint('A', hits, '127.0.0.1:${target.port}');
+  final b = await _endpoint('B', hits, '127.0.0.1:${target.port}');
+  final path = p.join(home.path, 'saved.yaml');
+  await File(path).writeAsString('''
+proxies:
+  - {name: A, type: http, server: 127.0.0.1, port: ${a.port}}
+  - {name: B, type: http, server: 127.0.0.1, port: ${b.port}}
+  - {name: Plain, type: direct}
+proxy-groups:
+  - {name: Pick, type: select, proxies: [Plain, DIRECT, A]}
+rules: ['DOMAIN,localhost,Pick', 'MATCH,Pick']
+''');
+  final backend = ConcordService(
+    const String.fromEnvironment('CONCORD_CORE'),
+    geodataPath: 'core/geodata',
+  );
+  addTearDown(backend.close);
+  await backend.start();
+  await backend.initialize(home.path);
+  final port = await reserveLoopbackPort();
+  SetupParams params(String mode) => SetupParams(
+    base: SetupBase(path: path, overlay: 'mode: $mode\nmixed-port: $port'),
+    selectedMap: const {'GLOBAL': 'DIRECT'},
+    options: const CoreOptions(testUrl: 'http://127.0.0.1/'),
+  );
+  Future<String> request() async {
+    final client = HttpClient()..findProxy = (_) => 'PROXY 127.0.0.1:$port';
+    try {
+      final req = await client.get('localhost', target.port, '/');
+      final response = await req.close().timeout(const Duration(seconds: 5));
+      if (response.statusCode != HttpStatus.ok) {
+        throw HttpException('HTTP ${response.statusCode}');
+      }
+      return await utf8.decoder.bind(response).join();
+    } finally {
+      client.close(force: true);
+    }
   }
 
-  final a = await endpoint('A');
-  final b = await endpoint('B');
+  await backend.setupConfig(params('global'));
+  await backend.startListener();
+  expect(await request(), 'A');
+  await backend.selectProfileProxy(
+    path,
+    const ChangeProxyParams(groupName: 'Myntra', proxyName: 'B'),
+  );
+  expect(await request(), 'B');
+  expect(backend.udpCarrier, isNull);
+  final groups = await backend.getProxies();
+  expect(groups.all, isNot(contains('GLOBAL')));
+  expect(groups.proxies.keys, isNot(contains('Myntra UDP')));
+  await b.close();
+  await expectLater(request(), throwsA(isA<HttpException>()));
+  expect(hits, isNot(contains('direct')));
+  expect(backend.matchTarget, 'REJECT');
+
+  await backend.setupConfig(params('rule'));
+  expect(backend.matchTarget, 'Pick');
+  expect(await request(), 'direct');
+
+  await File(path).writeAsString(
+    jsonEncode(
+      concordLinkProfile([
+        {'name': 'A', 'type': 'http', 'server': '127.0.0.1', 'port': a.port},
+      ]),
+    ),
+  );
+  await backend.setupConfig(params('rule'));
+  expect(await request(), 'A');
+  final rules = (await backend.call('rule.list'))['rules'] as List;
+  expect(rules.map((rule) => (rule as Map)['target']), [
+    'DIRECT',
+    'DIRECT',
+    'DIRECT',
+    'Myntra UDP',
+    'Myntra',
+    'REJECT',
+  ]);
+}
+
+Future<void> _selection() async {
+  final home = await Directory.systemTemp.createTemp('selector-');
+  addTearDown(() => home.delete(recursive: true));
+  final hits = <String>[];
+  final target = await _origin(hits);
+  final a = await _endpoint('A', hits, '127.0.0.1:${target.port}');
+  final b = await _endpoint('B', hits, '127.0.0.1:${target.port}');
   final file = await File('${home.path}/nodes.yaml').writeAsString('''
 proxies:
   - {name: A, type: http, server: 127.0.0.1, port: ${a.port}}

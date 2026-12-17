@@ -105,6 +105,11 @@ class AppPath {
     return join(executableDirPath, 'MyntraCore$executableExtension');
   }
 
+  /// The China-direct rule sets a Concord package ships beside its Core.
+  String get concordGeodataPath => Platform.isMacOS
+      ? join(dirname(executableDirPath), 'Resources', 'geodata')
+      : join(executableDirPath, 'geodata');
+
   String get helperPath {
     return join(executableDirPath, '$appHelperService$executableExtension');
   }

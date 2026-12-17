@@ -151,6 +151,11 @@ if(FLUTTER_APP_FLAVOR STREQUAL "concord")
     RENAME "concord.exe"
     CONFIGURATIONS Debug Release
     COMPONENT Runtime)
+  install(FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/../core/geodata/cn_domain.mrs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../core/geodata/cn_ip.mrs"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}/geodata"
+    COMPONENT Runtime)
 else()
   install(FILES "EnableLoopback.exe" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
