@@ -825,6 +825,11 @@ class CommonAction extends _$CommonAction {
         currentAppLocalizations.updateInstallFailed,
       );
     }
+    if (started == true && appPath.isConcord) {
+      await preferences.savePreviousRelease(
+        installedVersionLabel(globalState.packageInfo.version),
+      );
+    }
     return started == true;
   }
 
@@ -930,6 +935,16 @@ class CommonAction extends _$CommonAction {
       return target == null ? null : kept!.tag;
     }
     if (!system.isWindows) return null;
+    if (appPath.isConcord) {
+      final previous = await preferences.getPreviousRelease() ?? '';
+      final target = rollbackTarget(
+        installed: installedReleaseVersion(globalState.packageInfo.version),
+        retained: isConcordReleaseTag(previous)
+            ? ReleaseVersion.tryParse(previous)
+            : null,
+      );
+      return target == null || selfUpdateAsset == null ? null : previous;
+    }
     final previous = (await helperClient.updateStatus())?.previous;
     final target = rollbackTarget(
       installed:
@@ -973,6 +988,7 @@ class CommonAction extends _$CommonAction {
           installed: leaving,
         );
       }
+      if (appPath.isConcord) return await _reinstallConcord(tag);
       await helperClient.update(version: releaseVersionOfTag(tag), pid: pid);
       return true;
     } catch (error) {
@@ -984,13 +1000,37 @@ class CommonAction extends _$CommonAction {
     }
   }
 
+  /// Concord's Helper keeps no installers, so the older one is downloaded and
+  /// checked again.
+  Future<bool> _reinstallConcord(String tag) async {
+    final asset = selfUpdateAsset;
+    if (asset == null) return false;
+    final directory = join(await appPath.updateDirPath, 'rollback');
+    await Directory(directory).create(recursive: true);
+    dialogs.showBanner(currentAppLocalizations.updateDownloadStarted);
+    final installer = await request.downloadVerifiedRelease(
+      tag: tag,
+      name: updateAssetName(tag, asset),
+      directory: directory,
+      timeout: const Duration(minutes: 10),
+    );
+    return windows?.runas(
+          installer,
+          windowsUpdateArguments(
+            pid,
+            user: Platform.environment['USERNAME'] ?? '',
+          ),
+        ) ??
+        false;
+  }
+
   /// Clears what an earlier update left behind and reports a macOS install
   /// that could not finish after the app quit.
   Future<void> settleUpdateDownloads() async {
     final failure = system.isMacOS
         ? await takeMacosInstallFailure(await macosInstallFailurePath)
         : null;
-    if (macosAppUpdate case final macos?) {
+    if (macosAppUpdate case final macos? when !appPath.isConcord) {
       try {
         await dropRetainedAppBefore(
           rollbackFloor,

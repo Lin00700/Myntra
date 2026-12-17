@@ -44,7 +44,7 @@ class SystemAction extends _$SystemAction {
   }
 
   Future<void> _runExit() async {
-    if (!_exitingForUpdate && !_core.isConcord) {
+    if (!_exitingForUpdate) {
       await ref.read(commonActionProvider.notifier).startDeferredUpdate();
     }
     final coordinator = SystemExitCoordinator(

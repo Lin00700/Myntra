@@ -88,10 +88,7 @@ class ConcordUpdates {
   final Request _request;
   final Uri? _testFeedUri;
   final _macos = switch (macosAppUpdate) {
-    final app? => MacosAppUpdate(
-      app.bundle,
-      expectedBundleId: 'io.github.link2theworld.myntra.concord',
-    ),
+    final app? => MacosAppUpdate(app.bundle, expectedBundleId: concordBundleId),
     null => null,
   };
 

@@ -164,7 +164,12 @@ class Request {
 
   /// Null when this build is current; throws when GitHub cannot be asked.
   Future<Map<String, dynamic>?> checkForUpdate(UpdateChannel channel) async {
-    final release = await newestRelease(channel);
+    final Map<String, dynamic> release;
+    try {
+      release = await newestRelease(channel);
+    } on NoReleaseException {
+      return null;
+    }
     final remote = ReleaseVersion.tryParse(release['tag_name'] as String);
     final installed = installedReleaseVersion(globalState.packageInfo.version);
     return remote != null && remote.line == appReleaseLine && remote > installed
@@ -173,16 +178,19 @@ class Request {
   }
 
   Future<Map<String, dynamic>> newestRelease(UpdateChannel channel) {
-    return switch (channel) {
-      UpdateChannel.stable => latestRelease(),
-      UpdateChannel.pre => newestOfAllReleases(),
-    };
+    final stable = channel == UpdateChannel.stable;
+    // GitHub's latest release is always the standard edition's.
+    return stable && appReleaseLine == ReleaseLine.dev
+        ? latestRelease()
+        : newestOfAllReleases(stable: stable);
   }
 
   /// `releases/latest` never names a prerelease, so this reads the list. The
   /// feed answers without the hourly API quota but carries no release body,
   /// and holds only GitHub's ten newest entries, so each can be probed.
-  Future<Map<String, dynamic>> newestOfAllReleases() async {
+  Future<Map<String, dynamic>> newestOfAllReleases({
+    bool stable = false,
+  }) async {
     try {
       for (var page = 1; page <= _releasePages; page++) {
         final response = await dio.get<List<dynamic>>(
@@ -196,7 +204,7 @@ class Request {
             if (release case {'draft': false, 'tag_name': final String tag})
               tag: release as Map<String, dynamic>,
         };
-        for (final tag in _candidates(releases.keys)) {
+        for (final tag in _candidates(releases.keys, stable)) {
           if (releases[tag] case {
             'assets': final List<dynamic> assets,
           } when _namesChecksums(assets, tag)) {
@@ -207,7 +215,7 @@ class Request {
           break;
         }
       }
-      throw FormatException('No ${appReleaseLine.name} release in the list');
+      throw NoReleaseException('No ${appReleaseLine.name} release in the list');
     } on DioException catch (error) {
       commonPrint.log(
         'release list API failed: ${compactError(error)}',
@@ -218,14 +226,21 @@ class Request {
       'https://github.com/$repository/releases.atom',
       options: Options(responseType: ResponseType.plain),
     );
-    for (final tag in _candidates(releaseTagsOfFeed(response.data ?? ''))) {
+    for (final tag in _candidates(
+      releaseTagsOfFeed(response.data ?? ''),
+      stable,
+    )) {
       if (await _hasChecksums(tag)) return {'tag_name': tag};
     }
-    throw FormatException('No ${appReleaseLine.name} release in the feed');
+    throw NoReleaseException('No ${appReleaseLine.name} release in the feed');
   }
 
-  Iterable<String> _candidates(Iterable<String> tags) =>
-      releaseTagsNewestFirst(tags, appReleaseLine).where(namesReleaseFiles);
+  Iterable<String> _candidates(Iterable<String> tags, bool stable) =>
+      releaseTagsNewestFirst(tags, appReleaseLine).where(
+        (tag) =>
+            namesReleaseFiles(tag) &&
+            !(stable && ReleaseVersion.tryParse(tag)!.isPrerelease),
+      );
 
   bool _namesChecksums(List<dynamic> assets, String tag) {
     final name = updateChecksumsName(tag);
@@ -396,6 +411,11 @@ class Request {
     }
     return text;
   }
+}
+
+/// GitHub answered, with nothing of this edition on the channel.
+final class NoReleaseException extends FormatException {
+  const NoReleaseException(super.message);
 }
 
 // DownloadManager reports an HTTP failure by its status code.
