@@ -1,0 +1,118 @@
+import 'package:fl_clash/common/cidr.dart';
+import 'package:fl_clash/enum/enum.dart' show DnsMode;
+import 'package:fl_clash/models/clash_config.dart';
+import 'package:flutter/foundation.dart';
+
+const _bootstrapNameservers = [
+  'https://223.5.5.5/dns-query',
+  'https://1.12.12.12/dns-query',
+];
+
+const _desktopDns = Dns(
+  enhancedMode: DnsMode.fakeIp,
+  respectRules: true,
+  nameserver: ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'],
+  defaultNameserver: _bootstrapNameservers,
+  proxyServerNameserver: _bootstrapNameservers,
+);
+
+@immutable
+final class ConcordNetworkOptions {
+  final bool tunEnabled;
+  final String device;
+  final int mtu;
+  final List<String> routeExcludeAddresses;
+  final int udpTimeout;
+  final bool disableIcmpForwarding;
+  final Dns dns;
+  final Map<String, List<String>> hosts;
+  final Sniffer? sniffer;
+  final Ntp? ntp;
+  final bool allowLan;
+  final String bindAddress;
+  final int? mixedPort;
+
+  ConcordNetworkOptions({
+    this.tunEnabled = true,
+    this.device = '',
+    this.mtu = 0,
+    List<String> routeExcludeAddresses = const [],
+    this.udpTimeout = 0,
+    this.disableIcmpForwarding = false,
+    this.dns = _desktopDns,
+    Map<String, List<String>> hosts = const {},
+    this.sniffer,
+    this.ntp,
+    this.allowLan = false,
+    this.bindAddress = '*',
+    this.mixedPort,
+  }) : routeExcludeAddresses = List.unmodifiable(routeExcludeAddresses),
+       hosts = Map.unmodifiable({
+         for (final entry in hosts.entries)
+           entry.key: List<String>.unmodifiable(entry.value),
+       });
+}
+
+bool isLocalCidr(String cidr) => isCidr(cidr) && lanAllowCidr(cidr) != null;
+
+Map<String, Object?> buildConcordNetworkConfig(ConcordNetworkOptions options) {
+  for (final cidr in options.routeExcludeAddresses) {
+    if (!isLocalCidr(cidr)) {
+      throw FormatException('TUN can only exclude local CIDRs', cidr);
+    }
+  }
+  final dns = options.dns;
+  final mode = dns.toJson()['enhanced-mode'];
+  if (!const {'normal', 'fake-ip', 'redir-host'}.contains(mode)) {
+    throw FormatException('Unsupported Concord DNS mode', mode);
+  }
+  if (dns.respectRules && dns.proxyServerNameserver.isEmpty) {
+    throw const FormatException(
+      'DNS respect-rules requires proxy-server-nameserver',
+    );
+  }
+  return {
+    'ipv6': false,
+    'tun': {
+      'enable': options.tunEnabled,
+      'auto-route': true,
+      'auto-detect-interface': true,
+      'strict-route': true,
+      'dns-hijack': ['any:53'],
+      if (options.device.isNotEmpty) 'device': options.device,
+      if (options.mtu > 0) 'mtu': options.mtu,
+      if (options.routeExcludeAddresses.isNotEmpty)
+        'route-exclude-address': options.routeExcludeAddresses,
+      if (options.udpTimeout > 0) 'udp-timeout': options.udpTimeout,
+      if (options.disableIcmpForwarding) 'disable-icmp-forwarding': true,
+    },
+    'dns': {
+      'enable': true,
+      'ipv6': false,
+      'enhanced-mode': mode,
+      'fake-ip-range': dns.fakeIpRange,
+      'fake-ip-filter': dns.fakeIpFilter,
+      'nameserver': dns.nameserver,
+      'fallback': dns.fallback,
+      'default-nameserver': dns.defaultNameserver,
+      'use-hosts': dns.useHosts,
+      'use-system-hosts': dns.useSystemHosts,
+      'respect-rules': dns.respectRules,
+      if (dns.proxyServerNameserver.isNotEmpty)
+        'proxy-server-nameserver': dns.proxyServerNameserver,
+    },
+    if (options.hosts.isNotEmpty) 'hosts': options.hosts,
+    if (options.sniffer case final sniffer? when sniffer.enable)
+      'sniffer': {
+        ...sniffer.toJson(),
+        'sniff': {
+          for (final entry in sniffer.sniff.entries)
+            entry.key: entry.value.toJson(),
+        },
+      },
+    if (options.ntp case final ntp? when ntp.enable) 'ntp': ntp.toJson(),
+    'allow-lan': options.allowLan,
+    'bind-address': options.allowLan ? options.bindAddress : '127.0.0.1',
+    'mixed-port': ?options.mixedPort,
+  };
+}

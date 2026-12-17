@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' show YamlException;
 
+import 'concord_network.dart';
 import 'ipc_auth.dart';
 import 'launcher.dart';
 import 'model.dart';
@@ -258,13 +259,13 @@ Future<int> reserveLoopbackPort() async {
 
 const _selector = 'Myntra-Select';
 
-/// Import inline outbounds only. Never inherit a profile's listeners, TUN,
-/// providers, health checks or direct routing rules.
+/// Import inline outbounds only; never inherit the source's network settings.
 @visibleForTesting
 ({String content, List<String> names}) buildConcordProfile(
   String source,
-  int port,
-) {
+  int port, {
+  ConcordNetworkOptions? network,
+}) {
   final Object? document;
   try {
     document = loadPlainYaml(source);
@@ -301,6 +302,7 @@ const _selector = 'Myntra-Select';
     'mixed-port': port,
     'bind-address': '127.0.0.1',
     'allow-lan': false,
+    if (network != null) ...buildConcordNetworkConfig(network),
     'proxies': nodes,
     'proxy-groups': [
       {'name': _selector, 'type': 'select', 'proxies': names.toList()},
