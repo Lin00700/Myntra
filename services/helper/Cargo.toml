@@ -49,6 +49,10 @@ tokio-stream = { version = "0.1", default-features = false }
 libc = "0.2"
 tokio-stream = { version = "0.1", default-features = false, features = ["net"] }
 
+# A debug Helper hashes the whole Core before it serves and at every start.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.release]
 panic = "abort"
 codegen-units = 1

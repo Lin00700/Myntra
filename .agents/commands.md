@@ -120,10 +120,18 @@ flutter run --dart-define-from-file=env.json --dart-define=SAFE_MODE=true
 `status_4` bug icon with a menu of only show and exit and no traffic title, and the settings keep their values, so
 nothing has to be flipped back before a normal run. See the safe mode section of `architecture.md` for the owners that consult the flag.
 
-### Concord Desktop Preview
+### Concord Edition
 
-The standalone Linux, Windows and macOS screen uses `lib/main_concord.dart` in a safe-mode Debug build.
-Use the native packaging targets once the respective packaging changes are present:
+`lib/main_concord.dart` opens the shared app on the Concord core, or the standalone preview with `--preview`. It
+builds only as a safe-mode Debug build or, on Windows and macOS, as a release; safe mode leaves the Helper, the TUN
+and the kill switch off. See Concord's Kill Switch in `architecture.md` for the rest.
+
+`.github/workflows/concord.yaml` runs `tool/concord_smoke_test.dart` against the live core on all three systems,
+builds the Windows installer, updates with it and removes it, and runs `tool/e2e/main_concord.dart` on macOS and
+Windows. That entry point takes the machine's routes, kills the Core and the Helper and blocks every other way out
+while it keeps asking from outside the proxy, so it starts only on a GitHub-hosted runner. Never run it by hand.
+
+Use the native packaging targets for a local build:
 
 - Linux: `make run-concord`.
 - Windows (`concord` flavor): run `.\tool\concord_windows.ps1 -SmokeTest` in native PowerShell,

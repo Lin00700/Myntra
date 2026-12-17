@@ -197,22 +197,53 @@ Future<void> verifyConcordDmg(String path) async {
   }
 }
 
+/// Installs twice, as an update does, and expects the Helper's service to keep
+/// its account and to go with the app. The service takes no folder that other
+/// accounts can write, such as the temporary one.
 Future<void> verifyConcordInstaller(String path) async {
-  final directory = await Directory.systemTemp.createTemp('concord-installer-');
+  const service = 'MyntraConcordHelper';
+  final directory = await Directory(
+    Platform.environment['ProgramFiles']!,
+  ).createTemp('concord-installer-');
+  final helper = p.join(directory.path, '$service.exe');
   final uninstall = p.join(directory.path, 'unins000.exe');
   const silent = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'];
+  Future<void> install() => Command(path, [
+    ...silent,
+    '/SP-',
+    '/DIR=${directory.path}',
+    '/NOICONS',
+  ]).run(verbose: false);
+  Future<String> imagePath() async {
+    const key = r'HKLM\SYSTEM\CurrentControlSet\Services\' + service;
+    final value = await Process.run('reg', ['query', key, '/v', 'ImagePath']);
+    return value.exitCode == 0 ? '${value.stdout}'.trim() : '';
+  }
+
   try {
-    await Command(path, [
-      ...silent,
-      '/SP-',
-      '/DIR=${directory.path}',
-      '/NOICONS',
-    ]).run(verbose: false);
+    await install();
     verifyConcordBundle(directory.path, ReleaseOs.windows);
+    // Git Bash puts a `whoami` of its own first.
+    final whoami = p.join(
+      Platform.environment['SystemRoot'] ?? r'C:\Windows',
+      'System32',
+      'whoami.exe',
+    );
+    final account = await capture(whoami, ['/user', '/fo', 'csv', '/nh']);
+    final sid = account.split(',').last.replaceAll('"', '');
+    await Command(helper, ['install', '--owner-sid', sid]).run(verbose: false);
+    final registered = await imagePath();
+    await install();
+    final updated = await imagePath();
+    if (!registered.contains(sid) || updated != registered) {
+      throw PackageError('$service changed from "$registered" to "$updated"');
+    }
   } finally {
     if (File(uninstall).existsSync()) {
       await Command(uninstall, silent).run(verbose: false);
     }
-    await directory.delete(recursive: true);
+    if (directory.existsSync()) await directory.delete(recursive: true);
   }
+  final left = await imagePath();
+  if (left.isNotEmpty) throw PackageError('$service is left behind: $left');
 }
