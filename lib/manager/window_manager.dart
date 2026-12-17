@@ -530,7 +530,7 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
       onDragStart: desktopWindow.startDragging,
       // rust_api answers title-bar double clicks on macOS by the system setting.
       onDoubleTap: system.isMacOS ? null : caption.toggleMaximized,
-      title: system.isMacOS ? const Text(appName) : null,
+      title: system.isMacOS ? Text(appDisplayName()) : null,
       actions: system.isMacOS
           ? null
           : WindowHeaderActions(

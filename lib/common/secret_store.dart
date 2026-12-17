@@ -3,7 +3,9 @@ import 'dart:ffi';
 import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
+import 'package:fl_clash/common/concord_edition.dart';
 import 'package:fl_clash/common/system.dart';
+import 'package:flutter/foundation.dart';
 
 /// The system's credential store, the only place a secret is written to.
 abstract interface class SecretStore {
@@ -24,32 +26,48 @@ class SecretStoreException implements Exception {
   String toString() => 'SecretStoreException: $operation failed ($status)';
 }
 
-SecretStore? platformSecretStore() {
+SecretStore? platformSecretStore({String? service}) {
   if (system.isWindows) {
-    return const WindowsCredentialStore();
+    return WindowsCredentialStore(service: service);
   }
   if (system.isMacOS) {
-    return const MacosKeychainStore();
+    return MacosKeychainStore(service: service);
   }
   return null;
 }
 
-const _service = 'Myntra panel';
+@visibleForTesting
+String windowsCredentialTarget(String account, {String? service}) =>
+    '${service ?? secretStoreServiceName()}/$account';
 
 class WindowsCredentialStore implements SecretStore {
-  const WindowsCredentialStore();
+  const WindowsCredentialStore({this.service});
+
+  final String? service;
+
+  String get effectiveService => service ?? secretStoreServiceName();
 
   @override
-  Future<String?> read(String account) =>
-      Isolate.run(() => _WindowsCredentials.read(account));
+  Future<String?> read(String account) {
+    final targetService = effectiveService;
+    return Isolate.run(() => _WindowsCredentials.read(targetService, account));
+  }
 
   @override
-  Future<void> write(String account, String secret) =>
-      Isolate.run(() => _WindowsCredentials.write(account, secret));
+  Future<void> write(String account, String secret) {
+    final targetService = effectiveService;
+    return Isolate.run(
+      () => _WindowsCredentials.write(targetService, account, secret),
+    );
+  }
 
   @override
-  Future<void> delete(String account) =>
-      Isolate.run(() => _WindowsCredentials.delete(account));
+  Future<void> delete(String account) {
+    final targetService = effectiveService;
+    return Isolate.run(
+      () => _WindowsCredentials.delete(targetService, account),
+    );
+  }
 }
 
 final class _Credential extends Struct {
@@ -93,9 +111,9 @@ abstract final class _WindowsCredentials {
 
   static DynamicLibrary get _advapi32 => DynamicLibrary.open('advapi32.dll');
 
-  static String _target(String account) => '$_service/$account';
+  static String _target(String service, String account) => '$service/$account';
 
-  static String? read(String account) {
+  static String? read(String service, String account) {
     final credRead = _advapi32
         .lookupFunction<
           Int32 Function(
@@ -114,7 +132,7 @@ abstract final class _WindowsCredentials {
     return using((arena) {
       final out = arena<Pointer<_Credential>>();
       final ok = credRead(
-        _target(account).toNativeUtf16(allocator: arena),
+        _target(service, account).toNativeUtf16(allocator: arena),
         _typeGeneric,
         0,
         out,
@@ -134,7 +152,7 @@ abstract final class _WindowsCredentials {
     });
   }
 
-  static void write(String account, String secret) {
+  static void write(String service, String account, String secret) {
     final credWrite = _advapi32
         .lookupFunction<
           Int32 Function(Pointer<_Credential>, Uint32),
@@ -147,11 +165,11 @@ abstract final class _WindowsCredentials {
       final credential = arena<_Credential>();
       credential.ref
         ..type = _typeGeneric
-        ..targetName = _target(account).toNativeUtf16(allocator: arena)
+        ..targetName = _target(service, account).toNativeUtf16(allocator: arena)
         ..credentialBlobSize = bytes.length
         ..credentialBlob = blob
         ..persist = _persistLocalMachine
-        ..userName = 'Myntra'.toNativeUtf16(allocator: arena);
+        ..userName = service.toNativeUtf16(allocator: arena);
       final ok = credWrite(credential, 0);
       blob.asTypedList(bytes.length).fillRange(0, bytes.length, 0);
       if (ok == 0) {
@@ -160,7 +178,7 @@ abstract final class _WindowsCredentials {
     });
   }
 
-  static void delete(String account) {
+  static void delete(String service, String account) {
     final credDelete = _advapi32
         .lookupFunction<
           Int32 Function(Pointer<Utf16>, Uint32, Uint32),
@@ -168,7 +186,7 @@ abstract final class _WindowsCredentials {
         >('CredDeleteW');
     using((arena) {
       credDelete(
-        _target(account).toNativeUtf16(allocator: arena),
+        _target(service, account).toNativeUtf16(allocator: arena),
         _typeGeneric,
         0,
       );
@@ -177,19 +195,29 @@ abstract final class _WindowsCredentials {
 }
 
 class MacosKeychainStore implements SecretStore {
-  const MacosKeychainStore();
+  const MacosKeychainStore({this.service});
+
+  final String? service;
+
+  String get effectiveService => service ?? secretStoreServiceName();
 
   @override
-  Future<String?> read(String account) =>
-      Isolate.run(() => _Keychain.read(account));
+  Future<String?> read(String account) {
+    final targetService = effectiveService;
+    return Isolate.run(() => _Keychain.read(targetService, account));
+  }
 
   @override
-  Future<void> write(String account, String secret) =>
-      Isolate.run(() => _Keychain.write(account, secret));
+  Future<void> write(String account, String secret) {
+    final targetService = effectiveService;
+    return Isolate.run(() => _Keychain.write(targetService, account, secret));
+  }
 
   @override
-  Future<void> delete(String account) =>
-      Isolate.run(() => _Keychain.delete(account));
+  Future<void> delete(String account) {
+    final targetService = effectiveService;
+    return Isolate.run(() => _Keychain.delete(targetService, account));
+  }
 }
 
 typedef _CFRef = Pointer<Void>;
@@ -274,8 +302,9 @@ abstract final class _Keychain {
 
   static _CFRef _cfConstant(String name) => _cf.lookup<_CFRef>(name).value;
 
-  static String? read(String account) {
+  static String? read(String service, String account) {
     return _withQuery(
+      service,
       account,
       {
         _securityConstant('kSecReturnData'): _cfConstant('kCFBooleanTrue'),
@@ -304,7 +333,7 @@ abstract final class _Keychain {
     );
   }
 
-  static void write(String account, String secret) {
+  static void write(String service, String account, String secret) {
     final bytes = utf8.encode(secret);
     final data = using((arena) {
       final buffer = arena<Uint8>(bytes.length);
@@ -315,11 +344,12 @@ abstract final class _Keychain {
     });
     try {
       final valueKey = _securityConstant('kSecValueData');
-      final status = _withQuery(account, {
+      final status = _withQuery(service, account, {
         valueKey: data,
       }, (attributes) => _add(attributes, nullptr));
       if (status == _duplicateItem) {
         final updated = _withQuery(
+          service,
           account,
           const {},
           (query) => _withDictionary({valueKey: data}, (changes) {
@@ -337,19 +367,20 @@ abstract final class _Keychain {
     }
   }
 
-  static void delete(String account) {
-    final status = _withQuery(account, const {}, _delete);
+  static void delete(String service, String account) {
+    final status = _withQuery(service, account, const {}, _delete);
     if (status != 0 && status != _itemNotFound) {
       throw SecretStoreException('SecItemDelete', status);
     }
   }
 
   static T _withQuery<T>(
+    String serviceName,
     String account,
     Map<_CFRef, _CFRef> extra,
     T Function(_CFRef query) use,
   ) {
-    final service = _string(_service);
+    final service = _string(serviceName);
     final name = _string(account);
     try {
       return _withDictionary({

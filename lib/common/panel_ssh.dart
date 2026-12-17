@@ -103,29 +103,34 @@ List<SSHHostkeyType> sshHostkeyAlgorithmsFor(String keyType) =>
 
 typedef _ParsedProxy = ({String host, int port, String? userInfo});
 
-_ParsedProxy? _parseProxySpec(String spec) {
-  for (final raw in spec.split(';')) {
-    final entry = raw.trim();
-    if (entry.isEmpty || entry.toUpperCase() == 'DIRECT') {
-      return null;
-    }
-    final upper = entry.toUpperCase();
-    if (!upper.startsWith('PROXY ')) {
-      continue;
-    }
-    var rest = entry.substring(6).trim();
-    String? userInfo;
-    final at = rest.lastIndexOf('@');
-    if (at != -1) {
-      userInfo = rest.substring(0, at);
-      rest = rest.substring(at + 1);
-    }
-    final address = PanelAddress.tryParse(rest);
-    if (address != null) {
-      return (host: address.host, port: address.port, userInfo: userInfo);
-    }
+_ParsedProxy? _resolveProxySpec(String spec) {
+  final entries = spec
+      .split(';')
+      .map((raw) => raw.trim())
+      .where((entry) => entry.isNotEmpty);
+  if (entries.isEmpty) {
+    return null;
   }
-  return null;
+  final entry = entries.first;
+  final upper = entry.toUpperCase();
+  if (upper == 'DIRECT') {
+    return null;
+  }
+  if (!upper.startsWith('PROXY ')) {
+    throw const PanelSshException(PanelSshIssue.connection);
+  }
+  var rest = entry.substring(6).trim();
+  String? userInfo;
+  final at = rest.lastIndexOf('@');
+  if (at != -1) {
+    userInfo = rest.substring(0, at);
+    rest = rest.substring(at + 1);
+  }
+  final address = PanelAddress.tryParse(rest);
+  if (address == null) {
+    throw const PanelSshException(PanelSshIssue.connection);
+  }
+  return (host: address.host, port: address.port, userInfo: userInfo);
 }
 
 Future<SSHSocket> connectSshSocket(
@@ -135,7 +140,7 @@ Future<SSHSocket> connectSshSocket(
   Duration timeout = const Duration(seconds: 10),
 }) async {
   final proxySpec = findProxy(Uri(scheme: 'ssh', host: host, port: port));
-  final proxy = _parseProxySpec(proxySpec);
+  final proxy = _resolveProxySpec(proxySpec);
   if (proxy == null) {
     return SSHSocket.connect(host, port, timeout: timeout);
   }
