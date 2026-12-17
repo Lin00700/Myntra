@@ -73,7 +73,6 @@ mod platform {
     pub struct Status {
         pub coverage: &'static str,
         pub pinned_at: Option<u64>,
-        pub message: String,
     }
 
     fn machine() -> RegKey {
@@ -418,15 +417,9 @@ mod platform {
                     .as_ref()
                     .and_then(|key| key.get_value(CONCORD_POLICIES_AT).ok()),
             );
-        let state = coverage(version, installed, firewall, virtio);
         Status {
-            coverage: state,
+            coverage: coverage(version, installed, firewall, virtio),
             pinned_at: backup.and_then(|key| key.get_value("PinnedAt").ok()),
-            message: if state == "outdated" {
-                "WSL traffic is not confirmed blocked".into()
-            } else {
-                String::new()
-            },
         }
     }
 

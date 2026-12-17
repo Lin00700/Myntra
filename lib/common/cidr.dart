@@ -91,6 +91,12 @@ const lanPrefixes = [
   'ff00::/8',
 ];
 
+/// Whether both name one block, whichever host bits they carry.
+bool isSameCidr(String a, String b) {
+  final (first, second) = (_parse(a), _parse(b));
+  return first != null && first == second;
+}
+
 String? lanAllowCidr(String entry) {
   final value = entry.trim();
   final String cidr;

@@ -17,11 +17,23 @@ const _coreSha256 =
     '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
 void main() {
-  test('reads the port from the key the Windows service publishes it in', () {
-    final peer = File('services/helper/src/service/peer.rs').readAsStringSync();
+  test('reaches each edition where its service says it is', () {
+    String source(String name) =>
+        File('services/helper/src/$name.rs').readAsStringSync();
 
-    expect(peer, contains('const PORT_KEY: &str = r"$helperPortKey";'));
-    expect(peer, contains('const PORT_VALUE: &str = "$helperPortValue";'));
+    for (final key in [helperPortKey, concordHelperPortKey]) {
+      expect(source('edition'), contains('const PORT_KEY: &str = r"$key";'));
+    }
+    for (final service in [appHelperService, concordHelperService]) {
+      expect(source('edition'), contains('SERVICE_NAME: &str = "$service";'));
+    }
+    expect(
+      source('service/peer'),
+      contains('const PORT_VALUE: &str = "$helperPortValue";'),
+    );
+    for (final path in [macOSConcordHelper, macOSConcordHelperSocket]) {
+      expect(source('service/macos'), contains('"$path"'));
+    }
   });
 
   test(

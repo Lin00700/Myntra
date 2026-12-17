@@ -1,9 +1,10 @@
+use crate::edition::APP_EXECUTABLE;
+use crate::edition::PORT_KEY;
 use crate::service::hub::{
     beside_helper, ensure_core_sha256_configured, log_message, release_managed_core_on_shutdown,
-    routes,
+    routes, serve_guard,
 };
 use crate::service::owner::{client_pid, same_image_path, same_sid, TcpConnection};
-use crate::service::update::APP_EXECUTABLE;
 
 use std::ffi::c_void;
 use std::future::Future;
@@ -36,9 +37,8 @@ use windows_sys::Win32::System::Threading::{
 };
 
 const AF_INET: u32 = 2;
-/// Hyper-V and WinNAT reserve ranges that can cover any fixed port; only admins
-/// write this volatile key under the service's own, and a reboot clears it.
-const PORT_KEY: &str = r"SYSTEM\CurrentControlSet\Services\MyntraHelperService\Runtime";
+/// In `PORT_KEY`: Hyper-V and WinNAT reserve ranges that can cover any fixed
+/// port. Only admins write that volatile key, and a reboot clears it.
 const PORT_VALUE: &str = "Port";
 const TABLE_ATTEMPTS: usize = 5;
 const ACCEPT_RETRY_DELAY: Duration = Duration::from_secs(1);
@@ -333,6 +333,7 @@ where
         .port();
     let published = PublishedPort::publish(port)
         .map_err(|error| anyhow::anyhow!("publish helper server port: {error}"))?;
+    serve_guard();
     on_started()?;
     let incoming = AuthorizedIncoming {
         listener,

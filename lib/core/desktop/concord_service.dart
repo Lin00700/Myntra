@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:async/async.dart';
 import 'package:fl_clash/common/app_localizations.dart';
+import 'package:fl_clash/common/constant.dart' show concordHelperService;
 import 'package:fl_clash/common/file.dart';
 import 'package:fl_clash/common/function.dart';
 import 'package:fl_clash/common/path.dart';
@@ -24,11 +25,15 @@ import '../method.dart';
 import '../spill.dart';
 import 'concord_core_handler.dart';
 import 'concord_diagnostics.dart';
+import 'concord_guard.dart';
 import 'concord_links.dart';
 import 'concord_mappers.dart';
+import 'concord_network.dart';
+import 'concord_run_guard.dart';
 import 'concord_session_rpc.dart';
 import 'concord_settings.dart';
 import 'concord_transport.dart';
+import 'helper_client.dart';
 import 'lifecycle.dart';
 import 'model.dart';
 import 'transport.dart';
@@ -56,37 +61,59 @@ final class ConcordService extends CoreHandlerInterface {
     cnIpPath: null,
   );
   StreamSubscription<Object?>? _carrierWatch;
+  StreamSubscription<Object?>? _routeWatch;
+  ConcordJson _route = const {};
   final _carrierSync = SerialTaskScheduler();
   bool _carrierDue = false;
   String? _udpCarrier;
   String? _matchTarget;
+  late final ConcordRunGuard? _guard;
+  StreamSubscription<ConcordEngineStatus>? _guardWatch;
 
-  factory ConcordService(String executable, {String? geodataPath}) {
+  /// The TUN the applied profile opens, null for a local proxy.
+  String? _tunDevice;
+
+  factory ConcordService(
+    String executable, {
+    String? geodataPath,
+    HelperClient? helper,
+  }) {
     final transport = ConcordTransport();
     final lifecycle = DesktopCoreLifecycle(
       transport: transport,
-      launcherResolver: ConcordLauncher(executable, transport),
+      launcherResolver: ConcordLauncher(executable, transport, helper: helper),
     );
     return ConcordService._(
       lifecycle,
       transport,
       ConcordRpc(transport),
       geodataPath: geodataPath,
+      guard: helper == null ? null : ConcordGuardClient(helper: helper),
     );
   }
 
   @visibleForTesting
   factory ConcordService.test(
     DesktopCoreLifecycleController lifecycle,
-    DesktopCoreTransport transport,
-  ) => ConcordService._(lifecycle, transport, ConcordRpc(transport));
+    DesktopCoreTransport transport, {
+    ConcordGuardClient? guard,
+  }) => ConcordService._(
+    lifecycle,
+    transport,
+    ConcordRpc(transport),
+    guard: guard,
+  );
 
   ConcordService._(
     this._lifecycle,
     this._transport,
     this._rpc, {
     String? geodataPath,
+    ConcordGuardClient? guard,
   }) : _geodataPath = geodataPath {
+    _guard = guard == null
+        ? null
+        : ConcordRunGuard(guard, publish: _publishGuard);
     _crashes = _lifecycle.crashEvents.listen((failure) {
       coreEventManager.sendEvent(
         CoreEvent(
@@ -98,6 +125,15 @@ final class ConcordService extends CoreHandlerInterface {
   }
 
   int? get _generation => _transport.connection?.generation;
+
+  bool get guardsTraffic => _guard != null;
+
+  /// A run whose block stands though its engine stopped.
+  bool get holdsRun => _guard?.holdsRun ?? false;
+
+  void _publishGuard(GuardStatus status) => coreEventManager.sendEvent(
+    CoreEvent(type: CoreEventType.guard, data: status.toJson()),
+  );
 
   Stream<Object?> proxyChanges() => StreamGroup.merge([
     _rpc.watch('proxy.watch'),
@@ -169,6 +205,9 @@ final class ConcordService extends CoreHandlerInterface {
     } finally {
       await _telemetry?.close();
       await _carrierWatch?.cancel();
+      await _guardWatch?.cancel();
+      _guard?.forget();
+      await _routeWatch?.cancel();
       await _rpc.close();
       await _crashes.cancel();
     }
@@ -202,8 +241,13 @@ final class ConcordService extends CoreHandlerInterface {
     _home = home;
     _capabilities = capabilities;
     _udpCarrier = null;
+    _tunDevice = null;
+    _guard?.forget();
     await _carrierWatch?.cancel();
     _carrierWatch = null;
+    await _guardWatch?.cancel();
+    _guardWatch = null;
+    await _watchRoute(false);
     _geodata = await stageChinaGeodata(
       homeDir: Directory(home),
       sourceDir: Directory(_geodataPath ?? appPath.concordGeodataPath),
@@ -252,8 +296,8 @@ final class ConcordService extends CoreHandlerInterface {
       _profilePath = null;
       try {
         if (saved != null) {
-          wasRunning =
-              (await engineStates().first).phase == ConcordEnginePhase.running;
+          final engine = await engineStates().first;
+          wasRunning = engine.phase == ConcordEnginePhase.running || holdsRun;
           if (wasRunning) await call('engine.stop');
           await _prepareWorkingConfig(saved, generation);
         }
@@ -284,7 +328,10 @@ final class ConcordService extends CoreHandlerInterface {
           _followGroups();
           if (wasRunning) await call('engine.start');
         }
-        if (wasRunning) await _publishReadyPort(generation, general);
+        if (wasRunning) {
+          await _publishReadyPort(generation, general);
+          await _guardRun();
+        }
         _configured = true;
         _profilePath = saved?.path;
       } catch (_) {
@@ -325,10 +372,73 @@ final class ConcordService extends CoreHandlerInterface {
     }
   });
 
+  /// The first stamp is the answer; each later one is an event.
+  Future<ConcordJson> _watchRoute(bool watch) async {
+    await _routeWatch?.cancel();
+    _routeWatch = null;
+    if (!watch) return _route;
+    final first = Completer<ConcordJson>();
+    _routeWatch = _rpc
+        .watch('route.watch')
+        .listen(
+          (data) {
+            _route = concordRouteSnapshot(data as ConcordJson);
+            if (!first.isCompleted) return first.complete(_route);
+            coreEventManager.sendEvent(
+              CoreEvent(type: CoreEventType.routeChanged, data: _route),
+            );
+          },
+          onError: (Object error) {
+            if (!first.isCompleted) first.completeError(error);
+          },
+          onDone: () {
+            if (first.isCompleted) return;
+            first.completeError(StateError('route.watch ended'));
+          },
+        );
+    return first.future;
+  }
+
+  /// A stopped run has no route to ask by, and asking without one would show a
+  /// stranger this machine's own address.
+  bool get _canProbe => _readyMixedPort != null;
+
+  /// The block goes up once the TUN is there for it to let out.
+  Future<void> _guardRun() async {
+    final guard = _guard;
+    if (guard == null) return;
+    final device = _tunDevice;
+    if (device == null) {
+      if (guard.holdsRun) await guard.open();
+      return;
+    }
+    await guard.engage(device);
+    _guardWatch ??= engineStates().listen((_) {
+      if (guard.engaged) unawaited(guard.status(cached: false));
+    }, onError: (_) {});
+  }
+
+  Future<String> _newTunDevice() async {
+    if (!Platform.isMacOS) return concordHelperService;
+    final interfaces = await NetworkInterface.list(includeLinkLocal: true);
+    return freeUtunName(interfaces.map((interface) => interface.name));
+  }
+
   Future<void> _prepareWorkingConfig(SetupBase base, int generation) async {
-    final yaml = await _buildProfile(base);
-    final rules = (loadPlainYaml(yaml) as Map)['rules'] as List;
-    _matchTarget = lastMatchTarget(rules.cast<String>());
+    var yaml = await _buildProfile(base);
+    final config = loadPlainYaml(yaml) as Map<String, dynamic>;
+    _matchTarget = lastMatchTarget((config['rules'] as List).cast<String>());
+    _tunDevice = null;
+    if (guardsTraffic && hasConcordTun(config)) {
+      final device = _tunDevice = await _newTunDevice();
+      yaml = await encodeYamlTask(
+        lockConcordNetwork(
+          config,
+          device: device,
+          strictRoute: Platform.isWindows,
+        ),
+      );
+    }
     final stage = await Directory(_home).createTemp('profile-apply-');
     try {
       final staged = await File(
@@ -356,6 +466,7 @@ final class ConcordService extends CoreHandlerInterface {
       await call('engine.start');
       _requireGeneration(generation);
       await _publishReadyPort(generation, await call('config.general'));
+      await _guardRun();
     } catch (_) {
       await _stopAfterFailure(generation);
       rethrow;
@@ -392,18 +503,29 @@ final class ConcordService extends CoreHandlerInterface {
     } catch (_) {
       if (generation == _generation) await stop();
     }
+    await _guard?.hold();
   }
 
+  /// Ends a run that lost its profile. A guarded one keeps its block, as only
+  /// the user's own stop opens it.
+  Future<void> failRun() => _engineCommand(_stopAfterFailure);
+
+  /// The Helper outlives the Core, so a stop opens the block with or without it.
   @override
-  Future<void> stopListener() => _engineCommand((generation) async {
-    _readyMixedPort = null;
-    try {
-      await call('engine.stop');
-    } catch (_) {
-      if (generation == _generation) await stop();
-      rethrow;
-    }
-  });
+  Future<void> stopListener() async {
+    if (_generation == null) await _guard?.open();
+    await _engineCommand((generation) async {
+      _readyMixedPort = null;
+      try {
+        await call('engine.stop');
+      } catch (_) {
+        if (generation == _generation) await stop();
+        rethrow;
+      } finally {
+        await _guard?.open();
+      }
+    });
+  }
 
   void _requireGeneration(int? generation) {
     if (generation == null || generation != _generation) {
@@ -465,10 +587,18 @@ final class ConcordService extends CoreHandlerInterface {
     final config =
         loadPlainYaml(result['text'] as String) as Map<String, dynamic>;
     final rules = (config['rules'] as List? ?? const []).cast<String>();
-    final routed = routeConcordProfile({
-      ...config,
-      'rules': [...rules, if (lastMatchTarget(rules) == null) 'MATCH,REJECT'],
-    }, geodata: _geodata);
+    final guarded = guardsTraffic && hasConcordTun(config);
+    final routed = routeConcordProfile(
+      {
+        ...config,
+        'rules': [...rules, if (lastMatchTarget(rules) == null) 'MATCH,REJECT'],
+      },
+      guarded: guarded,
+      lanRules: guarded
+          ? buildLockdownLanRules(lanAllowList: _guard!.lan)
+          : const [],
+      geodata: _geodata,
+    );
     return encodeYamlTask(routed);
   }
 
@@ -509,6 +639,20 @@ final class ConcordService extends CoreHandlerInterface {
           rethrow;
         }
       });
+
+  /// A run without the TUN is exposed: only the local port takes its traffic.
+  Future<GuardStatus> _guardStatus() async {
+    final guard = _guard;
+    if (guard == null) return GuardStatus(udp: _udpCarrier ?? '');
+    final status = await guard.status();
+    if (status.state == GuardState.off && _readyMixedPort == null) {
+      return status;
+    }
+    return status.copyWith(
+      state: status.state == GuardState.off ? GuardState.exposed : status.state,
+      udp: _udpCarrier ?? '',
+    );
+  }
 
   ConcordJson _options(CoreOptions options) => {
     'testUrl': options.testUrl,
@@ -667,6 +811,47 @@ final class ConcordService extends CoreHandlerInterface {
       case CoreMethod.listenerStop:
         await stopListener();
         return null;
+      case CoreMethod.coreGuard:
+        return (await _guardStatus()).toJson();
+      case CoreMethod.coreGuardPause when guardsTraffic:
+        await _guard!.setPaused(arguments! as bool);
+        return null;
+      case CoreMethod.coreGuardStrict when guardsTraffic:
+        await _guard!.setStrict(arguments! as bool);
+        return null;
+      case CoreMethod.coreGuardAllowDirect when guardsTraffic:
+        await _guard!.allowDirect();
+        return null;
+      case CoreMethod.coreLanAllowList when guardsTraffic:
+        await _guard!.setLan((arguments! as List).cast<String>());
+        return null;
+      case CoreMethod.routeWatch:
+        final watch = (arguments! as Map)['watch'] as bool;
+        return _watchRoute(watch);
+      case CoreMethod.routeCheck:
+        final params = CheckRoutesParams.fromJson(arguments! as ConcordJson);
+        return {..._route, 'held': List.filled(params.routes.length, false)};
+      case CoreMethod.probeOutboundIp:
+        final params = OutboundIpParams.fromJson(arguments! as ConcordJson);
+        if (!_canProbe) return {..._route, 'error': 'failed'};
+        final answer = await _rpc.call('probe.outboundIp', {
+          'proxy': params.proxyName,
+          'urls': params.urls,
+          'timeout': params.timeout,
+        }, timeout ?? concordTimeout);
+        return concordProbeAnswer(answer);
+      case CoreMethod.probeServices:
+        final params = ServiceCheckParams.fromJson(arguments! as ConcordJson);
+        if (!_canProbe) return const <Object?>[];
+        final answer = await _rpc.call('probe.services', {
+          'proxy': params.proxyName,
+          'names': params.names,
+          'timeout': params.timeout,
+        }, timeout ?? concordTimeout);
+        return [
+          for (final item in (answer['items'] as List).cast<ConcordJson>())
+            concordProbeAnswer(item),
+        ];
       case CoreMethod.networkChanged:
         await call('network.update');
         return null;

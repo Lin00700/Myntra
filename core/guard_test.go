@@ -42,6 +42,7 @@ func fakeKillSwitch(t *testing.T, openErr error) *[]string {
 	previousOpen, previousReopen, previousRelease, previousInstalled := openKillSwitch, reopenKillSwitch, releaseKillSwitch, killSwitchInstalled
 	previousEngage, previousEngageStrict, previousBlock, previousOpenStrict := engageKillSwitch, engageStrictKillSwitch, blockKillSwitch, openStrictKillSwitch
 	previousStrict, previousEnableStrict, previousAllowance := strictMode, enableStrictMode, takeOpenAllowance
+	previousForeign := foreignKillSwitch
 	previousLAN := allowedLAN.Load()
 	previousPublish, previousStatus := publishGuard, guardStatus
 	previousPaused, previousRunning := guardPaused.Load(), isRunning.Load()
@@ -60,6 +61,7 @@ func fakeKillSwitch(t *testing.T, openErr error) *[]string {
 		return nil
 	}
 	killSwitchInstalled = func() (bool, error) { return false, nil }
+	foreignKillSwitch = func() (bool, error) { return false, nil }
 	engageKillSwitch = func(netip.Addr, []netip.Prefix) error {
 		calls = append(calls, "engage")
 		return nil
@@ -89,6 +91,7 @@ func fakeKillSwitch(t *testing.T, openErr error) *[]string {
 	t.Cleanup(func() {
 		openKillSwitch, reopenKillSwitch, releaseKillSwitch, killSwitchInstalled = previousOpen, previousReopen, previousRelease, previousInstalled
 		engageKillSwitch, engageStrictKillSwitch, blockKillSwitch, openStrictKillSwitch = previousEngage, previousEngageStrict, previousBlock, previousOpenStrict
+		foreignKillSwitch = previousForeign
 		strictMode, enableStrictMode, takeOpenAllowance = previousStrict, previousEnableStrict, previousAllowance
 		allowedLAN.Store(previousLAN)
 		publishGuard, guardStatus = previousPublish, previousStatus
@@ -124,6 +127,28 @@ func TestUnguardKeepsTheBootBlockUnlessPaused(t *testing.T) {
 				t.Fatalf("state %s, want %s", guardStatus.State, test.state)
 			}
 		})
+	}
+}
+
+func TestConcordsBlockIsNotOurs(t *testing.T) {
+	calls := fakeKillSwitch(t, nil)
+	foreignKillSwitch = func() (bool, error) { return true, nil }
+	unguard()
+	if guardStatus.State != guardOff {
+		t.Fatalf("state %s", guardStatus.State)
+	}
+	holdRunAtExit()
+	isRunning.Store(false)
+	if err := handleLANAllowList([]string{"192.168.1.0/24"}); err != nil {
+		t.Fatal(err)
+	}
+	strictMode = func() (bool, []netip.Prefix, error) { return true, nil, nil }
+	if err := handlePauseGuard(false); err != nil {
+		t.Fatal(err)
+	}
+	unguard()
+	if guardStatus.State != guardBlocked || len(*calls) != 0 {
+		t.Fatalf("state %s, calls %v", guardStatus.State, *calls)
 	}
 }
 

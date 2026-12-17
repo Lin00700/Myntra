@@ -1,28 +1,30 @@
 import 'package:dio/dio.dart';
 import 'package:fl_clash/core/desktop/concord_guard.dart';
 import 'package:fl_clash/core/desktop/helper_client.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _off = {
   'state': 'off',
-  'message': '',
   'paused': false,
   'wsl': null,
   'wsl_pinned_at': null,
   'strict': false,
   'installed': false,
+  'foreign': false,
   'lan': [],
 };
 
 const _protected = {
   'state': 'protected',
-  'message': '',
   'paused': false,
   'wsl': 'covered',
   'wsl_pinned_at': 123,
   'strict': true,
   'installed': true,
+  'foreign': true,
   'lan': ['192.168.1.0/24'],
+  'refused': ['10.0.0.0/8'],
 };
 
 ConcordGuardClient _client(
@@ -52,13 +54,13 @@ void main() {
       });
 
       final status = await client.status();
-      expect(status.state, ConcordGuardState.protected);
+      expect(status.state, GuardState.protected);
       expect(status.wsl, 'covered');
       expect(status.wslPinnedAt, 123);
       expect(status.strict, isTrue);
       expect(status.installed, isTrue);
       expect(status.lan, ['192.168.1.0/24']);
-      expect(status.message, isEmpty);
+      expect(status.refused, ['10.0.0.0/8']);
       expect(status.paused, isFalse);
       await client.engage(
         tunInterface: 'Myntra',
@@ -66,8 +68,10 @@ void main() {
         strict: true,
       );
       await client.pause();
-      await client.release();
-      await client.setStrict(false);
+      await client.hold(status.lan);
+      expect((await client.checkLan(const [])).refused, ['10.0.0.0/8']);
+      await client.strict(const []);
+      await client.allowDirect();
       await client.repair();
 
       expect(requests, [
@@ -82,12 +86,24 @@ void main() {
           },
         ],
         ['POST', '/guard/pause', <String, Object?>{}],
-        ['POST', '/guard/release', <String, Object?>{}],
+        [
+          'POST',
+          '/guard/hold',
+          {
+            'lan': ['192.168.1.0/24'],
+          },
+        ],
+        [
+          'POST',
+          '/guard/lan',
+          {'lan': <String>[]},
+        ],
         [
           'POST',
           '/guard/strict',
-          {'enabled': false},
+          {'lan': <String>[]},
         ],
+        ['POST', '/guard/allow-direct', <String, Object?>{}],
         ['POST', '/guard/repair', <String, Object?>{}],
       ]);
     },
@@ -95,10 +111,11 @@ void main() {
 
   test('accepts off status with no WSL data or LAN prefixes', () {
     final status = ConcordGuardStatus.fromJson(_off);
-    expect(status.state, ConcordGuardState.off);
+    expect(status.state, GuardState.off);
     expect(status.wsl, isNull);
     expect(status.wslPinnedAt, isNull);
     expect(status.lan, isEmpty);
+    expect(status.refused, isEmpty);
   });
 
   test('rejects unknown guard states and malformed status fields', () {

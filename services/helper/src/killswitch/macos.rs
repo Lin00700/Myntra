@@ -1,11 +1,17 @@
 use ipnet::IpNet;
 use std::fmt::Write;
+use std::path::{Path, PathBuf};
 
 const ANCHOR: &str = "com.apple/250.MyntraKillSwitch";
 const TOKEN_FILE: &str = "/var/run/myntra-killswitch.token";
 #[cfg(target_os = "macos")]
 const BOOT_DAEMON: &str = "/Library/LaunchDaemons/io.github.link2theworld.myntra.bootguard.plist";
 const BOOT_RULES: &str = "/Library/Application Support/Myntra/boot-guard.conf";
+#[cfg(target_os = "macos")]
+const STRICT: &str = "/Library/Application Support/Myntra/strict";
+/// Opens a strict block without hiding that it did: a restart or the next run
+/// replaces the rule, and `no state` keeps no connection going past it.
+const OPENED_LABEL: &str = "myntra-opened";
 const DHCP_V4: [&str; 4] = [
     "255.255.255.255/32",
     "10.0.0.0/8",
@@ -25,7 +31,9 @@ pub(super) fn render_pf_rules(
     lan: &[IpNet],
     allow_root: bool,
 ) -> String {
-    let mut rules = String::from("pass quick on lo0 all\n");
+    // With state, pf passes a TCP connection by its first packet alone, which
+    // would cut every older one, the Core's own link to the app among them.
+    let mut rules = String::from("pass quick on lo0 all no state\n");
     if let Some(tun) = tun_interface.filter(|name| valid_tun(name)) {
         writeln!(rules, "pass out quick on {tun} all").unwrap();
     }
@@ -59,12 +67,43 @@ fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-pub(super) fn render_boot_daemon_plist(exe_path: &str, boot_rules_path: &str) -> String {
+fn opened_rules() -> String {
+    format!("pass out all no state label \"{OPENED_LABEL}\"\n")
+}
+
+/// The Core whose edition last set the block, from either edition's boot script.
+fn boot_core(plist: &str) -> Option<PathBuf> {
+    let (_, rest) = plist.split_once("[ -e ")?;
+    let (quoted, _) = rest.split_once(" ] ||")?;
+    let path = quoted
+        .replace("&apos;", "'")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&");
+    Some(path.strip_prefix('\'')?.strip_suffix('\'')?.into())
+}
+
+/// By name, as the script holds the Core inside the app, which can move.
+fn other_edition(core: &Path) -> bool {
+    core.file_name() != Some(env!("CORE_NAME").as_ref())
+}
+
+fn blocks(rules: &str) -> bool {
+    rules
+        .lines()
+        .any(|line| line.starts_with("block return out quick"))
+}
+
+pub(super) fn render_boot_daemon_plist(
+    exe_path: &str,
+    boot_rules_path: &str,
+    strict_path: &str,
+) -> String {
     let exe = shell_quote(exe_path);
+    let strict = shell_quote(strict_path);
     let rules = shell_quote(boot_rules_path);
     let token = shell_quote(TOKEN_FILE);
     let script = format!(
-        r#"[ -e {exe} ] || exit 0
+        r#"[ -e {exe} ] || [ -e {strict} ] || exit 0
 /sbin/pfctl -f /etc/pf.conf || exit 1
 /sbin/pfctl -a {ANCHOR} -f {rules} || exit 1
 [ ! -f {token} ] || exit 0
@@ -118,7 +157,12 @@ fn valid_token(token: &str) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) use platform::{engage, hold, open_pause, release, repair, set_strict, status};
+pub(super) use platform::{
+    disable_strict, enable_strict, engage, hold, open_pause, open_strict, release, repair,
+    run_left_behind, status, strict_lan, take_allowance, write_allowance,
+};
+#[cfg(target_os = "macos")]
+pub(crate) use platform::{read_root, remove_root, write_root};
 
 #[cfg(target_os = "macos")]
 mod platform {
@@ -128,11 +172,10 @@ mod platform {
     use std::fs::{self, File, OpenOptions};
     use std::io::{self, Read, Write};
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-    use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    const STRICT: &str = "/Library/Application Support/Myntra/strict";
+    const ALLOWANCE: &str = "/Library/Application Support/Myntra/allow-direct";
     const RUNTIME_DIR: &str = "/private/var/run";
     const DAEMON_GID: u32 = 1;
     static FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -215,7 +258,7 @@ mod platform {
         Ok(directory.join(path.file_name().unwrap()))
     }
 
-    fn read_root(path: &str) -> io::Result<Option<String>> {
+    pub(crate) fn read_root(path: &str) -> io::Result<Option<String>> {
         let mut file = match trusted_path(path, false).and_then(|path| {
             OpenOptions::new()
                 .read(true)
@@ -238,7 +281,7 @@ mod platform {
         Ok(Some(content))
     }
 
-    fn write_root(path: &str, content: &str, mode: u32) -> io::Result<()> {
+    pub(crate) fn write_root(path: &str, content: impl AsRef<[u8]>, mode: u32) -> io::Result<()> {
         let path = trusted_path(path, true)?;
         let temp = path.with_extension(format!(
             "{}.{}.tmp",
@@ -251,7 +294,7 @@ mod platform {
             .mode(mode)
             .open(&temp)?;
         let result = file
-            .write_all(content.as_bytes())
+            .write_all(content.as_ref())
             .and_then(|_| file.sync_all())
             .and_then(|_| fs::rename(&temp, &path));
         if result.is_err() {
@@ -261,7 +304,7 @@ mod platform {
         File::open(path.parent().unwrap())?.sync_all()
     }
 
-    fn remove_root(path: &str) -> io::Result<()> {
+    pub(crate) fn remove_root(path: &str) -> io::Result<()> {
         match trusted_path(path, false).and_then(fs::remove_file) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
             result => result,
@@ -328,10 +371,10 @@ mod platform {
                     "the boot guard requires an absolute UTF-8 Core path",
                 )
             })?;
-        write_root(BOOT_RULES, &render_pf_rules(None, lan, allow_root), 0o644)?;
+        write_root(BOOT_RULES, render_pf_rules(None, lan, allow_root), 0o644)?;
         write_root(
             BOOT_DAEMON,
-            &render_boot_daemon_plist(core, BOOT_RULES),
+            render_boot_daemon_plist(core, BOOT_RULES, STRICT),
             0o644,
         )
     }
@@ -351,7 +394,7 @@ mod platform {
         )
     }
 
-    fn strict_lan() -> io::Result<Option<Vec<IpNet>>> {
+    pub(in crate::killswitch) fn strict_lan() -> io::Result<Option<Vec<IpNet>>> {
         read_root(STRICT)?
             .map(|file| local_lan(file.split_whitespace().map(str::to_owned).collect()))
             .transpose()
@@ -362,7 +405,13 @@ mod platform {
             .iter()
             .map(|prefix| format!("{prefix}\n"))
             .collect::<String>();
-        write_root(STRICT, &entries, 0o644)
+        write_root(STRICT, entries, 0o644)
+    }
+
+    pub(in crate::killswitch) fn run_left_behind() -> io::Result<bool> {
+        Ok(current_rules()?
+            .lines()
+            .any(|line| line.starts_with("pass out quick on utun")))
     }
 
     fn tun_up(name: &str) -> bool {
@@ -405,29 +454,25 @@ mod platform {
                 "expected an existing utun interface",
             ));
         }
-        let original = strict_lan()?;
-        if original.as_ref().is_some_and(|allowed| {
-            lan.iter()
-                .any(|prefix| !allowed.iter().any(|range| range.contains(prefix)))
-        }) {
-            return Err(refused());
-        }
+        let strict_before = strict_lan()?.is_some();
         apply(&render_pf_rules(Some(interface), &lan, true))?;
-        install_boot(core, &lan, !strict && original.is_none())?;
-        if strict && original.is_none() {
+        install_boot(core, &lan, !strict && !strict_before)?;
+        if strict && !strict_before {
             write_strict(&lan)?;
         }
         status()
     }
 
-    pub(in crate::killswitch) fn hold(strict: bool) -> io::Result<GuardStatus> {
-        let core = std::env::current_exe()?.with_file_name(env!("CORE_NAME"));
-        let lan = boot_lan()?;
+    pub(in crate::killswitch) fn hold(
+        lan: Option<Vec<IpNet>>,
+        core: &Path,
+    ) -> io::Result<GuardStatus> {
+        let lan = match lan {
+            Some(lan) => lan,
+            None => boot_lan()?,
+        };
         apply(&render_pf_rules(None, &lan, false))?;
-        install_boot(&core, &lan, false)?;
-        if strict && strict_lan()?.is_none() {
-            write_strict(&lan)?;
-        }
+        install_boot(core, &lan, false)?;
         status()
     }
 
@@ -439,6 +484,26 @@ mod platform {
             pfctl("", &["-a", ANCHOR, "-F", "rules"])?;
         }
         status()
+    }
+
+    pub(in crate::killswitch) fn open_strict() -> io::Result<GuardStatus> {
+        pfctl(&opened_rules(), &["-a", ANCHOR, "-f", "-"])?;
+        status()
+    }
+
+    pub(in crate::killswitch) fn disable_strict() -> io::Result<()> {
+        remove_root(STRICT)?;
+        remove_root(ALLOWANCE)
+    }
+
+    pub(in crate::killswitch) fn write_allowance(at: u64) -> io::Result<()> {
+        write_root(ALLOWANCE, format!("{at}\n"), 0o644)
+    }
+
+    pub(in crate::killswitch) fn take_allowance() -> io::Result<Option<u64>> {
+        let at = read_root(ALLOWANCE)?.and_then(|content| content.trim().parse().ok());
+        remove_root(ALLOWANCE)?;
+        Ok(at)
     }
 
     pub(in crate::killswitch) fn release() -> io::Result<GuardStatus> {
@@ -458,22 +523,23 @@ mod platform {
         status()
     }
 
+    fn foreign() -> io::Result<bool> {
+        Ok(read_root(BOOT_DAEMON)?
+            .as_deref()
+            .and_then(boot_core)
+            .is_some_and(|core| other_edition(&core) && core.exists()))
+    }
+
     fn installed(rules: &str) -> io::Result<bool> {
-        Ok(rules
-            .lines()
-            .any(|line| line.starts_with("block return out quick"))
-            || token()?.is_some()
-            || read_root(BOOT_DAEMON)?.is_some())
+        Ok(blocks(rules) || token()?.is_some() || read_root(BOOT_DAEMON)?.is_some())
     }
 
     pub(in crate::killswitch) fn status() -> io::Result<GuardStatus> {
         let rules = current_rules()?;
         let strict = strict_lan()?.is_some();
         let installed = installed(&rules)?;
-        let blocking = rules
-            .lines()
-            .any(|line| line.starts_with("block return out quick"));
-        let paused = installed && !blocking && !strict;
+        let blocking = blocks(&rules);
+        let paused = installed && !blocking && (!strict || rules.contains(OPENED_LABEL));
         let state = if !installed && !strict {
             GuardState::Off
         } else if !blocking || !enabled()? {
@@ -487,22 +553,20 @@ mod platform {
             state,
             strict,
             installed,
+            foreign: foreign()?,
             paused,
             lan: boot_lan()?,
             ..GuardStatus::default()
         })
     }
 
-    pub(in crate::killswitch) fn set_strict(enabled: bool, core: &Path) -> io::Result<GuardStatus> {
-        let original = strict_lan()?;
-        if enabled == original.is_some() {
+    pub(in crate::killswitch) fn enable_strict(
+        lan: Vec<IpNet>,
+        core: &Path,
+    ) -> io::Result<GuardStatus> {
+        if strict_lan()?.is_some() {
             return status();
         }
-        if !enabled {
-            remove_root(STRICT)?;
-            return status();
-        }
-        let lan = boot_lan()?;
         let rules = current_rules()?;
         let interface = active_tun(&rules);
         apply(&render_pf_rules(interface, &lan, interface.is_some()))?;
@@ -553,7 +617,7 @@ mod tests {
         assert_eq!(
             rules,
             concat!(
-                "pass quick on lo0 all\n",
+                "pass quick on lo0 all no state\n",
                 "pass out quick on utun7 all\n",
                 "pass out quick proto { tcp udp } user root\n",
                 "pass out quick inet proto udp from any port 68 to 255.255.255.255/32 port 67\n",
@@ -600,14 +664,44 @@ mod tests {
 
     #[test]
     fn plist_checks_the_executable_and_escapes_both_paths_as_shell_and_xml() {
-        let plist = render_boot_daemon_plist("/Apps/Myntra & <\"It's\">.app/Myntra", BOOT_RULES);
-        assert!(plist.contains("[ -e &apos;/Apps/Myntra &amp; &lt;&quot;It&apos;\\&apos;&apos;s&quot;&gt;.app/Myntra&apos; ] || exit 0"));
+        let plist = render_boot_daemon_plist(
+            "/Apps/Myntra & <\"It's\">.app/Myntra",
+            BOOT_RULES,
+            "/strict",
+        );
+        assert!(plist.contains("[ -e &apos;/Apps/Myntra &amp; &lt;&quot;It&apos;\\&apos;&apos;s&quot;&gt;.app/Myntra&apos; ] || [ -e &apos;/strict&apos; ] || exit 0"));
         assert!(plist.contains("/sbin/pfctl -a com.apple/250.MyntraKillSwitch -f &apos;/Library/Application Support/Myntra/boot-guard.conf&apos;"));
         assert!(plist.contains("2&gt;&amp;1"));
         assert!(plist.contains("<key>RunAtLoad</key>\n  <true/>"));
         assert!(!plist.contains("<\"It"));
-        let custom = render_boot_daemon_plist("/path/app", "/rules & <custom>");
+        let custom = render_boot_daemon_plist("/path/app", "/rules & <custom>", "/strict");
         assert!(custom.contains("-f &apos;/rules &amp; &lt;custom&gt;&apos;"));
+    }
+
+    #[test]
+    fn the_boot_script_names_the_core_that_set_the_block() {
+        let ours = concat!(
+            "/Applications/R&D/Myntra.app/Contents/MacOS/",
+            env!("CORE_NAME")
+        );
+        let core = boot_core(&render_boot_daemon_plist(ours, BOOT_RULES, "/strict")).unwrap();
+        assert_eq!(core, Path::new(ours));
+        assert!(!other_edition(&core));
+        assert!(other_edition(Path::new("/Applications/Other.app/other")));
+        let standard = "<string>[ -e &#39;/Applications/R&amp;D/Myntra.app/Contents/MacOS/MyntraCore&#39; ] || [ -e &#39;/strict&#39; ] || exit 0&#xA;";
+        assert_eq!(
+            boot_core(standard),
+            Some("/Applications/R&D/Myntra.app/Contents/MacOS/MyntraCore".into())
+        );
+        assert_eq!(boot_core("<plist/>"), None);
+    }
+
+    #[test]
+    fn an_opened_strict_block_lets_traffic_out_and_says_so() {
+        let opened = opened_rules();
+        assert_eq!(opened, "pass out all no state label \"myntra-opened\"\n");
+        assert!(!blocks(&opened));
+        assert!(blocks(&render_pf_rules(None, &[], false)));
     }
 
     #[test]

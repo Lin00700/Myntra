@@ -102,7 +102,8 @@ class AppPath {
   }
 
   String get corePath {
-    return join(executableDirPath, 'MyntraCore$executableExtension');
+    final name = isConcord ? 'concord' : 'MyntraCore';
+    return join(executableDirPath, '$name$executableExtension');
   }
 
   /// The China-direct rule sets a Concord package ships beside its Core.
@@ -111,7 +112,8 @@ class AppPath {
       : join(executableDirPath, 'geodata');
 
   String get helperPath {
-    return join(executableDirPath, '$appHelperService$executableExtension');
+    final name = isConcord ? concordHelperService : appHelperService;
+    return join(executableDirPath, '$name$executableExtension');
   }
 
   Future<String> get downloadDirPath async {

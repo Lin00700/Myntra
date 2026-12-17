@@ -5,6 +5,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/core/desktop/concord_links.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
+import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/spill.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -24,10 +25,34 @@ extension type CoreController._(CoreHandlerInterface _interface)
   }
 
   factory CoreController.concord(String executable) {
-    return CoreController._(ConcordService(executable));
+    return CoreController._(
+      ConcordService(
+        executable,
+        helper: system.hasConcordHelper ? helperClient : null,
+      ),
+    );
   }
 
   bool get isConcord => _interface is ConcordService;
+
+  /// Whether a run takes the whole machine through the TUN behind the kill
+  /// switch. Concord needs its Helper for both and is a local proxy without.
+  bool get guardsTraffic => switch (_interface) {
+    ConcordService(:final guardsTraffic) => guardsTraffic,
+    _ => true,
+  };
+
+  /// A failed Concord run that the block still stands for has not stopped.
+  bool get concordStopped => switch (_interface) {
+    ConcordService(:final readyMixedPort, :final holdsRun) =>
+      readyMixedPort == null && !holdsRun,
+    _ => false,
+  };
+
+  /// Stops a Concord run that lost its profile, behind its block if it has one.
+  Future<void> failConcordRun() async {
+    if (_interface case final ConcordService concord) await concord.failRun();
+  }
 
   CoreCapabilities? get concordCapabilities => switch (_interface) {
     ConcordService(:final capabilities) => capabilities?.core,

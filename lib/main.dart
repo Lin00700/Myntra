@@ -19,7 +19,7 @@ import 'common/window.dart';
 void main() => unawaited(runApplication());
 
 Future<void> runApplication({
-  ({CoreController core, Directory root})? concord,
+  ({CoreController Function() core, Directory root})? concord,
 }) {
   return runZonedGuarded(
         () async {
@@ -45,7 +45,7 @@ Future<void> runApplication({
             final version = await system.init();
             final container = await bootstrap.init(
               version,
-              concordCore: concord?.core,
+              concordCore: concord?.core(),
             );
             if (concord == null) await FlClashHttpOverrides.trustCoreRoots();
             HttpOverrides.global = FlClashHttpOverrides(container);

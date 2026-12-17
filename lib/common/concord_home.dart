@@ -27,6 +27,9 @@ final _chmod = Platform.isMacOS || Platform.isIOS
         int Function(Pointer<Utf8>, int)
       >('chmod');
 
+/// The Helper runs the Core as SYSTEM on Windows, so that account gets in too.
+/// `Set-Acl` would not load in a session started from PowerShell 7, which
+/// passes its own module path on.
 Future<void> protectConcordHome(Directory home) async {
   final exitCode = Platform.isWindows
       ? (await Process.run(
@@ -39,10 +42,13 @@ Future<void> protectConcordHome(Directory home) async {
 $ErrorActionPreference = 'Stop'
 $acl = [System.Security.AccessControl.DirectorySecurity]::new()
 $acl.SetAccessRuleProtection($true, $false)
-$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-$acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
-  $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
-Set-Acl -LiteralPath $env:MYNTRA_CONCORD_SESSION_HOME -AclObject $acl
+$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+$system = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+foreach ($sid in $user, $system) {
+  $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+    $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+}
+[System.IO.Directory]::SetAccessControl($env:MYNTRA_CONCORD_SESSION_HOME, $acl)
 ''',
           ],
           environment: {'MYNTRA_CONCORD_SESSION_HOME': home.path},

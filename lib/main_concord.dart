@@ -59,7 +59,7 @@ Future<void> main(List<String> args) async {
   if (!fixtures && !args.contains('--preview')) {
     await runApplication(
       concord: (
-        core: CoreController.concord(corePath),
+        core: () => CoreController.concord(corePath),
         root: Directory(concordDataRoot(Platform.environment)),
       ),
     );

@@ -30,6 +30,7 @@ List<Step> planConcordBuild(PackageContext context, {required bool verbose}) {
   final triple = '$arch-apple-darwin';
   final source = context.path('concord');
   final executable = context.path('concord/target/$triple/release/concord');
+  final helperTarget = context.path('build/concord-helper');
   return [
     Task('verify the pinned Concord submodule', () async {
       final status = await capture('git', [
@@ -55,6 +56,23 @@ List<Step> planConcordBuild(PackageContext context, {required bool verbose}) {
       context.path('concord/target'),
     ], workingDirectory: source),
     Command(
+      'cargo',
+      [
+        '+1.100.0',
+        'build',
+        '--locked',
+        '--release',
+        '--manifest-path',
+        'services/helper/Cargo.toml',
+        '--target',
+        triple,
+        '--target-dir',
+        helperTarget,
+      ],
+      workingDirectory: context.root,
+      environment: {'CORE_NAME': 'concord'},
+    ),
+    Command(
       'flutter',
       [
         'build',
@@ -74,6 +92,12 @@ List<Step> planConcordBuild(PackageContext context, {required bool verbose}) {
           'macos/Runner/Configs/Concord.xcconfig',
         ),
         'MYNTRA_CONCORD_EXE': executable,
+        'MYNTRA_CONCORD_HELPER': p.join(
+          helperTarget,
+          triple,
+          'release',
+          'helper',
+        ),
         'MYNTRA_CONCORD_EXCLUDED_ARCHS': arch == 'aarch64' ? 'x86_64' : 'arm64',
         if (context.arch == ReleaseArch.arm64)
           'FLUTTER_MACOS_ARM64_ONLY': 'true',
@@ -88,8 +112,12 @@ List<String> concordPayloadFailures(Iterable<String> paths, ReleaseOs os) {
       .toSet();
   final required = {
     ...switch (os) {
-      ReleaseOs.windows => {concordWindowsRunner.toLowerCase(), 'concord.exe'},
-      ReleaseOs.macos => {'myntra concord', 'concord'},
+      ReleaseOs.windows => {
+        concordWindowsRunner.toLowerCase(),
+        'concord.exe',
+        'myntraconcordhelper.exe',
+      },
+      ReleaseOs.macos => {'myntra concord', 'concord', 'myntraconcordhelper'},
       _ => throw ArgumentError.value(os, 'os'),
     },
     'cn_domain.mrs',

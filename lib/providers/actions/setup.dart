@@ -213,14 +213,14 @@ class SetupAction extends _$SetupAction {
     if (running) {
       globalState.lastConfigMd5 = digest;
       await _run(true, initialize: true, resume: true);
-    } else if (resumeAfterUpdate && !_core.isConcord) {
+    } else if (resumeAfterUpdate && _core.guardsTraffic) {
       await _resumeAfterUpdate();
     } else if (ref.read(appSettingProvider).autoRun &&
         !ref.read(appSettingProvider).protectionPaused) {
       await setRunning(true, initialize: true);
     } else {
       await globalState.safeRun(() => applyProfile(force: true));
-      if (system.isDesktop && !_core.isConcord) {
+      if (system.isDesktop && _core.guardsTraffic) {
         await globalState.safeRun(releaseKillSwitch);
       }
     }
@@ -303,7 +303,7 @@ class SetupAction extends _$SetupAction {
   }
 
   Future<bool> _start(_RunRequest request) async {
-    if (!_core.isConcord && ref.read(appSettingProvider).protectionPaused) {
+    if (_core.guardsTraffic && ref.read(appSettingProvider).protectionPaused) {
       await resumeProtection();
     }
     if (request.initialize || _core.isConcord) {
@@ -322,7 +322,9 @@ class SetupAction extends _$SetupAction {
         }
       }
       if (!applied && _isCurrent(request)) {
-        await globalState.safeRun(() => setRunning(false));
+        await globalState.safeRun(
+          _core.isConcord ? _failConcordStart : () => setRunning(false),
+        );
       }
       if (applied &&
           _core.isConcord &&
@@ -344,6 +346,24 @@ class SetupAction extends _$SetupAction {
       applyProfileDebounce(force: true, silence: true);
     }
     return true;
+  }
+
+  /// Only the user's own stop opens a block, so a start that fails behind one
+  /// stays on for its button to stop.
+  Future<void> _failConcordStart() async {
+    try {
+      await _core.failConcordRun();
+    } finally {
+      _setLocalRunning(!_core.concordStopped);
+      _clearTraffic();
+    }
+  }
+
+  void _clearTraffic() {
+    resetCoreTraffic();
+    ref.read(trafficsProvider.notifier).clear();
+    ref.read(totalTrafficProvider.notifier).value = const Traffic();
+    ref.read(nodeSpeedsProvider.notifier).value = const {};
   }
 
   Future<void> _startCoreRunning(_RunRequest request) async {
@@ -370,10 +390,7 @@ class SetupAction extends _$SetupAction {
     if (!_isCurrent(request)) {
       return true;
     }
-    resetCoreTraffic();
-    ref.read(trafficsProvider.notifier).clear();
-    ref.read(totalTrafficProvider.notifier).value = const Traffic();
-    ref.read(nodeSpeedsProvider.notifier).value = const {};
+    _clearTraffic();
     // A silent Core is gone or hung; running again would proxy traffic to it.
     if (unanswered case (final error, final stackTrace)) {
       Error.throwWithStackTrace(error, stackTrace);
@@ -453,7 +470,7 @@ class SetupAction extends _$SetupAction {
     if (!_isCurrent(request)) {
       return;
     }
-    if (_core.isConcord && _core.concordMixedPort == null) {
+    if (_core.concordStopped) {
       _setLocalRunning(false);
       return;
     }
@@ -493,9 +510,7 @@ class SetupAction extends _$SetupAction {
       try {
         await _core.updateConfig(params);
       } finally {
-        if (_core.isConcord && _core.concordMixedPort == null) {
-          _setLocalRunning(false);
-        }
+        if (_core.concordStopped) _setLocalRunning(false);
       }
     });
   }
@@ -623,6 +638,8 @@ class SetupAction extends _$SetupAction {
     if (result != _SetupTaskResult.handoffToCoreRestart) {
       return result;
     }
+    // Concord shows a run only once it is up, so the restart is told of one.
+    if (preloadInvoke != null) resumeOnRestart();
     // Release the current serial task before restartCore reapplies the profile.
     final restarted = await _restartCoreAfterAuthorization();
     return restarted ? _SetupTaskResult.completed : _SetupTaskResult.failed;
@@ -1074,9 +1091,12 @@ class SetupAction extends _$SetupAction {
   }
 
   PatchClashConfig _effectivePatchConfig(PatchClashConfig patchConfig) {
+    final authorized =
+        ref.read(authorizedTunEnableProvider) ==
+        TunAuthorizationState.authorized;
     if (_core.isConcord) {
       return patchConfig.copyWith(
-        tun: patchConfig.tun.copyWith(enable: false),
+        tun: patchConfig.tun.copyWith(enable: coreForcesTun && authorized),
         allowLan: false,
         port: 0,
         socksPort: 0,
@@ -1092,9 +1112,6 @@ class SetupAction extends _$SetupAction {
         externalController: ExternalControllerStatus.close,
       );
     }
-    final authorized =
-        ref.read(authorizedTunEnableProvider) ==
-        TunAuthorizationState.authorized;
     return patchConfig.copyWith(
       tun: patchConfig.tun.copyWith(
         enable: needsTun(patchConfig) && authorized,
@@ -1114,14 +1131,16 @@ class SetupAction extends _$SetupAction {
 
   /// The desktop Core opens TUN whatever the setting says (`core/lockdown.go`).
   @protected
-  bool get coreForcesTun => system.isDesktop && !_core.isConcord;
+  bool get coreForcesTun => system.isDesktop && _core.guardsTraffic;
 
   @visibleForTesting
   bool needsTun(PatchClashConfig patchConfig) =>
-      !_core.isConcord && (coreForcesTun || patchConfig.tun.enable);
+      coreForcesTun || !_core.isConcord && patchConfig.tun.enable;
 
   Future<void> reauthorizeCore() async {
-    if (_core.isConcord || ref.read(safeModeProvider) || _authorizing) return;
+    if (!_core.guardsTraffic || ref.read(safeModeProvider) || _authorizing) {
+      return;
+    }
     await globalState.safeRun(() async {
       _forgetTunAuthorization();
       await requestAdmin(needsTun(ref.read(patchClashConfigProvider)));
@@ -1304,9 +1323,9 @@ class SetupAction extends _$SetupAction {
         try {
           if (profileFailed && _core.isConcord) {
             try {
-              await _core.stopListener();
+              await _core.failConcordRun();
             } finally {
-              _setLocalRunning(false);
+              if (_core.concordStopped) _setLocalRunning(false);
               ref.read(groupsProvider.notifier).value = [];
             }
             setupFailed = true;
@@ -1344,7 +1363,7 @@ class SetupAction extends _$SetupAction {
           }
         } catch (e, s) {
           if (_core.isConcord && _core.concordMixedPort == null) {
-            _setLocalRunning(false);
+            if (_core.concordStopped) _setLocalRunning(false);
             ref.read(groupsProvider.notifier).value = [];
           }
           setupFailed = true;

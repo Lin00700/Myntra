@@ -71,6 +71,19 @@ void main() {
       });
     });
 
+    test('a guarded run keeps no direct route of the profile', () {
+      final routed = routeConcordProfile({
+        ..._profile,
+        'mode': 'rule',
+      }, guarded: true);
+      expect(routed, isNot(contains('sub-rules')));
+      expect(
+        (routed['rules'] as List).where((rule) => '$rule'.contains('DIRECT')),
+        everyElement(startsWith('RULE-SET,myntra-')),
+      );
+      expect((routed['rules'] as List).last, 'MATCH,REJECT');
+    });
+
     test('a plain server list goes China-direct in rule mode', () {
       final routed = routeConcordProfile(
         {

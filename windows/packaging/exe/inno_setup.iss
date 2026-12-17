@@ -25,6 +25,7 @@ const
   SYNCHRONIZE = $00100000;
   FileAttributeReparsePoint = $400;
   HelperServiceKey = 'SYSTEM\CurrentControlSet\Services\MyntraHelperService';
+  ConcordServiceKey = 'SYSTEM\CurrentControlSet\Services\MyntraConcordHelper';
   HelperOwnerFlag = ' --owner-sid ';
   WindowColorIndex = 5;
   // SkyColors.light in lib/widgets/sky.dart, as $BBGGRR.
@@ -197,6 +198,10 @@ var
   CorePath: String;
   ResultCode: Integer;
 begin
+  // Both editions keep one block and one strict mode, so they stay with the
+  // Concord one while its service is there.
+  if RegKeyExists(HKLM, ConcordServiceKey) then
+    Exit;
   CorePath := ExpandConstant('{app}\\MyntraCore.exe');
   if FileExists(CorePath) then
   begin

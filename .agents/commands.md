@@ -334,6 +334,7 @@ service implementation:
 cargo fmt --manifest-path services/helper/Cargo.toml -- --check
 cargo test --manifest-path services/helper/Cargo.toml
 cargo test --manifest-path services/helper/Cargo.toml --features windows-service
+CORE_NAME=concord cargo test --manifest-path services/helper/Cargo.toml   # the Concord edition's Helper
 ```
 
 The last command requires Windows for meaningful service coverage. Native Android lifecycle edits should at minimum

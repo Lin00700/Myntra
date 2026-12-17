@@ -29,7 +29,7 @@ class CoreAction extends _$CoreAction {
   }
 
   Future<void> syncLanAllowList() async {
-    if (!system.isDesktop || _core.isConcord) return;
+    if (!system.isDesktop || !_core.guardsTraffic) return;
     final cidrs = ref
         .read(networkSettingProvider)
         .lanAllowList
@@ -75,7 +75,7 @@ class CoreAction extends _$CoreAction {
 
   /// A stop releases the block outright only while protection is paused.
   Future<void> syncProtectionPaused() async {
-    if (_core.isConcord) return;
+    if (!_core.guardsTraffic) return;
     final paused = ref.read(appSettingProvider).protectionPaused;
     try {
       await _core.pauseGuard(paused);

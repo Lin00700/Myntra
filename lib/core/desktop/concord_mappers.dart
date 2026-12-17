@@ -330,6 +330,25 @@ List<ExternalProvider> concordProviderListToExternal(
   ];
 }
 
+/// The app's counters, as a route or a probe answer carries them.
+Map<String, Object?> concordRouteStamp(Map<String, Object?> json) => {
+  'core-epoch': _asInt(json['epoch']),
+  'route-version': _asInt(json['version']),
+};
+
+Map<String, Object?> concordRouteSnapshot(Map<String, Object?> json) => {
+  ...concordRouteStamp(json),
+  'running': json['running'] == true,
+};
+
+/// No answer names the exits it took, so every one of them is asked again once
+/// the route has changed.
+Map<String, Object?> concordProbeAnswer(Map<String, Object?> json) => {
+  ...json,
+  ...concordRouteStamp(json),
+  'checked-at': ?json['checkedAt'],
+};
+
 List<CoreEvent> concordCoreEventToEvents(Map<String, Object?> json) {
   switch (json['type']) {
     case 'resourceUpdate':

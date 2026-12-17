@@ -12,15 +12,7 @@ extension ConcordSettings on UpdateParams {
     bool patch = false,
   }) {
     final fields = [
-      (
-        'tun',
-        'tun',
-        {
-          'enable': tun.enable,
-          'device': tun.device,
-          patch ? 'autoRoute' : 'auto-route': true,
-        },
-      ),
+      if (!patch) ('tun', 'tun', {'enable': tun.enable && savedProfile}),
       ('mixed-port', 'mixedPort', mixedPort),
       ('allow-lan', 'allowLan', allowLan),
       ('find-process-mode', 'findProcessMode', findProcessMode.name),

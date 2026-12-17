@@ -24,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:riverpod/riverpod.dart';
 
+import '../test/core/desktop/fake_concord_helper.dart';
 import '../test/plugins/code_forge/support.dart' show initEditorNative;
 
 void main() {
@@ -46,6 +47,8 @@ void main() {
   });
   test('SOCKS5 UDP does not go direct with an HTTP outbound', _rejectUdp);
   test('global mode only leaves through the server picked', _globalMode);
+  test('the exit address is asked through the server picked', _exitAddress);
+  test('the locked TUN applies without a warning', _lockedTun);
   test('shared Concord controller decodes a node share link', () async {
     final home = await Directory.systemTemp.createTemp('concord-links-');
     addTearDown(() => home.delete(recursive: true));
@@ -848,7 +851,7 @@ Future<ServerSocket> _endpoint(
         await socket.flush();
       } else {
         socket.write(
-          'HTTP/1.1 200 OK\r\nContent-Length: 1\r\nConnection: close\r\n\r\n$name',
+          'HTTP/1.1 200 OK\r\nContent-Length: ${name.length}\r\nConnection: close\r\n\r\n$name',
         );
         await socket.flush();
         await socket.close();
@@ -943,6 +946,91 @@ rules: ['DOMAIN,localhost,Pick', 'MATCH,Pick']
     'Myntra UDP',
     'Myntra',
     'REJECT',
+  ]);
+}
+
+Future<void> _exitAddress() async {
+  final home = await Directory.systemTemp.createTemp('concord-exit-');
+  addTearDown(() => home.delete(recursive: true));
+  final hits = <String>[];
+  final target = await _origin(hits);
+  final node = await _endpoint('1.1.1.1', hits, '127.0.0.1:${target.port}');
+  final path = p.join(home.path, 'saved.yaml');
+  await File(path).writeAsString('''
+proxies:
+  - {name: A, type: http, server: 127.0.0.1, port: ${node.port}}
+rules: ['MATCH,A']
+''');
+  final backend = ConcordService(const String.fromEnvironment('CONCORD_CORE'));
+  addTearDown(backend.close);
+  await backend.start();
+  await backend.initialize(home.path);
+  final port = await reserveLoopbackPort();
+  await backend.setupConfig(
+    SetupParams(
+      base: SetupBase(path: path, overlay: 'mode: global\nmixed-port: $port'),
+      selectedMap: const {},
+      options: const CoreOptions(testUrl: 'http://127.0.0.1/'),
+    ),
+  );
+  final params = OutboundIpParams(
+    urls: ['http://127.0.0.1:${target.port}/'],
+    timeout: 3000,
+  );
+  expect((await backend.outboundIp(params)).error, isNotNull);
+  expect(hits, isEmpty);
+
+  await backend.startListener();
+  final route = await backend.watchRoute(true);
+  expect(route.running, isTrue);
+  final answer = await backend.outboundIp(params);
+  expect(answer.body, '1.1.1.1');
+  expect(answer.chains.first, 'A');
+  expect(answer.coreEpoch, route.coreEpoch);
+  expect(hits, isNot(contains('direct')));
+}
+
+/// Only applied: a start would take this machine's routes.
+Future<void> _lockedTun() async {
+  final home = await Directory.systemTemp.createTemp('concord-locked-');
+  addTearDown(() => home.delete(recursive: true));
+  final path = p.join(home.path, 'saved.yaml');
+  await File(path).writeAsString('''
+proxies:
+  - {name: A, type: socks5, server: 127.0.0.1, port: 1, udp: true}
+tun: {enable: false, route-exclude-address: [0.0.0.0/0]}
+rules: ['MATCH,A']
+''');
+  final backend = ConcordService(
+    const String.fromEnvironment('CONCORD_CORE'),
+    geodataPath: 'core/geodata',
+    helper: FakeConcordHelper().helper,
+  );
+  addTearDown(backend.close);
+  await backend.start();
+  await backend.initialize(home.path);
+  await backend.setLanAllowList(['192.168.1.0/24']);
+  await backend.setupConfig(
+    SetupParams(
+      base: SetupBase(
+        path: path,
+        overlay: 'mode: rule\nmixed-port: 0\ntun: {enable: true}',
+      ),
+      selectedMap: const {},
+      options: const CoreOptions(testUrl: 'http://127.0.0.1/'),
+    ),
+  );
+  expect(
+    (await backend.engineStates().first).phase,
+    ConcordEnginePhase.configured,
+  );
+  final general = await backend.call('config.general');
+  expect(general['tun'], containsPair('enable', true));
+  expect(general['ipv6'], isFalse);
+  final rules = (await backend.call('rule.list'))['rules'] as List;
+  expect(rules.map((rule) => (rule as Map)['payload']).take(2), [
+    '::/0',
+    '192.168.1.0/24',
   ]);
 }
 

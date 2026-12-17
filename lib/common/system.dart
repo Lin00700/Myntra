@@ -177,7 +177,12 @@ class System {
   late final bool _hasSystemd = Directory('/run/systemd/system').existsSync();
 
   bool get hasHelperService =>
-      isWindows || (isLinux && !isAppImage && _hasSystemd);
+      isWindows || hasConcordHelper || (isLinux && !isAppImage && _hasSystemd);
+
+  /// Concord has no kill switch of its own, so its TUN and block both take the
+  /// Helper, which a safe mode build never reaches.
+  bool get hasConcordHelper =>
+      appPath.isConcord && !safeModeBuild && (isWindows || isMacOS);
 
   Future<bool> checkIsAdmin() async {
     if (hasHelperService) {
@@ -342,13 +347,21 @@ class System {
   Future<bool> runCoreAsAdministrator(String flag, String prompt) async {
     if (!isWindows && !isMacOS) return true;
     if (_refusesAdminPrompt()) return false;
+    final program = appPath.isConcord ? appPath.helperPath : appPath.corePath;
     if (isWindows) {
-      final exitCode = await windows?.runasAndWait(appPath.corePath, flag);
-      return exitCode == 0;
+      return await windows?.runasAndWait(program, flag) == 0;
     }
+    return _runAsMacOSAdministrator(program, flag, prompt);
+  }
+
+  Future<bool> _runAsMacOSAdministrator(
+    String program,
+    String arguments,
+    String prompt,
+  ) async {
     final result = await runProcess('osascript', [
       '-e',
-      macOSAdminScript(appPath.corePath, flag, prompt),
+      macOSAdminScript(program, arguments, prompt),
     ]);
     return result.exitCode == 0;
   }
@@ -370,6 +383,9 @@ class System {
     if (_refusesAdminPrompt()) return AuthorizeCode.unavailable;
     if (system.isWindows) {
       return await windows?.registerService() ?? AuthorizeCode.error;
+    }
+    if (isMacOS && hasConcordHelper) {
+      return installMacOSConcordHelper(appPath.helperPath, prompt);
     }
     if (hasHelperService) {
       return await linux?.registerService() ?? AuthorizeCode.error;
@@ -406,15 +422,36 @@ class System {
       !corePath.startsWith('/Volumes/') &&
       !corePath.contains('/AppTranslocation/');
 
+  bool _installsFrom(String path) {
+    if (onStartupDisk(path)) return true;
+    commonPrint.log(
+      'TUN is not installed for an app run from $path',
+      logLevel: LogLevel.warning,
+    );
+    return false;
+  }
+
+  /// The Helper serves the account that installs it, so unlike the setuid Core
+  /// that account needs no admin group, only an administrator's password.
+  @visibleForTesting
+  Future<AuthorizeCode> installMacOSConcordHelper(
+    String helperPath,
+    String prompt,
+  ) async {
+    if (!_installsFrom(helperPath)) return AuthorizeCode.notInApplications;
+    return registerHelperService(() async {
+      final uid = await runProcess('id', ['-u']);
+      return _runAsMacOSAdministrator(
+        helperPath,
+        'install --owner-uid ${int.parse(uid.stdout.toString().trim())}',
+        prompt,
+      );
+    });
+  }
+
   @visibleForTesting
   Future<AuthorizeCode> installMacOSCore(String corePath, String prompt) async {
-    if (!onStartupDisk(corePath)) {
-      commonPrint.log(
-        'TUN is not installed for an app run from $corePath',
-        logLevel: LogLevel.warning,
-      );
-      return AuthorizeCode.notInApplications;
-    }
+    if (!_installsFrom(corePath)) return AuthorizeCode.notInApplications;
     if (!await _isInAdminGroup()) {
       commonPrint.log(
         'TUN needs an administrator account: only the admin group may run '

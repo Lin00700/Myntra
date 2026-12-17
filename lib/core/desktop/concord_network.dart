@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:fl_clash/common/cidr.dart';
+import 'package:fl_clash/core/concord/policy_builder.dart'
+    show buildLockdownDns;
 import 'package:fl_clash/enum/enum.dart' show DnsMode;
 import 'package:fl_clash/models/clash_config.dart';
 import 'package:flutter/foundation.dart';
@@ -24,6 +28,7 @@ final class ConcordNetworkOptions {
   final List<String> routeExcludeAddresses;
   final int udpTimeout;
   final bool disableIcmpForwarding;
+  final bool strictRoute;
   final Dns dns;
   final Map<String, List<String>> hosts;
   final Sniffer? sniffer;
@@ -39,6 +44,7 @@ final class ConcordNetworkOptions {
     List<String> routeExcludeAddresses = const [],
     this.udpTimeout = 0,
     this.disableIcmpForwarding = false,
+    this.strictRoute = true,
     this.dns = _desktopDns,
     Map<String, List<String>> hosts = const {},
     this.sniffer,
@@ -51,6 +57,58 @@ final class ConcordNetworkOptions {
          for (final entry in hosts.entries)
            entry.key: List<String>.unmodifiable(entry.value),
        });
+}
+
+/// What a profile may not carry into a guarded run, since each opens a way in,
+/// or a way out past the rules.
+const _profileNetworkKeys = {
+  'listeners',
+  'tunnels',
+  'iptables',
+  'sniffer',
+  'ntp',
+  'external-controller',
+  'external-controller-tls',
+  'external-controller-unix',
+  'external-controller-pipe',
+  'external-ui',
+  'external-doh-server',
+};
+
+bool hasConcordTun(Map<String, dynamic> config) =>
+    config['tun'] is Map && (config['tun'] as Map)['enable'] == true;
+
+/// `lockdownRaw` in `core/lockdown.go`: takes the machine's traffic and names
+/// into the TUN whatever the profile says. IPv6 stays off, and the kill switch
+/// blocks what the TUN does not carry.
+Map<String, dynamic> lockConcordNetwork(
+  Map<String, dynamic> config, {
+  required String device,
+  required bool strictRoute,
+}) {
+  final network = buildConcordNetworkConfig(
+    ConcordNetworkOptions(
+      device: device,
+      disableIcmpForwarding: true,
+      strictRoute: strictRoute,
+    ),
+  );
+  return {
+    for (final MapEntry(:key, :value) in config.entries)
+      if (!_profileNetworkKeys.contains(key)) key: value,
+    'ipv6': false,
+    'tun': network['tun'],
+    'dns': buildLockdownDns(),
+  };
+}
+
+/// A utun is named by its number, so the Core gets one past those in use and
+/// the kill switch knows which to let out.
+String freeUtunName(Iterable<String> interfaces) {
+  final used = interfaces.map(
+    (name) => int.tryParse(RegExp(r'^utun(\d+)$').firstMatch(name)?[1] ?? ''),
+  );
+  return 'utun${used.nonNulls.fold(63, math.max) + 1}';
 }
 
 bool isLocalCidr(String cidr) => isCidr(cidr) && lanAllowCidr(cidr) != null;
@@ -77,7 +135,7 @@ Map<String, Object?> buildConcordNetworkConfig(ConcordNetworkOptions options) {
       'enable': options.tunEnabled,
       'auto-route': true,
       'auto-detect-interface': true,
-      'strict-route': true,
+      if (options.strictRoute) 'strict-route': true,
       'dns-hijack': ['any:53'],
       if (options.device.isNotEmpty) 'device': options.device,
       if (options.mtu > 0) 'mtu': options.mtu,

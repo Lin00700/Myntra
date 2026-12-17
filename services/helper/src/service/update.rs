@@ -22,8 +22,6 @@ const RELEASE_FILE_PREFIX: &str = "Myntra";
 /// can write, so a caller cannot claim an older install to get a downgrade.
 pub const RELEASE_VERSION_KEY: &str = r"SOFTWARE\Link2theWorld\Myntra";
 pub const RELEASE_VERSION_VALUE: &str = "ReleaseVersion";
-/// `executable_name` in windows/packaging/exe/make_config.yaml.
-pub const APP_EXECUTABLE: &str = "Myntra.exe";
 #[cfg(target_arch = "aarch64")]
 const RELEASE_ARCH: &str = "arm64";
 #[cfg(not(target_arch = "aarch64"))]
@@ -696,6 +694,7 @@ pub fn run_update(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::edition::APP_EXECUTABLE;
     use ed25519_dalek::{Signer, SigningKey};
     use std::sync::Mutex;
 
@@ -873,7 +872,10 @@ mod tests {
         assert!(script.contains(&format!(
             "Root: HKLM; Subkey: \"{RELEASE_VERSION_KEY}\"; ValueType: string; ValueName: \"{RELEASE_VERSION_VALUE}\""
         )));
+        #[cfg(not(concord_edition))]
         assert!(config.contains(&format!("executable_name: {APP_EXECUTABLE}")));
+        #[cfg(concord_edition)]
+        assert!(!config.contains(APP_EXECUTABLE));
     }
 
     #[test]

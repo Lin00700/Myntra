@@ -307,7 +307,7 @@ ConcordBuiltPolicy buildConcordPolicy(
     'proxy-groups': [myntraGroup, safeguardGroup, udpGroup, ...profileGroups],
     if (mergedRuleProviders.isNotEmpty) 'rule-providers': mergedRuleProviders,
     'rules': rules,
-    if (options.enableDns) 'dns': _buildLockdownDns(),
+    if (options.enableDns) 'dns': buildLockdownDns(),
   };
 
   return ConcordBuiltPolicy(
@@ -322,11 +322,13 @@ ConcordBuiltPolicy buildConcordPolicy(
   );
 }
 
-/// Routes a merged profile the way the app's mode asks. Global mode, and a
-/// server list with no rules of its own, leave through the server picked on
-/// Home as the standard edition does; any other profile keeps its rules.
+/// Routes a merged profile the way the app's mode asks. Global mode, a server
+/// list with no rules of its own and a [guarded] run leave through the server
+/// picked on Home as the standard edition does, since a guarded run promises
+/// that nothing leaves directly; any other profile keeps its rules.
 Map<String, dynamic> routeConcordProfile(
   Map<String, dynamic> config, {
+  bool guarded = false,
   List<String> lanRules = const [],
   ({String? cnDomainPath, String? cnIpPath}) geodata = (
     cnDomainPath: null,
@@ -352,7 +354,7 @@ Map<String, dynamic> routeConcordProfile(
       ...groups,
     ].any((item) => item['name'] == concordLockdownGroup),
   );
-  if (!global && !_sendsAllToLockdownGroup(rules)) {
+  if (!global && !guarded && !_sendsAllToLockdownGroup(rules)) {
     return {
       ...config,
       'mode': 'rule',
@@ -468,7 +470,7 @@ Map<String, dynamic> _buildLockdownGroup({
   return group;
 }
 
-Map<String, dynamic> _buildLockdownDns() {
+Map<String, dynamic> buildLockdownDns() {
   const remoteNameservers = [
     'https://1.1.1.1/dns-query',
     'https://8.8.8.8/dns-query',

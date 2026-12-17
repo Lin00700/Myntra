@@ -39,7 +39,7 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     coreEventManager.addListener(this);
     ref.read(updatingActionProvider.notifier);
     ref.listenManual(coreStatusProvider, (prev, next) {
-      if (!_core.isConcord && prev != next && next == CoreStatus.connected) {
+      if (_core.guardsTraffic && prev != next && next == CoreStatus.connected) {
         unawaited(_readGuardState());
       }
     });
@@ -48,7 +48,7 @@ class _CoreContainerState extends ConsumerState<CoreManager>
       final engaged =
           next == GuardState.protected ||
           next == GuardState.blocked && ref.read(isStartProvider);
-      if (!_core.isConcord && prev != next && engaged) {
+      if (_core.guardsTraffic && prev != next && engaged) {
         unawaited(ref.read(systemActionProvider.notifier).offerWslRestart());
       }
     });
@@ -77,7 +77,7 @@ class _CoreContainerState extends ConsumerState<CoreManager>
       (prev, next) {
         if (prev != next &&
             ref.read(coreStatusProvider) == CoreStatus.connected) {
-          unawaited(ref.read(coreActionProvider.notifier).syncLanAllowList());
+          unawaited(_syncLanAllowList());
         }
       },
     );
@@ -243,6 +243,15 @@ class _CoreContainerState extends ConsumerState<CoreManager>
   void onGuardChanged(GuardStatus status) {
     ref.read(coreGuardStateProvider.notifier).value = status.state;
     super.onGuardChanged(status);
+  }
+
+  /// Concord keeps the list in the rules of the applied profile.
+  Future<void> _syncLanAllowList() async {
+    await ref.read(coreActionProvider.notifier).syncLanAllowList();
+    if (!mounted || !_core.isConcord || !_core.guardsTraffic) return;
+    ref
+        .read(setupActionProvider.notifier)
+        .applyProfileDebounce(force: true, silence: true);
   }
 
   // The Core publishes changes only: a Core adopted mid-guard is asked once.
