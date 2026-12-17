@@ -612,9 +612,10 @@ class SetupAction extends _$SetupAction {
         silence: silence,
         preloadInvoke: preloadInvoke,
         onUpdated: () async {
-          if (_core.isConcord) return;
           await ref.read(proxiesActionProvider.notifier).updateGroups();
-          await ref.read(providersProvider.notifier).syncProviders();
+          if (!_core.isConcord) {
+            await ref.read(providersProvider.notifier).syncProviders();
+          }
         },
       );
     });
@@ -669,7 +670,7 @@ class SetupAction extends _$SetupAction {
     if (profileId == null) {
       final yaml = await encodeYamlTask({
         ...inboundConfigOf(
-          patchConfig,
+          _core.isConcord ? _effectivePatchConfig(patchConfig) : patchConfig,
           authentication: ref
               .read(networkSettingProvider)
               .authentication
@@ -685,10 +686,10 @@ class SetupAction extends _$SetupAction {
       );
     }
     if (_core.isConcord) {
-      throw const CoreMethodException(
-        code: 'unsupported',
-        message:
-            'Saved profile setup is not yet supported by the Concord shell',
+      return _buildConcordProfile(
+        profileId,
+        setupState,
+        _effectivePatchConfig(patchConfig),
       );
     }
     final defaultUA = globalState.packageInfo.ua;
@@ -775,6 +776,172 @@ class SetupAction extends _$SetupAction {
         rules: res.counts.rules + base.rules,
       ),
       base: SetupBase(path: path, overlay: res.yaml),
+    );
+  }
+
+  Future<BuiltProfile> _buildConcordProfile(
+    int profileId,
+    SetupState state,
+    PatchClashConfig patchConfig,
+  ) async {
+    if (state.profileType == ProfileType.custom ||
+        (await state.script?.content)?.isNotEmpty == true) {
+      throw const CoreMethodException(
+        code: 'unsupported_profile',
+        message: 'Concord requires a saved YAML profile without an app script',
+      );
+    }
+    if (state.mitmModules.isNotEmpty ||
+        state.overrides.proxyProviders.isNotEmpty) {
+      throw const CoreMethodException(
+        code: 'unsupported_profile',
+        message:
+            'Concord does not support app-managed MITM modules or provider overrides yet',
+      );
+    }
+    final (:base, :path) = await _core.getProfileBase(profileId);
+    final overlay = <String, dynamic>{
+      for (final MapEntry(:key, :value) in base.config.entries)
+        if (value != null && key != 'rules') key: value,
+    };
+    for (final key in const [
+      'tunnels',
+      'ss-config',
+      'vmess-config',
+      'tuic-server',
+      'iptables',
+    ]) {
+      if (overlay[key] case final value?
+          when value != '' &&
+              !(value is Iterable && value.isEmpty) &&
+              !(value is Map && value.isEmpty)) {
+        throw CoreMethodException(
+          code: 'unsupported_profile',
+          message: 'Concord desktop does not activate $key from a profile',
+        );
+      }
+    }
+    final authentication = ref
+        .read(networkSettingProvider)
+        .authentication
+        .credentials;
+    overlay.addAll({
+      ...inboundConfigOf(patchConfig, authentication: authentication),
+      'bind-address': '127.0.0.1',
+      'mode': 'rule',
+      'tun': {'enable': false},
+      'external-controller': '',
+      'external-controller-tls': '',
+      'external-controller-unix': '',
+      'external-controller-pipe': '',
+      'external-ui': '',
+      'external-ui-url': '',
+      'secret': '',
+    });
+    for (final (key, overrides) in [
+      (
+        'dns',
+        state.overrides.dns.overrideJson(state.overrides.dnsOverrideKeys),
+      ),
+      (
+        'ntp',
+        state.overrides.ntp.overrideJson(state.overrides.ntpOverrideKeys),
+      ),
+      (
+        'sniffer',
+        state.overrides.sniffer.overrideJson(
+          state.overrides.snifferOverrideKeys,
+        ),
+      ),
+    ]) {
+      if (overrides.isNotEmpty) {
+        overlay[key] = {
+          if (overlay[key] case final Map original) ...original,
+          ...overrides,
+        };
+      }
+    }
+    if (overlay['listeners'] case final List listeners) {
+      overlay['listeners'] = [
+        for (final listener in listeners)
+          if (listener is Map)
+            {...listener, 'listen': '127.0.0.1'}
+          else
+            listener,
+      ];
+    }
+    if (overlay['dns'] case final Map dns) {
+      if (dns['listen'] case final String listen when listen.isNotEmpty) {
+        final port = int.tryParse(listen.split(':').last);
+        if (port == null || port < 1 || port > 65535) {
+          throw const CoreMethodException(
+            code: 'invalid_profile',
+            message: 'Concord profile DNS listener needs a valid port',
+          );
+        }
+        overlay['dns'] = {...dns, 'listen': '127.0.0.1:$port'};
+      }
+    }
+    for (final (section, folder) in [
+      ('proxy-providers', proxiesProviderDirectoryName),
+      ('rule-providers', rulesProviderDirectoryName),
+    ]) {
+      if (overlay[section] case final Map providers) {
+        final confined = <String, dynamic>{};
+        final home = await appPath.homeDirPath;
+        final directory = await appPath.getProviderDirPath(profileId, folder);
+        for (final MapEntry(:key, :value) in providers.entries) {
+          if (value is! Map) {
+            confined[key as String] = value;
+            continue;
+          }
+          final provider = Map<String, dynamic>.from(value);
+          if (provider['type'] == 'http') {
+            provider['path'] = join(
+              directory,
+              '$key@${provider['url']}'.toMd5(),
+            );
+          } else if ((provider['type'], provider['path']) case (
+            'file',
+            final String path,
+          )) {
+            final local = normalize(join(home, path));
+            if (!isWithin(home, local) ||
+                !isWithin(
+                  await Directory(home).resolveSymbolicLinks(),
+                  await File(local).resolveSymbolicLinks(),
+                )) {
+              throw CoreMethodException(
+                code: 'unsupported_profile',
+                message:
+                    '$section.$key must use a file inside the Concord data directory',
+              );
+            }
+            provider['path'] = local;
+          }
+          confined[key as String] = provider;
+        }
+        overlay[section] = confined;
+      }
+    }
+    if (state.addedRules.any((rule) => rule.customExit)) {
+      throw const CoreMethodException(
+        code: 'unsupported_profile',
+        message: 'Concord does not support app-managed custom rule exits yet',
+      );
+    }
+    final extraRules = state.addedRules.map((rule) => rule.rawValue).toList();
+    if (extraRules.isNotEmpty) overlay['rules'] = extraRules;
+    final yaml = await encodeYamlTask(overlay);
+    return (
+      yaml: yaml,
+      md5: '$profileId:${yaml.toMd5()}:${base.digest}'.toMd5(),
+      counts: (
+        groups: base.proxyGroups,
+        proxies: base.proxies,
+        rules: base.rules + extraRules.length,
+      ),
+      base: SetupBase(path: path, overlay: yaml),
     );
   }
 
@@ -1034,6 +1201,9 @@ class SetupAction extends _$SetupAction {
       return getProfile(setupState: state, patchConfig: realPatchConfig);
     }, title: 'build profile');
     final profileFailed = realProfile == null;
+    if (_core.isConcord && profile?.id != ref.read(currentProfileIdProvider)) {
+      return _SetupTaskResult.failed;
+    }
     final setupParams = _setupParams.copyWith(base: realProfile?.base);
     final inputs = switch (setupState) {
       final state? when !profileFailed => (
@@ -1118,6 +1288,11 @@ class SetupAction extends _$SetupAction {
           setupFailed = true;
           if (preloadInvoke != null) {
             handoffFailure = (e, s);
+          } else if (_core.isConcord) {
+            dialogs.showBanner(
+              userFacingErrorMessage(e, currentAppLocalizations),
+              level: BannerLevel.error,
+            );
           }
           rethrow;
         }

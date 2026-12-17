@@ -34,7 +34,7 @@ import 'package:flutter/foundation.dart' show compute, listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart'
-    show basename, basenameWithoutExtension, dirname, join;
+    show basename, basenameWithoutExtension, dirname, isWithin, join, normalize;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'actions/common.dart';

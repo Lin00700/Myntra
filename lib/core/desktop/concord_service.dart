@@ -1,11 +1,16 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:async/async.dart';
 import 'package:fl_clash/common/app_localizations.dart';
+import 'package:fl_clash/common/file.dart';
 import 'package:fl_clash/common/function.dart';
+import 'package:fl_clash/common/task.dart' show encodeYamlTask, lastMatchTarget;
 import 'package:fl_clash/common/yaml.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:path/path.dart' as p;
 
 import '../event.dart';
 import '../interface.dart';
@@ -25,8 +30,10 @@ final class ConcordService extends CoreHandlerInterface {
   late final StreamSubscription<DesktopCoreFailure> _crashes;
   Future<CoreLifecycleResult>? _closing;
   int? _initialized;
+  late String _home;
   bool _configured = false;
   int? _readyMixedPort;
+  String? _profilePath;
   final _engineCommands = SerialTaskScheduler();
   ConcordCapabilities? _capabilities;
 
@@ -57,6 +64,41 @@ final class ConcordService extends CoreHandlerInterface {
   }
 
   int? get _generation => _transport.connection?.generation;
+
+  Stream<Object?> proxyChanges() => StreamGroup.merge([
+    _rpc.watch('proxy.watch'),
+    events().where((event) => event['type'] == 'stateChanged'),
+  ]);
+
+  Future<Map<String, String>?> profileSelections(String path) =>
+      _engineCommands.run(() async {
+        final generation = _generation;
+        if (!_configured ||
+            _initialized != generation ||
+            _profilePath != path) {
+          return null;
+        }
+        final general = await call('config.general');
+        if (generation != _generation) return null;
+        return Map<String, String>.from(general['selections'] as Map);
+      });
+
+  Future<ChangeProxyResult> selectProfileProxy(
+    String path,
+    ChangeProxyParams params,
+  ) => _engineCommands.run(() async {
+    if (!_configured || _initialized != _generation || _profilePath != path) {
+      throw const CoreMethodException(
+        code: 'core_unavailable',
+        message: 'This Concord profile is not active',
+      );
+    }
+    final result = await call('proxy.select', {
+      'group': params.groupName,
+      'proxy': params.proxyName,
+    });
+    return ChangeProxyResult.fromJson(result);
+  });
 
   int? get readyMixedPort => _generation != null && _generation == _initialized
       ? _readyMixedPort
@@ -118,32 +160,78 @@ final class ConcordService extends CoreHandlerInterface {
     _configured = false;
     _readyMixedPort = null;
     _initialized = generation;
+    _profilePath = null;
+    _home = home;
     _capabilities = capabilities;
   }
 
-  Future<void> apply([ConcordJson params = const {}]) =>
-      _engineCommand((generation) async {
-        final wasRunning = _readyMixedPort != null;
-        _readyMixedPort = null;
-        _configured = false;
-        try {
-          await call('config.apply', params);
-          _requireGeneration(generation);
-          final general = await call('config.general');
-          _requireGeneration(generation);
-          if (general['fellBack'] == true) {
-            throw const CoreMethodException(
-              code: 'config_rejected',
-              message: 'Concord installed its refuse-all configuration',
+  Future<void> apply([ConcordJson params = const {}]) => _apply(params);
+
+  Future<void> _apply(ConcordJson params, {SetupBase? saved}) => _engineCommand(
+    (generation) async {
+      var wasRunning = _readyMixedPort != null;
+      _readyMixedPort = null;
+      _configured = false;
+      _profilePath = null;
+      try {
+        if (saved != null) {
+          wasRunning =
+              (await engineStates().first).phase == ConcordEnginePhase.running;
+          if (wasRunning) await call('engine.stop');
+          await _prepareWorkingConfig(saved, generation);
+        }
+        final result = await call('config.apply', params);
+        _requireGeneration(generation);
+        final general = await call('config.general');
+        _requireGeneration(generation);
+        if (general['fellBack'] == true) {
+          throw const CoreMethodException(
+            code: 'config_rejected',
+            message: 'Concord installed its refuse-all configuration',
+          );
+        }
+        if (saved != null) {
+          final warnings = (result['warnings'] as List).cast<ConcordJson>();
+          final unsupported = warnings.where(
+            (warning) => warning['level'] == 'warning',
+          );
+          if (unsupported.isNotEmpty) {
+            throw CoreMethodException(
+              code: 'unsupported_profile',
+              message: unsupported
+                  .map((warning) => '${warning['path']}: ${warning['message']}')
+                  .join('\n'),
             );
           }
-          if (wasRunning) await _publishReadyPort(generation, general);
-          _configured = true;
-        } catch (_) {
-          await _stopAfterFailure(generation);
-          rethrow;
+          if (wasRunning) await call('engine.start');
         }
-      });
+        if (wasRunning) await _publishReadyPort(generation, general);
+        _configured = true;
+        _profilePath = saved?.path;
+      } catch (_) {
+        await _stopAfterFailure(generation);
+        rethrow;
+      }
+    },
+  );
+
+  Future<void> _prepareWorkingConfig(SetupBase base, int generation) async {
+    final yaml = await _buildProfile(base);
+    final stage = await Directory(_home).createTemp('profile-apply-');
+    try {
+      final staged = await File(
+        p.join(stage.path, 'config.yaml'),
+      ).writeAsString(yaml);
+      if (await validate(staged.path) case final issue?) {
+        throw CoreMethodException(code: 'invalid_profile', message: issue);
+      }
+      _requireGeneration(generation);
+      await File(p.join(_home, 'config.yaml')).writeAsStringAtomically(yaml);
+      _requireGeneration(generation);
+    } finally {
+      await stage.delete(recursive: true);
+    }
+  }
 
   Future<void> startEngine() => _engineCommand((generation) async {
     if (!_configured || generation != _initialized) {
@@ -234,16 +322,27 @@ final class ConcordService extends CoreHandlerInterface {
         : issues.map((issue) => issue['message'] as String).join('\n');
   }
 
+  Future<String> _buildProfile(SetupBase base) async {
+    final result = await call('profile.build', {
+      'profile': {'path': base.path},
+      'overlay': loadPlainYaml(base.overlay) ?? <String, Object?>{},
+    });
+    final yaml = result['text'] as String;
+    final config = loadPlainYaml(yaml) as Map<String, dynamic>;
+    final rules = (config['rules'] as List? ?? const []).cast<String>();
+    if (lastMatchTarget(rules) != null) return yaml;
+    return encodeYamlTask({
+      ...config,
+      'rules': [...rules, 'MATCH,REJECT'],
+    });
+  }
+
   @override
   Future<void> setupConfig(SetupParams params) async {
-    final base = params.base;
-    final overlay = base == null ? null : loadPlainYaml(base.overlay);
-    await apply({
-      if (base != null) 'profile': {'path': base.path},
-      'overlay': ?overlay,
+    await _apply({
       'selection': params.selectedMap,
       'options': _options(params.options),
-    });
+    }, saved: params.base);
   }
 
   @override
@@ -320,6 +419,57 @@ final class ConcordService extends CoreHandlerInterface {
         return null;
       case CoreMethod.configValidate:
         return validate((arguments! as ConcordJson)['path'] as String);
+      case CoreMethod.configDecrypt:
+        final params = arguments! as ConcordJson;
+        return (await call('config.decrypt', {
+          'profile': {'path': params['path']},
+          'key': params['age-secret-key'],
+        }))['text'];
+      case CoreMethod.configRead:
+        return (await call('config.read', {'profile': arguments}))['config'];
+      case CoreMethod.profileBase:
+        final inspected = await call('profile.inspect', {'profile': arguments});
+        return {
+          ...inspected,
+          'match-rules': inspected['matchRules'],
+          'proxy-groups': inspected['proxyGroups'],
+        };
+      case CoreMethod.profileOutbounds:
+        final outbounds = await call('profile.outbounds', {
+          'profile': arguments,
+        });
+        return {
+          'proxies': outbounds['proxies'],
+          'proxy-groups': outbounds['proxyGroups'],
+        };
+      case CoreMethod.profileBuild:
+        return _buildProfile(SetupBase.fromJson(arguments! as ConcordJson));
+      case CoreMethod.profileClearEffect:
+        await call('profile.clearEffect', {
+          'profileId': (arguments! as ConcordJson)['profile-id'],
+        });
+        return null;
+      case CoreMethod.proxyList:
+        if (!_configured || _initialized != _generation) {
+          return {'all': <String>[], 'proxies': <String, dynamic>{}};
+        }
+        final snapshot = await call('proxy.groups');
+        return {
+          'all': snapshot['order'],
+          'proxies': <String, dynamic>{
+            for (final node in (snapshot['nodes'] as List).cast<ConcordJson>())
+              node['name'] as String: {
+                ...node,
+                'provider-name': node['provider'],
+              },
+            for (final group
+                in (snapshot['groups'] as List).cast<ConcordJson>())
+              group['name'] as String: {
+                ...group,
+                'type': group['type'] == 'Smart' ? 'URLTest' : group['type'],
+              },
+          },
+        };
       case CoreMethod.listenerStart:
         await startEngine();
         return null;

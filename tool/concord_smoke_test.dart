@@ -132,13 +132,10 @@ rules:
       expect(backend.readyMixedPort, port);
       await base.writeAsString('rules: [');
       await expectLater(
-        backend.setupConfig(
-          SetupParams(
-            base: SetupBase(path: base.path, overlay: ''),
-            selectedMap: const {},
-            options: options,
-          ),
-        ),
+        backend.apply({
+          'profile': {'path': base.path},
+          'overlay': <String, Object?>{},
+        }),
         throwsA(
           isA<ConcordRpcError>().having(
             (error) => error.fellBack,
@@ -160,6 +157,119 @@ rules:
       );
       expect(await backend.isInit, isFalse);
       expect(backend.capabilities, isNull);
+    },
+  );
+
+  test(
+    'saved YAML builds and runs with providers, rules and a saved pick',
+    () async {
+      final home = await Directory.systemTemp.createTemp('concord-profile-');
+      addTearDown(() => home.delete(recursive: true));
+      final backend = ConcordService(
+        const String.fromEnvironment('CONCORD_CORE'),
+      );
+      addTearDown(backend.close);
+      await backend.start();
+      await backend.initialize(home.path);
+      final port = await reserveLoopbackPort();
+      final path = p.join(home.path, 'saved.yaml');
+      await File(path).writeAsString('''
+proxies:
+  - {name: inline, type: direct}
+proxy-groups:
+  - {name: Pick, type: select, proxies: [inline, REJECT], use: [local]}
+proxy-providers:
+  local:
+    type: inline
+    payload:
+      - {name: provider-node, type: direct}
+rule-providers:
+  local:
+    type: inline
+    behavior: domain
+    payload: [example.test]
+sub-rules:
+  local: ['MATCH,Pick']
+rules:
+  - RULE-SET,local,Pick
+  - MATCH,REJECT
+''');
+      final inspected = await backend.getProfileBase(path);
+      expect(inspected.proxyGroups, 1);
+      expect(inspected.matchRules, ['MATCH,REJECT']);
+      final listeners = await reserveLoopbackPort();
+      final overlay = await File(path).readAsString();
+      final params = SetupParams(
+        base: SetupBase(
+          path: path,
+          overlay:
+              '''
+mixed-port: $port
+allow-lan: false
+tun: {enable: false}
+listeners:
+  - {name: local, type: http, listen: 127.0.0.1, port: $listeners}
+${overlay.substring(overlay.indexOf('proxy-providers:'), overlay.indexOf('sub-rules:'))}
+''',
+        ),
+        selectedMap: {'Pick': 'REJECT'},
+        options: const CoreOptions(testUrl: 'http://127.0.0.1/'),
+      );
+      await backend.setupConfig(params);
+      await backend.startListener();
+      expect(backend.readyMixedPort, port);
+      expect(await backend.profileSelections(path), {'Pick': 'REJECT'});
+      final groups = await backend.getProxies();
+      expect(groups.proxies['Pick'], containsPair('now', 'REJECT'));
+      expect(
+        groups.proxies['provider-node'],
+        containsPair('provider-name', 'local'),
+      );
+      final extra = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        listeners,
+      );
+      extra.destroy();
+      final watch = StreamIterator(backend.proxyChanges());
+      addTearDown(watch.cancel);
+      expect(await watch.moveNext(), isTrue);
+      final changed = await backend.selectProfileProxy(
+        path,
+        const ChangeProxyParams(groupName: 'Pick', proxyName: 'inline'),
+      );
+      expect(changed.changed, isTrue);
+      expect(
+        await watch.moveNext().timeout(const Duration(seconds: 3)),
+        isTrue,
+      );
+      expect(await backend.profileSelections(path), {'Pick': 'inline'});
+      final working = await File(
+        p.join(home.path, 'config.yaml'),
+      ).readAsString();
+      expect(working, contains('sub-rules:'));
+      expect(working, contains('rule-providers:'));
+      await File(path).writeAsString('''
+proxies:
+  - {name: unsupported, type: unimplemented-protocol}
+rules: ['MATCH,unsupported']
+''');
+      await expectLater(
+        backend.setupConfig(params),
+        throwsA(isA<CoreMethodException>()),
+      );
+      expect(backend.readyMixedPort, isNull);
+      await File(
+        path,
+      ).writeAsString('rules: ["DOMAIN,example.test,NOT-A-PROXY"]');
+      await expectLater(
+        backend.setupConfig(params),
+        throwsA(isA<CoreMethodException>()),
+      );
+      expect(backend.readyMixedPort, isNull);
+      await expectLater(
+        backend.startListener(),
+        throwsA(isA<CoreMethodException>()),
+      );
     },
   );
   test('Concord reports a blocked listener as a fault, not readiness', () async {
