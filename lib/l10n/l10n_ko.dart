@@ -4412,6 +4412,21 @@ class AppLocalizationsKo extends AppLocalizations {
   String get disconnect => '연결 해제';
 
   @override
+  String get concordDisconnecting => '연결 해제 중…';
+
+  @override
+  String get concordConnectionFailed => 'Concord가 작업을 완료하지 못했습니다.';
+
+  @override
+  String get concordSessionEnded => 'Concord 세션이 예기치 않게 종료되었습니다.';
+
+  @override
+  String get concordFixtureMode => '합성 개발 데이터 — 네트워크 트래픽 없음';
+
+  @override
+  String get concordManualProxyOnly => '프록시를 수동으로 설정한 앱만 지원됩니다. 종료 후 다시 가져오세요.';
+
+  @override
   String exitAddress(String address) {
     return '출구 $address';
   }

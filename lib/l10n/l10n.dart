@@ -7962,6 +7962,36 @@ abstract class AppLocalizations {
   /// **'Disconnect'**
   String get disconnect;
 
+  /// No description provided for @concordDisconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnecting…'**
+  String get concordDisconnecting;
+
+  /// No description provided for @concordConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord could not complete the operation.'**
+  String get concordConnectionFailed;
+
+  /// No description provided for @concordSessionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'The Concord session ended unexpectedly.'**
+  String get concordSessionEnded;
+
+  /// No description provided for @concordFixtureMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Synthetic development data — no network traffic'**
+  String get concordFixtureMode;
+
+  /// No description provided for @concordManualProxyOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only apps configured to use the proxy manually are supported. Import again after quitting.'**
+  String get concordManualProxyOnly;
+
   /// No description provided for @exitAddress.
   ///
   /// In en, this message translates to:

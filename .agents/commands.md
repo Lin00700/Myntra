@@ -111,6 +111,38 @@ flutter run --dart-define-from-file=env.json --dart-define=SAFE_MODE=true
 `status_4` bug icon with a menu of only show and exit and no traffic title, and the settings keep their values, so
 nothing has to be flipped back before a normal run. See the safe mode section of `architecture.md` for the owners that consult the flag.
 
+### Concord Desktop Preview
+
+The standalone Linux, Windows and macOS screen uses `lib/main_concord.dart` in a safe-mode Debug build.
+Use the native packaging targets once the respective packaging changes are present:
+
+- Linux: `make run-concord`.
+- Windows (`concord` flavor): run `.\tool\concord_windows.ps1 -SmokeTest` in native PowerShell,
+  then unpack the development ZIP and run `Myntra.exe`.
+- macOS (Concord Debug configuration): run `make concord-macos-test`, then open
+  `build/macos/Build/Products/Debug/Myntra Concord Dev.app`.
+
+For a UI-only fixture, use `flutter test test/main_concord_test.dart` or build the preview with
+`--dart-define=CONCORD_FIXTURES=true` in addition to the platform's normal Concord build settings.
+Fixture mode has its own in-memory profile and node names. It does not open a file picker, start Concord,
+listen on a port, or read or write application profiles. Disconnecting and reconnecting resets the fixture.
+
+Without `CONCORD_FIXTURES`, the screen imports inline YAML proxy nodes and uses the pinned upstream
+Concord executable when you select **Connect**. For local development, set `--dart-define=CONCORD_CORE=<absolute-path>`
+to your Concord executable; otherwise the app looks next to its own executable for `concord.exe` on Windows or
+`concord` on macOS and Linux.
+
+The bundled macOS executable accepts `--check-loopback` without initializing the Flutter window.
+The Windows packaging smoke test passes the bundled `concord.exe` as `CONCORD_CORE` to
+`tool/concord_smoke_test.dart`. Both check paths use local loopback fixtures; neither uses `CONCORD_FIXTURES`.
+
+In the real preview, choose **Import from link**, paste a share link such as
+`socks5://127.0.0.1:1080#Local`, confirm, then select **Connect**. The pinned Concord core
+decodes the links locally. Imports last only for the current app session; reselect the YAML
+or paste the links again after exit. The preview never changes the original YAML or opens the
+normal app's preferences or database. Only apps configured manually to use the local proxy
+send traffic through Concord.
+
 ## Code Generation
 
 Run code generation after modifying models, providers, or database schema:

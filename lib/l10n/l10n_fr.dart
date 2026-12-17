@@ -4602,6 +4602,25 @@ class AppLocalizationsFr extends AppLocalizations {
   String get disconnect => 'Se déconnecter';
 
   @override
+  String get concordDisconnecting => 'Déconnexion…';
+
+  @override
+  String get concordConnectionFailed =>
+      'Concord n’a pas pu terminer l’opération.';
+
+  @override
+  String get concordSessionEnded =>
+      'La session Concord s’est terminée de façon inattendue.';
+
+  @override
+  String get concordFixtureMode =>
+      'Données de développement simulées — aucun trafic réseau';
+
+  @override
+  String get concordManualProxyOnly =>
+      'Seules les applications dont le proxy est configuré manuellement sont prises en charge. Réimportez après avoir quitté.';
+
+  @override
   String exitAddress(String address) {
     return 'Sortie $address';
   }
