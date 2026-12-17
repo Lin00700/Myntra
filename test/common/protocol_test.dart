@@ -46,5 +46,19 @@ void main() {
 
       expect(plan.exec, r'"/opt/my \"apps\"/\$HOME/100%%/Fl\`Clash\\bin" %u');
     });
+
+    test('Concord uses a different desktop entry and only its own scheme', () {
+      const concord = LinuxProtocolRegistrationPlan(
+        schemes: concordProtocolSchemes,
+        executable: '/opt/concord',
+        applicationsDir: '/tmp',
+      );
+      expect(concord.desktopPath, isNot(plan.desktopPath));
+      expect(concord.xdgMimeArguments, [
+        'default',
+        'myntra-concord-url-handler.desktop',
+        'x-scheme-handler/myntra-concord',
+      ]);
+    });
   });
 }
