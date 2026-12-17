@@ -41,9 +41,9 @@ void main() {
     addTearDown(backend.close);
     await backend.start();
     await backend.initialize(home.path);
-    final decoded = await CoreController.test(
-      backend,
-    ).decodeShareLinks(['socks5://127.0.0.1:1080#Local']);
+    final decoded = await backend.decodeShareLinks([
+      'socks5://127.0.0.1:1080#Local',
+    ]);
     expect(decoded.single.single, containsPair('type', 'socks5'));
     expect(decoded.single.single, containsPair('name', 'Local'));
   });
