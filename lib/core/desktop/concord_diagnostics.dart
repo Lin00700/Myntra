@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:collection';
 
 import 'package:fl_clash/core/event.dart';
+import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
+import 'concord_core_handler.dart';
 import 'concord_mappers.dart';
 import 'concord_rpc.dart';
 
@@ -55,6 +57,16 @@ final class ConcordTelemetryBridge {
   int get droppedLogs => _droppedLogs;
   int get droppedDns => _droppedDns;
   RouteSnapshot get latestRoute => _routeSnapshot;
+
+  bool handlesMethod(CoreMethod method) =>
+      concordTelemetryMethods.contains(method);
+
+  Future<Object?> invokeMethod(CoreMethod method, [Object? arguments]) =>
+      dispatchConcordTelemetryMethod(
+        this,
+        method: method,
+        arguments: arguments,
+      );
 
   Future<void> start() async {
     if (_started || _closed) {
