@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:collection';
 
 import 'package:fl_clash/core/event.dart';
@@ -202,7 +203,12 @@ final class ConcordTelemetryBridge {
         if (info.isActive) {
           _activeConnections[info.id] = info;
         }
-        _emit(CoreEvent(type: CoreEventType.request, data: info.toJson()));
+        _emit(
+          CoreEvent(
+            type: CoreEventType.request,
+            data: jsonDecode(jsonEncode(info.toJson())),
+          ),
+        );
       }
     }
 

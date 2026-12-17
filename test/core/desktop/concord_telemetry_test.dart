@@ -418,9 +418,20 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       expect(bridge.getConnectionCount(), 0);
-      expect(events.any((e) => e.type == CoreEventType.request), isTrue);
+      final requestEvent = events.firstWhere(
+        (e) => e.type == CoreEventType.request,
+      );
+      final decodedRequest = TrackerInfo.fromJson(
+        Map<String, dynamic>.from(requestEvent.data as Map),
+      );
+      expect(decodedRequest.metadata.host, 'failed.example');
+      expect(decodedRequest.failure?.kind, ConnectionFailureKind.timeout);
       expect(events.any((e) => e.type == CoreEventType.requestTraffic), isTrue);
-      expect(events.any((e) => e.type == CoreEventType.dns), isTrue);
+      final dnsEvent = events.firstWhere((e) => e.type == CoreEventType.dns);
+      final decodedDns = DnsQuery.fromJson(
+        Map<String, dynamic>.from(dnsEvent.data as Map),
+      );
+      expect(decodedDns.domain, 'example.com');
       expect(events.any((e) => e.type == CoreEventType.geoUpdate), isTrue);
       expect(
         events.any((e) => e.type == CoreEventType.loaded && e.data == 'corp'),

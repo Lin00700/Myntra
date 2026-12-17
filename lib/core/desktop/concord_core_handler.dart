@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/models/models.dart';
 
@@ -46,14 +48,18 @@ Future<Object?> dispatchConcordTelemetryMethod(
     case CoreMethod.coreMemory:
       return (await bridge.getMemoryStats()).toJson();
     case CoreMethod.proxyList:
-      return (await bridge.getProxies()).toJson();
+      return jsonDecode(jsonEncode((await bridge.getProxies()).toJson()));
     case CoreMethod.providerList:
       final providers = await bridge.getExternalProviders();
-      return [for (final provider in providers) provider.toJson()];
+      return jsonDecode(
+        jsonEncode([for (final provider in providers) provider.toJson()]),
+      );
     case CoreMethod.providerGet:
       final name = _argString(arguments, 'name') ?? arguments as String? ?? '';
       final provider = await bridge.getExternalProvider(name);
-      return provider?.toJson();
+      return provider == null
+          ? null
+          : jsonDecode(jsonEncode(provider.toJson()));
     case CoreMethod.providerUpdate:
       final name = _argString(arguments, 'name') ?? arguments as String? ?? '';
       await bridge.updateExternalProvider(name);
@@ -78,11 +84,13 @@ Future<Object?> dispatchConcordTelemetryMethod(
         for (final entry in nodes.entries) entry.key: entry.value.toJson(),
       };
     case CoreMethod.connectionList:
-      return {
-        'connections': [
-          for (final conn in bridge.getConnections()) conn.toJson(),
-        ],
-      };
+      return jsonDecode(
+        jsonEncode({
+          'connections': [
+            for (final conn in bridge.getConnections()) conn.toJson(),
+          ],
+        }),
+      );
     case CoreMethod.connectionCount:
       return bridge.getConnectionCount();
     case CoreMethod.connectionClose:
