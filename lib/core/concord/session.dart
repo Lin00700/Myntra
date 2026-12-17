@@ -38,7 +38,6 @@ final class ConcordPolicySession {
   final int mixedPort;
   final String _sourceYaml;
   final ConcordPolicyOptions _baseOptions;
-  final bool _ownsHomeDir;
 
   int _id = 0;
   Future<void>? _closing;
@@ -50,7 +49,6 @@ final class ConcordPolicySession {
   ConcordPolicySession._({
     required Socket socket,
     required this.home,
-    required bool ownsHomeDir,
     required CoreProcessLease lease,
     required this.exitCode,
     required this.mixedPort,
@@ -58,7 +56,6 @@ final class ConcordPolicySession {
     required ConcordPolicyOptions baseOptions,
     required ConcordBuiltPolicy policy,
   }) : _socket = socket,
-       _ownsHomeDir = ownsHomeDir,
        _lease = lease,
        _input = ChunkedStreamReader<int>(socket),
        _sourceYaml = sourceYaml,
@@ -87,12 +84,7 @@ final class ConcordPolicySession {
     Map<String, String> selectedGroups = const {},
     bool enableDns = false,
   }) async {
-    final ownsHomeDir = homeDir == null;
-    final home =
-        homeDir ?? await Directory.systemTemp.createTemp('myntra-concord-');
-    if (!await home.exists()) {
-      await home.create(recursive: true);
-    }
+    final home = await Directory.systemTemp.createTemp('myntra-concord-');
     CoreProcessLease? lease;
     Socket? socket;
     try {
@@ -120,6 +112,13 @@ final class ConcordPolicySession {
         enableDns: enableDns,
       );
       final built = buildConcordPolicy(sourceYaml, baseOptions);
+      if (homeDir != null) {
+        await _stageLocalProviders(
+          built.config,
+          sourceDir: homeDir,
+          targetHome: home,
+        );
+      }
 
       final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       try {
@@ -135,7 +134,6 @@ final class ConcordPolicySession {
         final session = ConcordPolicySession._(
           socket: socket,
           home: home,
-          ownsHomeDir: ownsHomeDir,
           lease: lease,
           exitCode: process.exitCode,
           mixedPort: port,
@@ -159,7 +157,7 @@ final class ConcordPolicySession {
       }
     } catch (_) {
       socket?.destroy();
-      await _release(home, lease, deleteHome: ownsHomeDir);
+      await _release(home, lease);
       rethrow;
     }
   }
@@ -171,7 +169,7 @@ final class ConcordPolicySession {
     try {
       await _input.cancel();
     } finally {
-      await _release(home, _lease, deleteHome: _ownsHomeDir);
+      await _release(home, _lease);
     }
   }
 
@@ -483,17 +481,45 @@ Future<int> _reserveLoopbackPort() async {
   return port;
 }
 
-Future<void> _release(
-  Directory home,
-  CoreProcessLease? lease, {
-  required bool deleteHome,
+Future<void> _stageLocalProviders(
+  Map<String, dynamic> config, {
+  required Directory sourceDir,
+  required Directory targetHome,
 }) async {
+  final sourceRoot = sourceDir.absolute.uri;
+  final targetRoot = targetHome.absolute.uri;
+  for (final sectionKey in const ['proxy-providers', 'rule-providers']) {
+    final section = config[sectionKey];
+    if (section is! Map) continue;
+    for (final value in section.values) {
+      if (value is! Map) continue;
+      final relPath = value['path'];
+      if (relPath is! String || relPath.trim().isEmpty) continue;
+      final normalized = relPath.replaceAll('\\', '/');
+      if (normalized.startsWith('/') ||
+          RegExp(r'^[A-Za-z]:').hasMatch(normalized)) {
+        continue;
+      }
+      final srcUri = sourceRoot.resolve(normalized);
+      if (!srcUri.path.startsWith(sourceRoot.path)) continue;
+      final srcFile = File.fromUri(srcUri);
+      if (!await srcFile.exists()) continue;
+      final dstUri = targetRoot.resolve(normalized);
+      if (!dstUri.path.startsWith(targetRoot.path)) continue;
+      final dstFile = File.fromUri(dstUri);
+      await dstFile.parent.create(recursive: true);
+      await srcFile.copy(dstFile.path);
+    }
+  }
+}
+
+Future<void> _release(Directory home, CoreProcessLease? lease) async {
   try {
     if (lease != null && !(await lease.stop(_rpcTimeout)).exitConfirmed) {
       throw StateError('Concord did not stop');
     }
   } finally {
-    if (deleteHome && await home.exists()) {
+    if (await home.exists()) {
       await home.delete(recursive: true);
     }
   }

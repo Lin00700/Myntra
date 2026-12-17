@@ -455,6 +455,8 @@ proxies:
         final homeDir = await Directory.systemTemp.createTemp(
           'myntra-profile-home-',
         );
+        final originalConfig = File('${homeDir.path}/config.yaml');
+        await originalConfig.writeAsString('# user original config\n');
         await File('${homeDir.path}/sub.yaml').writeAsString('''
 proxies:
   - {name: ProvNode1, type: http, server: 127.0.0.1, port: ${proxyB.port}}
@@ -569,6 +571,7 @@ rules:
         } finally {
           await session.close();
           expect(homeDir.existsSync(), isTrue);
+          expect(originalConfig.readAsStringSync(), '# user original config\n');
           await homeDir.delete(recursive: true);
           await proxyA.close();
           await proxyB.close();
