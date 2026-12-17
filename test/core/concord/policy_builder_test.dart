@@ -213,10 +213,7 @@ proxy-providers:
 
         final providers =
             built.config['proxy-providers'] as Map<String, dynamic>;
-        expect(
-          (providers['remote-sub'] as Map).containsKey('proxy'),
-          isFalse,
-        );
+        expect((providers['remote-sub'] as Map).containsKey('proxy'), isFalse);
       },
     );
 

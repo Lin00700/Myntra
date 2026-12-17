@@ -38,6 +38,7 @@ final class ConcordPolicySession {
   final int mixedPort;
   final String _sourceYaml;
   final ConcordPolicyOptions _baseOptions;
+  final bool _ownsHomeDir;
 
   int _id = 0;
   Future<void>? _closing;
@@ -49,6 +50,7 @@ final class ConcordPolicySession {
   ConcordPolicySession._({
     required Socket socket,
     required this.home,
+    required bool ownsHomeDir,
     required CoreProcessLease lease,
     required this.exitCode,
     required this.mixedPort,
@@ -56,6 +58,7 @@ final class ConcordPolicySession {
     required ConcordPolicyOptions baseOptions,
     required ConcordBuiltPolicy policy,
   }) : _socket = socket,
+       _ownsHomeDir = ownsHomeDir,
        _lease = lease,
        _input = ChunkedStreamReader<int>(socket),
        _sourceYaml = sourceYaml,
@@ -75,6 +78,7 @@ final class ConcordPolicySession {
   static Future<ConcordPolicySession> start({
     required String executable,
     required String sourceYaml,
+    Directory? homeDir,
     ConcordRoutingMode routingMode = ConcordRoutingMode.global,
     bool includeLanRules = true,
     bool lanRejected = true,
@@ -83,7 +87,12 @@ final class ConcordPolicySession {
     Map<String, String> selectedGroups = const {},
     bool enableDns = false,
   }) async {
-    final home = await Directory.systemTemp.createTemp('myntra-concord-');
+    final ownsHomeDir = homeDir == null;
+    final home =
+        homeDir ?? await Directory.systemTemp.createTemp('myntra-concord-');
+    if (!await home.exists()) {
+      await home.create(recursive: true);
+    }
     CoreProcessLease? lease;
     Socket? socket;
     try {
@@ -126,6 +135,7 @@ final class ConcordPolicySession {
         final session = ConcordPolicySession._(
           socket: socket,
           home: home,
+          ownsHomeDir: ownsHomeDir,
           lease: lease,
           exitCode: process.exitCode,
           mixedPort: port,
@@ -149,7 +159,7 @@ final class ConcordPolicySession {
       }
     } catch (_) {
       socket?.destroy();
-      await _release(home, lease);
+      await _release(home, lease, deleteHome: ownsHomeDir);
       rethrow;
     }
   }
@@ -161,7 +171,7 @@ final class ConcordPolicySession {
     try {
       await _input.cancel();
     } finally {
-      await _release(home, _lease);
+      await _release(home, _lease, deleteHome: _ownsHomeDir);
     }
   }
 
@@ -473,13 +483,17 @@ Future<int> _reserveLoopbackPort() async {
   return port;
 }
 
-Future<void> _release(Directory home, CoreProcessLease? lease) async {
+Future<void> _release(
+  Directory home,
+  CoreProcessLease? lease, {
+  required bool deleteHome,
+}) async {
   try {
     if (lease != null && !(await lease.stop(_rpcTimeout)).exitConfirmed) {
       throw StateError('Concord did not stop');
     }
   } finally {
-    if (await home.exists()) {
+    if (deleteHome && await home.exists()) {
       await home.delete(recursive: true);
     }
   }

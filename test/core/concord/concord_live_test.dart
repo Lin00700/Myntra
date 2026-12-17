@@ -452,6 +452,14 @@ proxies:
         final proxyA = await _MockHttpProxy.start();
         final proxyB = await _MockHttpProxy.start();
 
+        final homeDir = await Directory.systemTemp.createTemp(
+          'myntra-profile-home-',
+        );
+        await File('${homeDir.path}/sub.yaml').writeAsString('''
+proxies:
+  - {name: ProvNode1, type: http, server: 127.0.0.1, port: ${proxyB.port}}
+''');
+
         final yaml =
             '''
 proxies:
@@ -461,8 +469,6 @@ proxy-providers:
   local-sub:
     type: file
     path: ./sub.yaml
-    payload:
-      - {name: ProvNode1, type: http, server: 127.0.0.1, port: ${proxyB.port}}
 proxy-groups:
   - {name: StreamGroup, type: select, proxies: [NodeB]}
 rules:
@@ -474,6 +480,7 @@ rules:
         final session = await ConcordPolicySession.start(
           executable: concordExe!,
           sourceYaml: yaml,
+          homeDir: homeDir,
           includeLanRules: false,
           geodataSourceDir: geodataDir.existsSync() ? geodataDir : null,
         );
@@ -561,6 +568,8 @@ rules:
           );
         } finally {
           await session.close();
+          expect(homeDir.existsSync(), isTrue);
+          await homeDir.delete(recursive: true);
           await proxyA.close();
           await proxyB.close();
           await origin.close(force: true);
