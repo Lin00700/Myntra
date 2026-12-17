@@ -26,7 +26,7 @@ COMMENT_FILES = $(or $(FILES),$(shell git diff HEAD --name-only --diff-filter=d;
 	rust-check changelog-verify check \
 	core-check core-test \
 	package package-android package-windows package-macos package-linux package-dry manifest \
-	run concord-core concord-test concord-linux concord-macos concord-macos-test run-concord release-plan clean clean-core
+	run concord-core concord-helper concord-test concord-linux concord-macos concord-macos-test run-concord release-plan clean clean-core
 
 help: ## List every target and variable
 	@awk 'BEGIN { FS = ":.*## " } \
@@ -173,13 +173,16 @@ CONCORD_MACOS_APP := build/macos/Build/Products/Debug/$(CONCORD_MACOS_NAME).app
 concord-core: ## Build the pinned Concord desktop core for local validation
 	cd concord && CARGO_PROFILE_DEV_DEBUG=0 cargo +1.100.0 build --locked -p concord-desktop
 
+concord-helper: ## Build the macOS Helper that runs the Concord TUN and kill switch
+	CORE_NAME=concord $(CARGO) build --locked --manifest-path services/helper/Cargo.toml --target-dir build/concord-helper
+
 concord-test: concord-core ## Check profiles, loopback forwarding and failure after Concord exits
 	flutter test --dart-define=SAFE_MODE=true --dart-define="CONCORD_CORE=$(CURDIR)/concord/target/debug/concord" tool/concord_smoke_test.dart
 
 concord-linux: concord-core ## Build the standalone Linux debug bundle
 	flutter build linux --debug --dart-define=SAFE_MODE=true -t lib/main_concord.dart
 
-concord-macos: concord-core ## Build the standalone macOS debug app
+concord-macos: concord-core concord-helper ## Build the standalone macOS debug app
 	XCODE_XCCONFIG_FILE="$(CURDIR)/macos/Runner/Configs/Concord.xcconfig" \
 		flutter build macos --debug --dart-define=SAFE_MODE=true -t lib/main_concord.dart
 

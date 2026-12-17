@@ -58,9 +58,12 @@ if(FLUTTER_APP_FLAVOR STREQUAL "concord")
     message(FATAL_ERROR "The concord flavor requires lib/main_concord.dart")
   endif()
   file(TO_CMAKE_PATH "$ENV{MYNTRA_CONCORD_EXE}" CONCORD_EXE)
-  if(NOT EXISTS "${CONCORD_EXE}" OR IS_DIRECTORY "${CONCORD_EXE}")
-    message(FATAL_ERROR "Build the Windows Concord bundle with tool/concord_windows.ps1")
-  endif()
+  file(TO_CMAKE_PATH "$ENV{MYNTRA_CONCORD_HELPER}" CONCORD_HELPER)
+  foreach(program IN ITEMS "${CONCORD_EXE}" "${CONCORD_HELPER}")
+    if(NOT EXISTS "${program}" OR IS_DIRECTORY "${program}")
+      message(FATAL_ERROR "Build the Windows Concord bundle with tool/concord_windows.ps1")
+    endif()
+  endforeach()
 elseif("${FLUTTER_ENV}" MATCHES "${CONCORD_TARGET_PATTERN}")
   message(FATAL_ERROR "Build the Windows Concord bundle with tool/concord_windows.ps1")
 endif()
@@ -149,6 +152,11 @@ if(FLUTTER_APP_FLAVOR STREQUAL "concord")
   install(PROGRAMS "${CONCORD_EXE}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     RENAME "concord.exe"
+    CONFIGURATIONS Debug Release
+    COMPONENT Runtime)
+  install(PROGRAMS "${CONCORD_HELPER}"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    RENAME "MyntraConcordHelper.exe"
     CONFIGURATIONS Debug Release
     COMPONENT Runtime)
   install(FILES

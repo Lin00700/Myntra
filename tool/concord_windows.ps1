@@ -47,11 +47,16 @@ $target = Join-Path $concord 'target'
 $buildDir = if ($Release) { 'build/concord-release' } else { 'build/concord-dev' }
 $configuration = if ($Release) { 'Release' } else { 'Debug' }
 $exe = Join-Path $target "$triple/$($configuration.ToLowerInvariant())/concord.exe"
+$helperTarget = Join-Path $root 'build/concord-helper'
+$helper = Join-Path $helperTarget "$triple/$($configuration.ToLowerInvariant())/helper.exe"
 $bundle = Join-Path $root "$buildDir/windows/$arch/concord/runner/$configuration"
 $packagedExe = Join-Path $bundle 'concord.exe'
 $pubspec = Join-Path $root 'pubspec.yaml'
 $previousAppData = $env:APPDATA
 $previousExe = $env:MYNTRA_CONCORD_EXE
+$previousHelper = $env:MYNTRA_CONCORD_HELPER
+$previousCoreName = $env:CORE_NAME
+$previousCoreHash = $env:CORE_SHA256
 $previousOffline = $env:CARGO_NET_OFFLINE
 
 Push-Location $root
@@ -72,6 +77,15 @@ try {
         Pop-Location
     }
 
+    # The service only runs the Core this Helper was built beside.
+    $env:CORE_NAME = 'concord.exe'
+    $env:CORE_SHA256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    $helperArgs = @('run', '1.100.0', 'cargo', 'build', '--locked',
+        '--manifest-path', 'services/helper/Cargo.toml', '--features', 'windows-service',
+        '--target', $triple, '--target-dir', $helperTarget)
+    if ($Release) { $helperArgs += '--release' }
+    Invoke-Checked rustup $helperArgs
+
     $original = [IO.File]::ReadAllBytes($pubspec)
     $pubspecText = [IO.File]::ReadAllText($pubspec)
     $setupDefine = [regex]'(?m)^(    setup:\r?\n      build_assets: )(true|false)(\r?$)'
@@ -90,6 +104,7 @@ try {
         Invoke-Checked flutter @('--suppress-analytics', '--no-version-check', 'config',
             "--build-dir=$buildDir")
         $env:MYNTRA_CONCORD_EXE = $exe
+        $env:MYNTRA_CONCORD_HELPER = $helper
         $flutterArgs = @('--suppress-analytics', '--no-version-check', 'build', 'windows',
             '--no-pub', '--flavor=concord', '--target=lib/main_concord.dart')
         if ($Release) {
@@ -102,7 +117,8 @@ try {
 
         $runner = if ($Release) { 'Myntra Concord.exe' } else { 'Myntra.exe' }
         $dartCode = if ($Release) { 'data/app.so' } else { 'data/flutter_assets/kernel_blob.bin' }
-        foreach ($file in @($runner, 'concord.exe', 'flutter_windows.dll', 'rust_api.dll',
+        foreach ($file in @($runner, 'concord.exe', 'MyntraConcordHelper.exe',
+                'flutter_windows.dll', 'rust_api.dll',
                 'data/icudtl.dat', 'geodata/cn_domain.mrs', 'geodata/cn_ip.mrs', $dartCode)) {
             if (-not (Test-Path -LiteralPath (Join-Path $bundle $file) -PathType Leaf)) {
                 throw "Missing from the Concord bundle: $file"
@@ -141,6 +157,9 @@ try {
 } finally {
     $env:APPDATA = $previousAppData
     $env:MYNTRA_CONCORD_EXE = $previousExe
+    $env:MYNTRA_CONCORD_HELPER = $previousHelper
+    $env:CORE_NAME = $previousCoreName
+    $env:CORE_SHA256 = $previousCoreHash
     $env:CARGO_NET_OFFLINE = $previousOffline
     Pop-Location
 }

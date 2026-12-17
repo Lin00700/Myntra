@@ -27,6 +27,8 @@ void main() {
     expect(runtime![1], contains('RENAME "concord.exe"'));
     expect(runtime[1], contains('CONFIGURATIONS Debug'));
     expect(runtime[1], contains('CONFIGURATIONS Debug Release'));
+    expect(runtime[1], contains('RENAME "MyntraConcordHelper.exe"'));
+    expect(build, contains(r'$env:CORE_SHA256 = (Get-FileHash'));
     for (final legacy in [
       'MyntraCore.exe',
       'MyntraHelperService.exe',
@@ -43,6 +45,7 @@ void main() {
     const payload = [
       'Myntra Concord.exe',
       'concord.exe',
+      'MyntraConcordHelper.exe',
       'geodata/cn_domain.mrs',
       'geodata/cn_ip.mrs',
     ];
@@ -110,6 +113,28 @@ void main() {
       contains('ResultCode) then\n  begin\n    if ResultCode <> 0 then'),
     );
     expect(uninstall, contains('; exit 0'));
+  });
+
+  test('Concord updates and removes its Helper service, not the other one', () {
+    final script = File('windows/packaging/exe/concord.iss').readAsStringSync();
+    expect(
+      script,
+      contains("ExpandConstant('{app}\\MyntraConcordHelper.exe')"),
+    );
+    final prepare = script.split('function PrepareToInstall').last;
+    expect(
+      prepare.indexOf('ReadHelperOwnerSid;'),
+      lessThan(prepare.indexOf("RunHelper('uninstall')")),
+    );
+    final uninstall = script.split('procedure CurUninstallStepChanged').last;
+    expect(
+      uninstall,
+      stringContainsInOrder([
+        "RunHelper('uninstall')",
+        'RegKeyExists(HKLM, StandardServiceKey)',
+        "RunHelper('--release-kill-switch')",
+      ]),
+    );
   });
 
   group('Linux packaging teardown', () {
