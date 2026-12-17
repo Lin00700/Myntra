@@ -231,9 +231,13 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
       );
       return;
     }
-    final newScript =
-        await (script?.copyWith(label: label) ?? Script.create(label: label))
-            .save(await content.readText());
+    final draft = script?.copyWith(label: label) ?? Script.create(label: label);
+    final newScript = await globalState.safeRun(
+      () async => draft.save(await content.readText()),
+    );
+    if (newScript == null) {
+      return;
+    }
     _scriptsAction.putScript(newScript);
     if (mounted) {
       Navigator.of(context).pop();
