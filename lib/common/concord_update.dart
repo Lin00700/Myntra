@@ -1,0 +1,255 @@
+import 'dart:ffi';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:fl_clash/common/app_update.dart';
+import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/macos_update.dart';
+import 'package:fl_clash/common/release_asset.dart';
+import 'package:fl_clash/common/release_signature.dart';
+import 'package:fl_clash/common/release_version.dart';
+import 'package:fl_clash/common/request.dart';
+import 'package:fl_clash/common/system.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+const _testFeed = String.fromEnvironment('CONCORD_UPDATE_TEST_FEED');
+const _testKey = String.fromEnvironment('CONCORD_UPDATE_TEST_KEY');
+
+String? newestConcordTag(
+  Iterable<dynamic> releases, {
+  required UpdateChannel channel,
+  required SelfUpdateAsset asset,
+}) {
+  final tags = [
+    for (final release in releases)
+      if (release
+          case {
+            'draft': false,
+            'prerelease': final bool prerelease,
+            'tag_name': final String tag,
+            'assets': final List<dynamic> files,
+          }
+          when isConcordReleaseTag(tag) &&
+              ReleaseVersion.tryParse(tag)?.isPrerelease == prerelease &&
+              (channel == UpdateChannel.pre || !prerelease))
+        if ({
+          for (final file in files)
+            if (file case {'name': final String name}) name,
+        }.containsAll([
+          updateAssetName(tag, asset),
+          updateChecksumsName(tag),
+          updateSignatureName(tag),
+        ]))
+          tag,
+  ];
+  return releaseTagsNewestFirst(tags, ReleaseLine.concord).firstOrNull;
+}
+
+Future<bool> startConcordWindowsUpdate({
+  required bool Function() launch,
+  required Future<void> Function() recordPrevious,
+}) async {
+  if (!launch()) return false;
+  await recordPrevious();
+  return true;
+}
+
+class ConcordUpdates {
+  ConcordUpdates(this.installedTag, {Request? client, Uri? testFeed})
+    : _request = client ?? Request(),
+      _testFeedUri = testFeed;
+
+  static ConcordUpdates? forBuild() {
+    final tag = builtReleaseTag;
+    if (!const bool.fromEnvironment('CONCORD_RELEASE') ||
+        tag == null ||
+        !isConcordReleaseTag(tag)) {
+      return null;
+    }
+    Uri? feed;
+    if (_testFeed.isNotEmpty || _testKey.isNotEmpty) {
+      feed = Uri.parse(_testFeed);
+      if (!isConcordTestFeed(feed) || _testKey.isEmpty) {
+        throw const FormatException('Invalid Concord update test settings');
+      }
+    }
+    return ConcordUpdates(
+      tag,
+      client: Request(
+        updatePublicKey: feed == null ? updateSigningPublicKey : _testKey,
+      ),
+      testFeed: feed,
+    );
+  }
+
+  final String installedTag;
+  final Request _request;
+  final Uri? _testFeedUri;
+  final _macos = switch (macosAppUpdate) {
+    final app? => MacosAppUpdate(
+      app.bundle,
+      expectedBundleId: 'io.github.link2theworld.myntra.concord',
+    ),
+    null => null,
+  };
+
+  SelfUpdateAsset? get _asset => selfUpdateAssetFor(
+    Abi.current(),
+    replaceable: Platform.isWindows
+        ? isInstalledWindowsBuild
+        : _macos?.canReplace ?? false,
+  );
+
+  bool get canInstall => _asset != null;
+  bool get canInstallUnattended => _macos?.canReplace ?? false;
+
+  Future<Directory> get _root async {
+    final data = await getApplicationSupportDirectory();
+    return Directory(
+      p.join(data.path, 'concord-updates'),
+    ).create(recursive: true);
+  }
+
+  Future<File> _file(String name) async =>
+      File(p.join((await _root).path, name));
+
+  Future<String> get _retain async =>
+      p.join((await _root).path, 'previous-app');
+
+  Future<String?> _read(String name) async {
+    final file = await _file(name);
+    return await file.exists() ? (await file.readAsString()).trim() : null;
+  }
+
+  Future<void> _write(String name, String value) async {
+    await (await _file(name)).writeAsString(value, flush: true);
+  }
+
+  Future<(UpdateChannel, bool)> settings() async => (
+    UpdateChannel.values.asNameMap()[await _read('channel')] ??
+        (ReleaseVersion.tryParse(installedTag)!.isPrerelease
+            ? UpdateChannel.pre
+            : UpdateChannel.stable),
+    await _read('auto') != 'off',
+  );
+
+  Future<void> saveSettings(UpdateChannel channel, bool auto) async {
+    await _write('channel', channel.name);
+    await _write('auto', auto ? 'on' : 'off');
+  }
+
+  Future<String?> check(
+    UpdateChannel channel, {
+    required bool automatic,
+  }) async {
+    final asset = selfUpdateAssetFor(Abi.current(), replaceable: true);
+    if (asset == null) return null;
+    final installed = ReleaseVersion.tryParse(installedTag)!;
+    final skipped = automatic
+        ? ReleaseVersion.tryParse(await _read('skipped') ?? '')
+        : null;
+    final releases = <dynamic>[];
+    for (var page = 1; page <= 5; page++) {
+      final response = await _request.dio.getUri<List<dynamic>>(
+        (_testFeedUri?.resolve('/releases.json') ??
+                Uri.https('api.github.com', '/repos/$repository/releases'))
+            .replace(queryParameters: {'per_page': '100', 'page': '$page'}),
+        options: Options(
+          responseType: ResponseType.json,
+          receiveTimeout: const Duration(seconds: 20),
+        ),
+      );
+      final list = response.data ?? [];
+      releases.addAll(list);
+      if (list.length < 100) break;
+    }
+    final tag = newestConcordTag(releases, channel: channel, asset: asset);
+    final candidate = ReleaseVersion.tryParse(tag ?? '');
+    return candidate != null &&
+            candidate > installed &&
+            (skipped == null || candidate > skipped)
+        ? tag
+        : null;
+  }
+
+  Uri _assetUri(String tag, String name) =>
+      _testFeedUri?.resolve('/releases/download/$tag/$name') ??
+      releaseAssetUri(tag, name);
+
+  Future<UpdateReady> download(String tag) async {
+    final asset = _asset;
+    if (asset == null || !isConcordReleaseTag(tag)) {
+      throw const FormatException('Not an installable Concord update');
+    }
+    final stage = Directory(p.join((await _root).path, 'stage'));
+    if (await stage.exists()) await stage.delete(recursive: true);
+    await stage.create();
+    final path = await _request.downloadVerifiedRelease(
+      tag: tag,
+      name: updateAssetName(tag, asset),
+      directory: stage.path,
+      timeout: const Duration(minutes: 10),
+      assetUri: _assetUri,
+    );
+    final macos = _macos;
+    return UpdateReady(
+      tag,
+      macos == null ? path : await macos.stage(path, stage.path),
+    );
+  }
+
+  Future<String?> rollbackTag() async {
+    if (!canInstall) return null;
+    final macos = _macos;
+    final tag = macos == null
+        ? await _read('previous')
+        : (await retainedMacosApp(await _retain, macos.bundle))?.tag;
+    if (tag == null || !isConcordReleaseTag(tag)) return null;
+    final version = ReleaseVersion.tryParse(tag)!;
+    return version < ReleaseVersion.tryParse(installedTag)! ? tag : null;
+  }
+
+  Future<UpdateReady> rollback(String tag) async {
+    final macos = _macos;
+    if (macos == null) return download(tag);
+    final kept = await retainedMacosApp(await _retain, macos.bundle);
+    if (kept == null || kept.tag != tag) {
+      throw const MacosUpdateException('no retained Concord app');
+    }
+    return UpdateReady(tag, kept.app);
+  }
+
+  Future<bool> install(UpdateReady update) async {
+    if (!canInstall || !isConcordReleaseTag(update.tag)) return false;
+    if (ReleaseVersion.tryParse(update.tag)! <
+        ReleaseVersion.tryParse(installedTag)!) {
+      await _write('skipped', installedTag);
+    }
+    final macos = _macos;
+    if (macos != null) {
+      return macos.install(
+        staged: update.path,
+        tag: update.tag,
+        marker: (await _file('install-failed')).path,
+        retain: await _retain,
+        installed: installedTag,
+      );
+    }
+    final path = p.dirname(Platform.resolvedExecutable);
+    final arguments = windowsUpdateArguments(
+      pid,
+      user: Platform.environment['USERNAME'] ?? '',
+    );
+    return startConcordWindowsUpdate(
+      launch: () => Windows().runas(update.path, '$arguments "/DIR=$path"'),
+      recordPrevious: () => _write('previous', installedTag),
+    );
+  }
+
+  Future<bool> takeFailure() async =>
+      _macos != null &&
+      await takeMacosInstallFailure((await _file('install-failed')).path) !=
+          null;
+}

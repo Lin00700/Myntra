@@ -61,6 +61,14 @@ ArgParser createPackageArgParser() {
           'HEAD, else a nightly name.',
     )
     ..addOption('out', defaultsTo: 'dist', help: 'Output directory.')
+    ..addOption(
+      'update-test-feed',
+      help: 'Concord VM-only loopback update feed.',
+    )
+    ..addOption(
+      'update-test-key',
+      help: 'Ed25519 public key for the test feed.',
+    )
     ..addFlag(
       'dry-run',
       negatable: false,
@@ -178,9 +186,15 @@ List<Step> planBuild(
   String? tag,
   required List<ReleaseArch> androidArches,
   required bool verbose,
+  String? updateTestFeed,
+  String? updateTestKey,
 }) {
   final defines = buildDefines(env: env, tag: tag);
   if (context.concord) defines['CONCORD_RELEASE'] = 'true';
+  if (updateTestFeed != null) {
+    defines['CONCORD_UPDATE_TEST_FEED'] = updateTestFeed;
+    defines['CONCORD_UPDATE_TEST_KEY'] = updateTestKey!;
+  }
   final steps = <Step>[
     Task('write env.json with ${jsonEncode(defines)}', () async {
       File(context.path('env.json')).writeAsStringSync(jsonEncode(defines));
@@ -259,6 +273,20 @@ Future<int> _package(ArgResults results) async {
   }
   final root = Directory.current.path;
   final concord = results['concord'] as bool;
+  final updateTestFeed = results['update-test-feed'] as String?;
+  final updateTestKey = results['update-test-key'] as String?;
+  if (updateTestFeed != null || updateTestKey != null) {
+    final feed = Uri.tryParse(updateTestFeed ?? '');
+    if (!concord ||
+        feed == null ||
+        !isConcordTestFeed(feed) ||
+        updateTestKey == null ||
+        updateTestKey.isEmpty) {
+      throw const PackageError(
+        'Use both Concord test options with a loopback HTTP feed',
+      );
+    }
+  }
   if (concord && os != ReleaseOs.windows && os != ReleaseOs.macos) {
     throw const PackageError(
       'Concord release packaging supports Windows and macOS',
@@ -330,6 +358,8 @@ Future<int> _package(ArgResults results) async {
       tag: resolved.tag,
       androidArches: androidArches,
       verbose: verbose,
+      updateTestFeed: updateTestFeed,
+      updateTestKey: updateTestKey,
     ),
     for (final plan in plans) ...plan.steps,
   ];

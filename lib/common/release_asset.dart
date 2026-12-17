@@ -16,6 +16,15 @@ final _concordTag = RegExp(r'^concord-v\d+\.\d+\.\d+(-pre\.\d+(\+\d+)?)?$');
 
 bool isConcordReleaseTag(String tag) => _concordTag.hasMatch(tag);
 
+bool isConcordTestFeed(Uri uri) =>
+    uri.scheme == 'http' &&
+    uri.host == '127.0.0.1' &&
+    uri.hasPort &&
+    (uri.path.isEmpty || uri.path == '/') &&
+    uri.userInfo.isEmpty &&
+    !uri.hasQuery &&
+    !uri.hasFragment;
+
 ReleaseLine releaseLineOfTag(String tag) => isConcordReleaseTag(tag)
     ? ReleaseLine.concord
     : isRsReleaseVersion(releaseVersionOfTag(tag))
