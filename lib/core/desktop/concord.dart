@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:fl_clash/common/concord_home.dart';
 import 'package:fl_clash/common/yaml.dart';
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
-import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' show YamlException;
 
 import 'concord_diagnostics.dart';
@@ -72,7 +72,6 @@ final class ConcordDesktop {
     final config = await Isolate.run(() => buildConcordProfile(source, port));
     final rpc = await _open();
     try {
-      await _protectProfileHome(rpc.home);
       final file = File('${rpc.home.path}/config.yaml');
       await file.writeAsString(config.content);
       final issue = await rpc.validate(file.path).timeout(_timeout);
@@ -115,6 +114,7 @@ final class ConcordDesktop {
     CoreProcessLease? lease;
     Socket? socket;
     try {
+      await protectConcordHome(home);
       final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       try {
         final token = createCoreSessionId();
@@ -202,43 +202,6 @@ Map<String, dynamic> _restoreSocksPassword(
   }
   if (username != proxy['username'] || !password.contains(':')) return proxy;
   return {...proxy, 'password': password};
-}
-
-@visibleForTesting
-String concordPowerShellPath(String? systemRoot) => p.windows.join(
-  systemRoot != null && RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(systemRoot)
-      ? systemRoot
-      : r'C:\Windows',
-  'System32',
-  'WindowsPowerShell',
-  'v1.0',
-  'powershell.exe',
-);
-
-Future<void> _protectProfileHome(Directory home) async {
-  final result = Platform.isWindows
-      ? await Process.run(
-          concordPowerShellPath(Platform.environment['SystemRoot']),
-          [
-            '-NoProfile',
-            '-NonInteractive',
-            '-Command',
-            r'''
-$ErrorActionPreference = 'Stop'
-$acl = [System.Security.AccessControl.DirectorySecurity]::new()
-$acl.SetAccessRuleProtection($true, $false)
-$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-$acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
-  $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
-Set-Acl -LiteralPath $env:MYNTRA_CONCORD_SESSION_HOME -AclObject $acl
-''',
-          ],
-          environment: {'MYNTRA_CONCORD_SESSION_HOME': home.path},
-        )
-      : await Process.run('/bin/chmod', ['700', home.path]);
-  if (result.exitCode != 0) {
-    throw const FileSystemException('Could not protect Concord session home');
-  }
 }
 
 Future<void> _release(Directory home, CoreProcessLease? lease) async {

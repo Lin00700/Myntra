@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'concord_home.dart';
+
 class AppPath {
   static AppPath? _instance;
   final Directory? _concordRoot;
@@ -61,14 +63,20 @@ class AppPath {
   void _bind() {
     final root = _concordRoot;
     if (root != null) {
-      _dataDir = ResolveOnce(() => root.create(recursive: true));
+      _dataDir = ResolveOnce(() async {
+        await root.create(recursive: true);
+        await protectConcordHome(root);
+        return root;
+      });
       _privateDir = _dataDir;
       _tempDir = ResolveOnce(
-        () => Directory(join(root.path, 'tmp')).create(recursive: true),
+        () async =>
+            Directory(join((await _dataDir.value).path, 'tmp')).create(),
       );
       _downloadDir = ResolveOnce(() async => null);
       _cacheDir = ResolveOnce(
-        () => Directory(join(root.path, 'cache')).create(recursive: true),
+        () async =>
+            Directory(join((await _dataDir.value).path, 'cache')).create(),
       );
       return;
     }
