@@ -29,6 +29,18 @@ pub fn main() -> anyhow::Result<()> {
 fn main() {
     if let Ok(rt) = Runtime::new() {
         rt.block_on(async {
+            #[cfg(target_os = "macos")]
+            if std::env::args_os().len() == 2
+                && std::env::args_os()
+                    .nth(1)
+                    .is_some_and(|arg| arg == "--guard-service")
+            {
+                if let Err(error) = crate::service::hub::run_macos_guard_service().await {
+                    eprintln!("{error:#}");
+                    std::process::exit(1);
+                }
+                return;
+            }
             let _ = run_service().await;
         });
     }

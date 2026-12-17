@@ -4,15 +4,19 @@ use std::io;
 use std::net::IpAddr;
 use std::path::Path;
 
+#[cfg(any(target_os = "macos", test))]
+mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(any(target_os = "windows", test))]
 mod wsl;
 
+#[cfg(target_os = "macos")]
+use macos as platform;
 #[cfg(target_os = "windows")]
 use windows as platform;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 mod platform {
     use super::*;
 
