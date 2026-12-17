@@ -675,7 +675,10 @@ class SetupAction extends _$SetupAction {
               .authentication
               .credentials,
         ),
-        if (_core.isConcord) 'rules': const ['MATCH,REJECT'],
+        if (_core.isConcord) ...{
+          ..._concordGeneralOverrides(patchConfig),
+          'rules': const ['MATCH,REJECT'],
+        },
       });
       return (
         yaml: yaml,
@@ -826,6 +829,7 @@ class SetupAction extends _$SetupAction {
         .credentials;
     overlay.addAll({
       ...inboundConfigOf(patchConfig, authentication: authentication),
+      ..._concordGeneralOverrides(patchConfig),
       'bind-address': '127.0.0.1',
       'mode': patchConfig.mode.name,
       'tun': {'enable': false},
@@ -942,6 +946,18 @@ class SetupAction extends _$SetupAction {
       ),
       base: SetupBase(path: path, overlay: yaml),
     );
+  }
+
+  Map<String, Object?> _concordGeneralOverrides(PatchClashConfig patchConfig) {
+    final overrides = patchConfig.generalOverrideJson;
+    return {
+      for (final key in const [
+        GeneralOverrideKey.ipv6,
+        GeneralOverrideKey.tcpConcurrent,
+        GeneralOverrideKey.unifiedDelay,
+      ])
+        if (overrides.containsKey(key.path)) key.path: overrides[key.path],
+    };
   }
 
   Future<Set<String>> _outboundNamesOf(int profileId, String digest) async {

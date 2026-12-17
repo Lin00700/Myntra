@@ -4,6 +4,10 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/desktop/concord_rpc.dart';
+import 'package:fl_clash/core/desktop/concord_service.dart';
+import 'package:fl_clash/core/desktop/lifecycle.dart';
+import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/core/spill.dart';
@@ -27,6 +31,7 @@ import 'package:path/path.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:yaml/yaml.dart';
 
+import '../core/desktop/fakes.dart';
 import '../helpers/app_paths.dart';
 import '../helpers/preferences.dart';
 import '../helpers/test_app.dart';
@@ -2236,6 +2241,84 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 800));
         verify(() => core.setupConfig(any())).called(1);
         await setupAction.setRunning(false);
+      },
+    );
+
+    test(
+      'Concord uses host mode and enabled general overrides on rebuild',
+      () async {
+        final transport = FakeDesktopCoreTransport.connected();
+        final backend = ConcordService.test(
+          DesktopCoreLifecycle(
+            transport: transport,
+            launcherResolver: MutableLauncherResolver(
+              FakeLauncher(owner: CoreProcessOwner.direct, pid: 1),
+            ),
+          ),
+          transport,
+        );
+        addTearDown(backend.close);
+        transport.onSend = (message) {
+          final request = jsonDecode(message) as ConcordJson;
+          expect(request['method'], 'profile.inspect');
+          transport.addJson({
+            'jsonrpc': '2.0',
+            'id': request['id'],
+            'result': {
+              'config': {
+                'mode': 'rule',
+                'ipv6': false,
+                'tcp-concurrent': true,
+                'unified-delay': true,
+              },
+              'digest': 'saved',
+              'matchRules': [],
+              'proxyGroups': 0,
+            },
+          });
+        };
+        final scoped = ProviderContainer(
+          overrides: [
+            coreHandlerProvider.overrideWithValue(
+              CoreController.scoped(backend),
+            ),
+          ],
+        );
+        addTearDown(scoped.dispose);
+        final setup = scoped.read(setupActionProvider.notifier);
+        const patch = PatchClashConfig(
+          mode: Mode.global,
+          ipv6: true,
+          unifiedDelay: false,
+          tcpConcurrent: false,
+          generalOverrideKeys: {
+            GeneralOverrideKey.ipv6,
+            GeneralOverrideKey.unifiedDelay,
+            GeneralOverrideKey.tcpConcurrent,
+          },
+        );
+        final state = nullProfileSetupState.copyWith(profileId: 42);
+        final saved = await setup.getProfile(
+          setupState: state,
+          patchConfig: patch,
+        );
+        expect(loadYaml(saved.yaml), containsPair('mode', 'global'));
+        expect(loadYaml(saved.yaml), containsPair('ipv6', true));
+        expect(loadYaml(saved.yaml), containsPair('tcp-concurrent', false));
+        expect(loadYaml(saved.yaml), containsPair('unified-delay', false));
+        final follow = await setup.getProfile(
+          setupState: state,
+          patchConfig: patch.copyWith(generalOverrideKeys: {}),
+        );
+        expect(loadYaml(follow.yaml), containsPair('ipv6', false));
+        expect(loadYaml(follow.yaml), containsPair('tcp-concurrent', true));
+        expect(loadYaml(follow.yaml), containsPair('unified-delay', true));
+        final empty = await setup.getProfile(
+          setupState: nullProfileSetupState,
+          patchConfig: patch,
+        );
+        expect(loadYaml(empty.yaml), containsPair('rules', ['MATCH,REJECT']));
+        expect(loadYaml(empty.yaml), containsPair('ipv6', true));
       },
     );
 
