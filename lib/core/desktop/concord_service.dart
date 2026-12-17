@@ -129,7 +129,7 @@ final class ConcordService extends CoreHandlerInterface {
   bool get guardsTraffic => _guard != null;
 
   /// A run whose block stands though its engine stopped.
-  bool get holdsRun => _guard?.engaged ?? false;
+  bool get holdsRun => _guard?.holdsRun ?? false;
 
   void _publishGuard(GuardStatus status) => coreEventManager.sendEvent(
     CoreEvent(type: CoreEventType.guard, data: status.toJson()),
@@ -206,6 +206,7 @@ final class ConcordService extends CoreHandlerInterface {
       await _telemetry?.close();
       await _carrierWatch?.cancel();
       await _guardWatch?.cancel();
+      _guard?.forget();
       await _routeWatch?.cancel();
       await _rpc.close();
       await _crashes.cancel();
@@ -408,7 +409,7 @@ final class ConcordService extends CoreHandlerInterface {
     if (guard == null) return;
     final device = _tunDevice;
     if (device == null) {
-      if (guard.engaged) await guard.open();
+      if (guard.holdsRun) await guard.open();
       return;
     }
     await guard.engage(device);
@@ -509,18 +510,22 @@ final class ConcordService extends CoreHandlerInterface {
   /// the user's own stop opens it.
   Future<void> failRun() => _engineCommand(_stopAfterFailure);
 
+  /// The Helper outlives the Core, so a stop opens the block with or without it.
   @override
-  Future<void> stopListener() => _engineCommand((generation) async {
-    _readyMixedPort = null;
-    try {
-      await call('engine.stop');
-    } catch (_) {
-      if (generation == _generation) await stop();
-      rethrow;
-    } finally {
-      await _guard?.open();
-    }
-  });
+  Future<void> stopListener() async {
+    if (_generation == null) await _guard?.open();
+    await _engineCommand((generation) async {
+      _readyMixedPort = null;
+      try {
+        await call('engine.stop');
+      } catch (_) {
+        if (generation == _generation) await stop();
+        rethrow;
+      } finally {
+        await _guard?.open();
+      }
+    });
+  }
 
   void _requireGeneration(int? generation) {
     if (generation == null || generation != _generation) {
@@ -582,12 +587,14 @@ final class ConcordService extends CoreHandlerInterface {
     final config =
         loadPlainYaml(result['text'] as String) as Map<String, dynamic>;
     final rules = (config['rules'] as List? ?? const []).cast<String>();
+    final guarded = guardsTraffic && hasConcordTun(config);
     final routed = routeConcordProfile(
       {
         ...config,
         'rules': [...rules, if (lastMatchTarget(rules) == null) 'MATCH,REJECT'],
       },
-      lanRules: guardsTraffic && hasConcordTun(config)
+      guarded: guarded,
+      lanRules: guarded
           ? buildLockdownLanRules(lanAllowList: _guard!.lan)
           : const [],
       geodata: _geodata,

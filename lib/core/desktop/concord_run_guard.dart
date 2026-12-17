@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/cidr.dart';
 import 'package:fl_clash/common/function.dart';
 import 'package:fl_clash/common/print.dart';
@@ -17,10 +19,14 @@ final class ConcordRunGuard {
   final ConcordGuardClient _client;
   final void Function(GuardStatus status) _publish;
   final Duration _tunWait;
+  final Duration _recheckInterval;
   final _commands = SerialTaskScheduler();
   List<String> _lan = const [];
   String? _interface;
+  bool _left = false;
   bool _paused = false;
+  bool _unanswered = false;
+  Timer? _recheck;
   GuardStatus _status = const GuardStatus();
   final _sinceRead = Stopwatch();
 
@@ -28,39 +34,67 @@ final class ConcordRunGuard {
     this._client, {
     required void Function(GuardStatus status) publish,
     Duration tunWait = const Duration(seconds: 2),
+    Duration recheckInterval = const Duration(seconds: 5),
   }) : _publish = publish,
-       _tunWait = tunWait;
+       _tunWait = tunWait,
+       _recheckInterval = recheckInterval;
 
-  /// Whether the block stands for a run, which a failed run still is.
   bool get engaged => _interface != null;
+
+  /// Whether a block stands that only a stop opens: a run's, a failed one's, or
+  /// one an earlier run left behind.
+  bool get holdsRun => engaged || _left;
 
   List<String> get lan => _lan;
 
   /// A new Core begins with no run; the old one's block stays until a stop.
-  void forget() => _interface = null;
+  void forget() {
+    _interface = null;
+    _left = false;
+    _recheck?.cancel();
+    _recheck = null;
+  }
 
+  /// The standard edition can lift the block they share, so it is read again
+  /// while the run lasts, whatever is on screen.
   Future<void> engage(String interface) => _commands.run(() async {
     _interface = interface;
+    _left = false;
+    _recheck ??= Timer.periodic(_recheckInterval, (_) {
+      if (_sinceRead.elapsed < _recheckInterval) return;
+      unawaited(status(cached: false));
+    });
     await _engage();
   });
 
+  /// For a run that ends or fails to start without a stop.
   Future<void> hold() => _commands.run(() async {
-    if (engaged) await _hold();
-  });
-
-  /// With no run of its own to stop, it leaves a block that guards another
-  /// edition's run.
-  Future<void> open() => _commands.run(() async {
-    final ownRun = engaged;
-    _interface = null;
+    if (engaged) {
+      await _hold();
+      return;
+    }
     try {
       final current = await _client.status();
-      if (!ownRun && current.state == GuardState.protected) {
+      _left =
+          current.state == GuardState.blocked &&
+          !current.strict &&
+          !current.foreign;
+      _show(current);
+    } on HelperException catch (_) {}
+  });
+
+  /// It leaves a block that guards the standard edition's run.
+  Future<void> open() => _commands.run(() async {
+    final ownRun = holdsRun;
+    forget();
+    try {
+      final current = await _client.status();
+      if (current.foreign ||
+          !ownRun && current.state == GuardState.protected ||
+          !current.installed) {
         _show(current);
       } else if (current.strict) {
         await _hold();
-      } else if (!current.installed) {
-        _show(current);
       } else if (_paused) {
         _set(GuardStatus(state: GuardState.blocked, paused: _paused));
       } else {
@@ -88,11 +122,12 @@ final class ConcordRunGuard {
       }
       _show(current);
     } on HelperException catch (error) {
-      if (!engaged) {
+      if (!holdsRun) {
         _set(GuardStatus(paused: _paused));
-      } else if (_status.state == GuardState.off) {
+      } else if (_unanswered || _status.state == GuardState.off) {
         _fail(GuardState.exposed, error);
       }
+      _unanswered = true;
     }
     return _status;
   });
@@ -122,7 +157,7 @@ final class ConcordRunGuard {
     _paused = paused;
     if (engaged) return;
     if (strict) {
-      await _hold();
+      current!.foreign ? _show(current) : await _hold();
     } else if (paused) {
       _set(const GuardStatus(paused: true));
     }
@@ -176,7 +211,9 @@ final class ConcordRunGuard {
     final List<String> beyond;
     try {
       final current = await _client.status();
-      if (!engaged && (!current.strict || current.paused)) return;
+      if (!engaged && (!current.strict || current.paused || current.foreign)) {
+        return;
+      }
       beyond = await (engaged ? _engage() : _hold());
     } on HelperException catch (_) {
       return;
@@ -242,10 +279,11 @@ final class ConcordRunGuard {
   }
 
   void _show(ConcordGuardStatus status, {String message = ''}) {
+    _unanswered = false;
     final state = status.paused ? GuardState.off : status.state;
     _set(
       GuardStatus(
-        state: engaged && state == GuardState.off ? GuardState.exposed : state,
+        state: holdsRun && state == GuardState.off ? GuardState.exposed : state,
         message: message.isEmpty ? status.message : message,
         paused: _paused,
         wsl: status.wsl ?? '',

@@ -24,6 +24,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart'
     show UncontrolledProviderScope;
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -60,6 +61,21 @@ class _ListenerHandoffFailureSetupAction extends _RealSetupAction {
     if (running) {
       throw StateError('listener handoff failed');
     }
+  }
+}
+
+class _AskedSetupAction extends SetupAction {
+  @override
+  Future<AuthorizeCode> authorizeCore() async => AuthorizeCode.success;
+}
+
+class _RestartWatchingCoreAction extends CoreAction {
+  final wanted = <bool>[];
+
+  @override
+  Future<bool> restartCore({bool relaunch = false}) async {
+    wanted.add(ref.read(setupActionProvider.notifier).wantsRunning);
+    return true;
   }
 }
 
@@ -190,6 +206,7 @@ class TestSetupAction extends SetupAction {
 ProviderContainer _concordScope(
   Map<String, ConcordJson> results, {
   FakeConcordHelper? helper,
+  List<Override> overrides = const [],
 }) {
   final transport = FakeDesktopCoreTransport.connected();
   final backend = ConcordService.test(
@@ -214,6 +231,7 @@ ProviderContainer _concordScope(
   final scoped = ProviderContainer(
     overrides: [
       coreHandlerProvider.overrideWithValue(CoreController.scoped(backend)),
+      ...overrides,
     ],
   );
   addTearDown(scoped.dispose);
@@ -359,6 +377,58 @@ void main() {
         expect(scoped.read(isStartProvider), isFalse);
       },
     );
+
+    test(
+      'a Concord start that fails behind a block stays on until stopped',
+      () async {
+        final helper = FakeConcordHelper();
+        final scoped = _concordScope(
+          {'engine.stop': {}},
+          helper: helper,
+          overrides: [
+            setupActionProvider.overrideWith(
+              () => TestSetupAction()..profileBuildFails = true,
+            ),
+          ],
+        );
+        scoped.read(initProvider.notifier).value = true;
+        final setup = scoped.read(setupActionProvider.notifier);
+
+        expect(await setup.setRunning(true), isFalse);
+        expect(scoped.read(isStartProvider), isFalse);
+
+        helper
+          ..installed = true
+          ..state = 'blocked';
+        expect(await setup.setRunning(true), isFalse);
+        expect(scoped.read(isStartProvider), isTrue);
+        expect(helper.requests, isEmpty);
+
+        await setup.setRunning(false);
+        expect(scoped.read(isStartProvider), isFalse);
+      },
+    );
+
+    test('a Concord start that first asks for its Helper goes on after the '
+        'restart', () async {
+      final coreAction = _RestartWatchingCoreAction();
+      final scoped = _concordScope(
+        {},
+        helper: FakeConcordHelper(),
+        overrides: [
+          currentProfileProvider.overrideWithValue(null),
+          coreActionProvider.overrideWith(() => coreAction),
+          setupActionProvider.overrideWith(_AskedSetupAction.new),
+        ],
+      );
+      scoped.read(initProvider.notifier).value = true;
+      final setup = scoped.read(setupActionProvider.notifier);
+      await setup.applyProfile();
+      scoped.read(authorizedTunEnableProvider.notifier).value =
+          TunAuthorizationState.none;
+      await setup.setRunning(true);
+      expect(coreAction.wanted, [false, true]);
+    }, skip: !system.isDesktop);
 
     test('a stop request is never gated on initialization', () async {
       await container.read(setupActionProvider.notifier).setRunning(false);

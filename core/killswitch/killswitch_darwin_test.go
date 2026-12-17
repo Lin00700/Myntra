@@ -25,6 +25,20 @@ func TestLaunchDaemonCarriesTheScriptVerbatim(t *testing.T) {
 	}
 }
 
+func TestBootCoreNamesTheEditionThatWroteIt(t *testing.T) {
+	own := "/Applications/R&D/Myntra.app/Contents/MacOS/MyntraCore"
+	if core := bootCore(launchDaemon(bootScript(own))); core != own {
+		t.Fatalf("core %q, want %q", core, own)
+	}
+	concord := "<string>[ -e &apos;" + concordDir + "/concord&apos; ] || [ -e &apos;/strict&apos; ] || exit 0"
+	if core := bootCore(concord); core != concordDir+"/concord" {
+		t.Fatalf("core %q", core)
+	}
+	if core := bootCore("<plist/>"); core != "" {
+		t.Fatalf("core %q", core)
+	}
+}
+
 func TestShellQuoteSurvivesTheShell(t *testing.T) {
 	for _, path := range []string{"/Applications/Myntra.app", "/Users/a b/it's here", "$(touch x)`id`"} {
 		out, err := exec.Command("/bin/sh", "-c", "printf %s "+shellQuote(path)).Output()

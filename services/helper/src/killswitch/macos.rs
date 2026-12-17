@@ -1,5 +1,6 @@
 use ipnet::IpNet;
 use std::fmt::Write;
+use std::path::PathBuf;
 
 const ANCHOR: &str = "com.apple/250.MyntraKillSwitch";
 const TOKEN_FILE: &str = "/var/run/myntra-killswitch.token";
@@ -9,7 +10,7 @@ const BOOT_RULES: &str = "/Library/Application Support/Myntra/boot-guard.conf";
 #[cfg(target_os = "macos")]
 const STRICT: &str = "/Library/Application Support/Myntra/strict";
 /// Opens a strict block without hiding that it did: a restart or the next run
-/// replaces the rule.
+/// replaces the rule, and `no state` keeps no connection going past it.
 const OPENED_LABEL: &str = "myntra-opened";
 const DHCP_V4: [&str; 4] = [
     "255.255.255.255/32",
@@ -65,7 +66,18 @@ fn shell_quote(text: &str) -> String {
 }
 
 fn opened_rules() -> String {
-    format!("pass out all label \"{OPENED_LABEL}\"\n")
+    format!("pass out all no state label \"{OPENED_LABEL}\"\n")
+}
+
+/// The Core whose edition last set the block, from either edition's boot script.
+fn boot_core(plist: &str) -> Option<PathBuf> {
+    let (_, rest) = plist.split_once("[ -e ")?;
+    let (quoted, _) = rest.split_once(" ] ||")?;
+    let path = quoted
+        .replace("&apos;", "'")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&");
+    Some(path.strip_prefix('\'')?.strip_suffix('\'')?.into())
 }
 
 fn blocks(rules: &str) -> bool {
@@ -153,7 +165,7 @@ mod platform {
     use std::fs::{self, File, OpenOptions};
     use std::io::{self, Read, Write};
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::process::{Command, Stdio};
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -436,16 +448,10 @@ mod platform {
                 "expected an existing utun interface",
             ));
         }
-        let original = strict_lan()?;
-        if original.as_ref().is_some_and(|allowed| {
-            lan.iter()
-                .any(|prefix| !allowed.iter().any(|range| range.contains(prefix)))
-        }) {
-            return Err(refused());
-        }
+        let strict_before = strict_lan()?.is_some();
         apply(&render_pf_rules(Some(interface), &lan, true))?;
-        install_boot(core, &lan, !strict && original.is_none())?;
-        if strict && original.is_none() {
+        install_boot(core, &lan, !strict && !strict_before)?;
+        if strict && !strict_before {
             write_strict(&lan)?;
         }
         status()
@@ -511,6 +517,13 @@ mod platform {
         status()
     }
 
+    fn foreign() -> io::Result<bool> {
+        Ok(read_root(BOOT_DAEMON)?
+            .as_deref()
+            .and_then(boot_core)
+            .is_some_and(|core| core != Path::new(crate::service::macos::CORE) && core.exists()))
+    }
+
     fn installed(rules: &str) -> io::Result<bool> {
         Ok(blocks(rules) || token()?.is_some() || read_root(BOOT_DAEMON)?.is_some())
     }
@@ -534,6 +547,7 @@ mod platform {
             state,
             strict,
             installed,
+            foreign: foreign()?,
             paused,
             lan: boot_lan()?,
             ..GuardStatus::default()
@@ -659,9 +673,24 @@ mod tests {
     }
 
     #[test]
+    fn the_boot_script_names_the_core_that_set_the_block() {
+        let ours = "/Library/Application Support/Myntra Concord/concord";
+        assert_eq!(
+            boot_core(&render_boot_daemon_plist(ours, BOOT_RULES, "/strict")),
+            Some(ours.into())
+        );
+        let standard = "<string>[ -e &#39;/Applications/R&amp;D/Myntra.app/Contents/MacOS/MyntraCore&#39; ] || [ -e &#39;/strict&#39; ] || exit 0&#xA;";
+        assert_eq!(
+            boot_core(standard),
+            Some("/Applications/R&D/Myntra.app/Contents/MacOS/MyntraCore".into())
+        );
+        assert_eq!(boot_core("<plist/>"), None);
+    }
+
+    #[test]
     fn an_opened_strict_block_lets_traffic_out_and_says_so() {
         let opened = opened_rules();
-        assert_eq!(opened, "pass out all label \"myntra-opened\"\n");
+        assert_eq!(opened, "pass out all no state label \"myntra-opened\"\n");
         assert!(!blocks(&opened));
         assert!(blocks(&render_pf_rules(None, &[], false)));
     }

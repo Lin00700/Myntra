@@ -10,6 +10,9 @@ final class ConcordGuardStatus {
   final int? wslPinnedAt;
   final bool strict;
   final bool installed;
+
+  /// The standard edition set this block, and is still there to lift it.
+  final bool foreign;
   final List<String> lan;
 
   /// What strict mode left out of the LAN list this request gave.
@@ -23,6 +26,7 @@ final class ConcordGuardStatus {
     required this.wslPinnedAt,
     required this.strict,
     required this.installed,
+    required this.foreign,
     required this.lan,
     required this.refused,
   });
@@ -35,6 +39,7 @@ final class ConcordGuardStatus {
     final wslPinnedAt = json['wsl_pinned_at'];
     final strict = json['strict'];
     final installed = json['installed'];
+    final foreign = json['foreign'];
     final lan = json['lan'];
     final refused = json['refused'] ?? const [];
     if (state == null ||
@@ -44,6 +49,7 @@ final class ConcordGuardStatus {
         (wslPinnedAt != null && wslPinnedAt is! int) ||
         strict is! bool ||
         installed is! bool ||
+        foreign is! bool ||
         lan is! List ||
         !lan.every((prefix) => prefix is String) ||
         refused is! List ||
@@ -61,6 +67,7 @@ final class ConcordGuardStatus {
       wslPinnedAt: wslPinnedAt as int?,
       strict: strict,
       installed: installed,
+      foreign: foreign,
       lan: List<String>.unmodifiable(lan),
       refused: List<String>.unmodifiable(refused),
     );

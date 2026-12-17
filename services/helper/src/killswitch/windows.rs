@@ -24,6 +24,7 @@ const PROVIDER: GUID = GUID::from_u128(0x6d796e74_7261_0001_6b69_6c6c73776974);
 const SUBLAYER: GUID = GUID::from_u128(0x6d796e74_7261_0002_6b69_6c6c73776974);
 const PREFIX: &[u8] = b"Myntra Concord Guard v1:";
 const PROP_VIRTUAL: u32 = 53;
+const STANDARD_SERVICE: &str = r"SYSTEM\CurrentControlSet\Services\MyntraHelperService";
 const STRICT_KEY: &str = r"SOFTWARE\Myntra\Strict";
 const ALLOWANCE_VALUE: &str = "AllowDirectAt";
 
@@ -113,6 +114,7 @@ struct Installed {
     settings: Option<Settings>,
     active: Option<u64>,
     paused: bool,
+    foreign: bool,
 }
 
 impl Installed {
@@ -133,6 +135,36 @@ enum Marker {
     Block(Settings),
     Tun(u64),
     Pause,
+}
+
+/// The standard edition marks its filters by name (`killswitch_windows.go`).
+fn standard_marker(filter: &FWPM_FILTER0) -> Marker {
+    let named = |text: &str| {
+        let name = filter.displayData.name;
+        // SAFETY: the name is NUL terminated, and the first mismatch ends the read.
+        !name.is_null()
+            && (wide(text).iter().enumerate()).all(|(at, unit)| unsafe { *name.add(at) } == *unit)
+    };
+    if named("Myntra: open") {
+        return Marker::Pause;
+    }
+    if !named("Myntra: tun") || filter.numFilterConditions == 0 {
+        return Marker::Rule;
+    }
+    // SAFETY: the engine allocated the conditions, and the type says which field is set.
+    unsafe {
+        let value = &(*filter.filterCondition).conditionValue;
+        if value.r#type != FWP_UINT64 || value.Anonymous.uint64.is_null() {
+            return Marker::Rule;
+        }
+        Marker::Tun(*value.Anonymous.uint64)
+    }
+}
+
+fn standard_installed() -> bool {
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(STANDARD_SERVICE)
+        .is_ok()
 }
 
 impl Engine {
@@ -184,10 +216,14 @@ impl Engine {
                 } else {
                     unsafe { std::slice::from_raw_parts(blob.data, blob.size as usize) }
                 };
-                let Some(marker) = data.strip_prefix(PREFIX) else {
-                    continue;
+                let marker = match data.strip_prefix(PREFIX) {
+                    Some(marker) => serde_json::from_slice(marker)?,
+                    None => {
+                        state.foreign = true;
+                        standard_marker(filter)
+                    }
                 };
-                match serde_json::from_slice(marker)? {
+                match marker {
                     Marker::Rule => {}
                     Marker::Block(settings) => {
                         state.settings = Some(settings);
@@ -709,8 +745,10 @@ pub fn status() -> io::Result<GuardStatus> {
     }
     let wsl = wsl::status();
     let active = installed.active.is_some_and(interface_up);
+    let foreign = installed.foreign && standard_installed();
     Ok(GuardStatus {
-        state: if installed.settings.is_some() {
+        foreign,
+        state: if installed.settings.is_some() || foreign {
             guard_state(true, active, installed.paused, Some(wsl.coverage))
         } else {
             GuardState::Exposed

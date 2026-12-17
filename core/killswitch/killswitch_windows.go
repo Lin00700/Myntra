@@ -6,10 +6,12 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"unsafe"
 
 	"github.com/tailscale/wf"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // Fixed IDs let a later core find and replace filters an earlier one left.
@@ -78,6 +80,36 @@ func installed() (bool, error) {
 	defer session.Close()
 	ids, err := ownRules(session)
 	return len(ids) > 0, err
+}
+
+// Set by `add_rule` in services/helper/src/killswitch/windows.rs.
+const (
+	concordRule    = "Myntra Concord kill switch"
+	concordService = `SYSTEM\CurrentControlSet\Services\MyntraConcordHelper`
+)
+
+func foreign() (bool, error) {
+	session, err := openSession()
+	if err != nil {
+		return false, err
+	}
+	defer session.Close()
+	set, err := setByConcord(session)
+	if err != nil || !set {
+		return false, err
+	}
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE, concordService, registry.QUERY_VALUE)
+	if err != nil {
+		return false, nil
+	}
+	return true, key.Close()
+}
+
+func setByConcord(session ruleSession) (bool, error) {
+	rules, err := session.Rules()
+	return slices.ContainsFunc(rules, func(rule *wf.Rule) bool {
+		return rule.Sublayer == sublayerID && rule.Name == concordRule
+	}), err
 }
 
 func ownRules(session ruleSession) ([]wf.RuleID, error) {

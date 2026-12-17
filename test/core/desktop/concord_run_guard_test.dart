@@ -23,6 +23,8 @@ void main() {
     );
   });
 
+  tearDown(() => guard.forget());
+
   Future<GuardState> state() async => (await guard.status(cached: false)).state;
 
   test('a run is protected, and its stop lets the machine out', () async {
@@ -82,15 +84,72 @@ void main() {
     expect((await guard.status()).paused, isTrue);
   });
 
-  test("a stop leaves another edition's live run alone", () async {
+  test("the standard edition's block is left alone", () async {
     helper
       ..installed = true
-      ..state = 'protected';
+      ..foreign = true;
+    for (final state in ['protected', 'blocked']) {
+      helper.state = state;
+      await guard.hold();
+      expect(guard.holdsRun, isFalse);
+      await guard.open();
+    }
+    helper.strictLan = const [];
+    await guard.setPaused(false);
+    await guard.setLan(['192.168.1.0/24']);
     await guard.open();
     expect(helper.requests, isEmpty);
-    helper.state = 'blocked';
+
+    await guard.engage('utun64');
+    expect(helper.foreign, isFalse);
+    helper
+      ..foreign = true
+      ..strictLan = null;
     await guard.open();
+    expect(helper.requests, ['engage']);
+  });
+
+  test('a start that fails behind a block keeps it for a stop', () async {
+    helper
+      ..installed = true
+      ..state = 'blocked';
+    await guard.hold();
+    expect(guard.engaged, isFalse);
+    expect(guard.holdsRun, isTrue);
+    expect(helper.requests, isEmpty);
+    expect(await state(), GuardState.blocked);
+    await guard.open();
+    expect(guard.holdsRun, isFalse);
     expect(helper.requests, ['pause']);
+    await guard.hold();
+    expect(guard.holdsRun, isFalse);
+  });
+
+  test('a run whose Helper stops answering is not called protected', () async {
+    await guard.engage('utun64');
+    helper.reachable = false;
+    expect(await state(), GuardState.protected);
+    expect(await state(), GuardState.exposed);
+    helper.reachable = true;
+    expect(await state(), GuardState.protected);
+  });
+
+  test('a block lifted under a run goes back with nobody asking', () async {
+    const recheck = Duration(milliseconds: 20);
+    guard = ConcordRunGuard(
+      helper.client,
+      publish: (_) {},
+      recheckInterval: recheck,
+    );
+    await guard.engage('utun64');
+    helper
+      ..paused = true
+      ..state = 'exposed';
+    await Future<void>.delayed(recheck * 10);
+    expect(helper.state, 'protected');
+    await guard.open();
+    await Future<void>.delayed(recheck * 10);
+    expect(helper.requests, ['engage', 'engage', 'pause']);
   });
 
   test('strict mode holds the block after a stop', () async {

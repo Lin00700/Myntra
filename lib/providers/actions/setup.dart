@@ -322,7 +322,9 @@ class SetupAction extends _$SetupAction {
         }
       }
       if (!applied && _isCurrent(request)) {
-        await globalState.safeRun(() => setRunning(false));
+        await globalState.safeRun(
+          _core.isConcord ? _failConcordStart : () => setRunning(false),
+        );
       }
       if (applied &&
           _core.isConcord &&
@@ -344,6 +346,24 @@ class SetupAction extends _$SetupAction {
       applyProfileDebounce(force: true, silence: true);
     }
     return true;
+  }
+
+  /// Only the user's own stop opens a block, so a start that fails behind one
+  /// stays on for its button to stop.
+  Future<void> _failConcordStart() async {
+    try {
+      await _core.failConcordRun();
+    } finally {
+      _setLocalRunning(!_core.concordStopped);
+      _clearTraffic();
+    }
+  }
+
+  void _clearTraffic() {
+    resetCoreTraffic();
+    ref.read(trafficsProvider.notifier).clear();
+    ref.read(totalTrafficProvider.notifier).value = const Traffic();
+    ref.read(nodeSpeedsProvider.notifier).value = const {};
   }
 
   Future<void> _startCoreRunning(_RunRequest request) async {
@@ -370,10 +390,7 @@ class SetupAction extends _$SetupAction {
     if (!_isCurrent(request)) {
       return true;
     }
-    resetCoreTraffic();
-    ref.read(trafficsProvider.notifier).clear();
-    ref.read(totalTrafficProvider.notifier).value = const Traffic();
-    ref.read(nodeSpeedsProvider.notifier).value = const {};
+    _clearTraffic();
     // A silent Core is gone or hung; running again would proxy traffic to it.
     if (unanswered case (final error, final stackTrace)) {
       Error.throwWithStackTrace(error, stackTrace);
@@ -621,6 +638,8 @@ class SetupAction extends _$SetupAction {
     if (result != _SetupTaskResult.handoffToCoreRestart) {
       return result;
     }
+    // Concord shows a run only once it is up, so the restart is told of one.
+    if (preloadInvoke != null) resumeOnRestart();
     // Release the current serial task before restartCore reapplies the profile.
     final restarted = await _restartCoreAfterAuthorization();
     return restarted ? _SetupTaskResult.completed : _SetupTaskResult.failed;

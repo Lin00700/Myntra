@@ -12,6 +12,7 @@ const _off = {
   'wsl_pinned_at': null,
   'strict': false,
   'installed': false,
+  'foreign': false,
   'lan': [],
 };
 
@@ -23,6 +24,7 @@ const _protected = {
   'wsl_pinned_at': 123,
   'strict': true,
   'installed': true,
+  'foreign': true,
   'lan': ['192.168.1.0/24'],
   'refused': ['10.0.0.0/8'],
 };

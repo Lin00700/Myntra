@@ -114,7 +114,7 @@ fn requested_lan(lan: &[String]) -> io::Result<Vec<IpNet>> {
 pub fn hold_without_core(core: &Path) -> io::Result<GuardStatus> {
     dispatch(|| {
         let status = platform::status()?;
-        if !status.installed || status.paused {
+        if !status.installed || status.paused || status.foreign {
             return Ok(status);
         }
         platform::hold(None, core)
@@ -128,8 +128,9 @@ pub fn open_pause() -> io::Result<GuardStatus> {
 /// A Helper that crashed took its Core along without closing the block.
 pub fn hold_left_behind(core: &Path) -> io::Result<()> {
     dispatch(|| {
-        if !platform::run_left_behind()? {
-            return platform::status();
+        let status = platform::status()?;
+        if status.foreign || !platform::run_left_behind()? {
+            return Ok(status);
         }
         platform::hold(None, core)
     })
@@ -303,6 +304,8 @@ pub struct GuardStatus {
     pub wsl_pinned_at: Option<u64>,
     pub strict: bool,
     pub installed: bool,
+    /// The other edition set this block, and is still there to lift it.
+    pub foreign: bool,
     pub lan: Vec<IpNet>,
     pub refused: Vec<IpNet>,
 }
@@ -576,13 +579,15 @@ mod tests {
                 wsl_pinned_at: Some(42),
                 strict: true,
                 installed: true,
+                foreign: true,
                 lan: vec!["192.168.1.0/24".parse().unwrap()],
                 refused: vec!["10.0.0.0/8".parse().unwrap()],
             })
             .unwrap(),
             serde_json::json!({
                 "state": "blocked", "message": "", "paused": false, "wsl": "covered",
-                "wsl_pinned_at": 42, "strict": true, "installed": true, "lan": ["192.168.1.0/24"],
+                "wsl_pinned_at": 42, "strict": true, "installed": true, "foreign": true,
+                "lan": ["192.168.1.0/24"],
                 "refused": ["10.0.0.0/8"],
             })
         );

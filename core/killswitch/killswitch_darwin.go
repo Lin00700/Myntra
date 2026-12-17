@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"net"
 	"net/netip"
 	"os"
@@ -24,6 +25,8 @@ const (
 	tokenFile  = "/var/run/myntra-killswitch.token"
 	bootDaemon = "/Library/LaunchDaemons/io.github.link2theworld.myntra.bootguard.plist"
 	bootRules  = "/Library/Application Support/Myntra/boot-guard.conf"
+	// Where the Concord edition's Helper keeps its Core (`service/macos.rs`).
+	concordDir = "/Library/Application Support/Myntra Concord"
 )
 
 var tokenPattern = regexp.MustCompile(`(?m)^Token\s*:\s*(\d+)`)
@@ -135,6 +138,33 @@ func installBootGuard(lan []netip.Prefix, root bool) error {
 func bootScript(core string) string {
 	return fmt.Sprintf("[ -e %s ] || [ -e %s ] || exit 0\n/sbin/pfctl -E -f /etc/pf.conf\n/sbin/pfctl -a %s -f %s\n",
 		shellQuote(core), shellQuote(strictFlag), anchor, shellQuote(bootRules))
+}
+
+var bootCorePattern = regexp.MustCompile(`\[ -e (?:&#39;|&apos;)(.+?)(?:&#39;|&apos;) \] \|\|`)
+
+// bootCore is the Core whose edition wrote the boot guard last.
+func bootCore(daemon string) string {
+	match := bootCorePattern.FindStringSubmatch(daemon)
+	if match == nil {
+		return ""
+	}
+	return html.UnescapeString(match[1])
+}
+
+func foreign() (bool, error) {
+	daemon, err := os.ReadFile(bootDaemon)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	core := bootCore(string(daemon))
+	if filepath.Dir(core) != concordDir {
+		return false, nil
+	}
+	_, err = os.Stat(core)
+	return err == nil, nil
 }
 
 func installed() (bool, error) {

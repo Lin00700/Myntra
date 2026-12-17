@@ -624,6 +624,31 @@ Quick Settings, notification, revoke, and Always-on VPN paths converge on the sa
   watchdog calls `PendingResult.finish()` exactly once; the watchdog releases Android's broadcast lease and does not
   cancel or redefine the underlying lifecycle intent.
 
+### Concord's Kill Switch
+
+Concord has no block of its own, so on Windows and macOS its edition's Helper keeps one:
+
+- `ConcordRunGuard` follows `core/guard.go`: it engages once the TUN is up, holds through a failed or restarted run,
+  and opens only on the user's stop. A Core that dies reads as `blocked`, since the Helper checks that the TUN exists.
+  A start that fails behind a block stays on in the app, so its button is what opens it. While a run lasts the guard
+  is read every five seconds and put back if something lifted it.
+- The Helper builds in two editions, picked by `CORE_NAME`. Concord's is `MyntraConcordHelper`, a Windows service or
+  a launchd daemon that runs from root-owned copies of itself and the Core in
+  `/Library/Application Support/Myntra Concord`. An app update makes those copies stale, so the next start installs
+  them again and asks for an administrator.
+- Both editions share the pf anchor, the Windows filters and the strict record. The one that wrote the block last owns
+  it while it is still installed: `foreign` in the Helper's status and `killswitch.Foreign` in the Go core name the
+  other's, which a launch, a stop and a quit leave alone. Starting a run takes it over. Each Windows uninstaller leaves
+  the block and strict mode while the other edition's service exists.
+- A guarded run pins the profile's rules as the standard edition does (`routeConcordProfile`), so its own `DIRECT` rules
+  are dropped. Only the unguarded local proxy keeps them in rule mode.
+- `lockConcordNetwork` is `lockdownRaw` for Concord: it overrides the profile's TUN and DNS, turns IPv6 off and drops
+  the keys that open another way in or out.
+- Without a ready Helper the edition stays a local proxy and Home does not claim protection.
+- Known gap: the macOS Helper admits any process of the account that installed it. Such a process can open a block that
+  is not strict, or start the Core with a config of its own, which leaves as root even in strict mode. Windows checks
+  the caller's program as well. Closing it on macOS takes a Developer ID signature the Helper can check the app by.
+
 ## Core Protocol And Event Delivery
 
 The shared protocol uses `CoreMethodCall(id, method, arguments)` and `CoreMethodResponse(id, result, error)` in both

@@ -13,6 +13,7 @@ final class FakeConcordHelper {
   bool allowance = false;
   bool paused = false;
   bool installed = false;
+  bool foreign = false;
   bool reachable = true;
 
   /// How many engage requests come before the TUN is there.
@@ -65,6 +66,7 @@ final class FakeConcordHelper {
       ];
       lan = [...requested.where((entry) => !refused.contains(entry))];
       installed = true;
+      foreign = false;
       paused = false;
     }
 
@@ -102,6 +104,7 @@ final class FakeConcordHelper {
         'wsl_pinned_at': null,
         'strict': strictLan != null,
         'installed': installed,
+        'foreign': foreign,
         'lan': lan,
         'refused': refused,
       },
