@@ -33,7 +33,7 @@ final class FakeConcordHelper {
       );
     }
     final route = options.uri.pathSegments.last;
-    if (route != 'status') requests.add(route);
+    if (route != 'status' && route != 'lan') requests.add(route);
     final (status, data) = _serve(route, options.data as Map?);
     if (status == 200) {
       return handler.resolve(
@@ -71,6 +71,12 @@ final class FakeConcordHelper {
     }
 
     switch (route) {
+      case 'lan':
+        final allowed = strictLan;
+        refused = [
+          for (final entry in body!['lan'] as List)
+            if (allowed != null && !allowed.contains(entry)) entry,
+        ];
       case 'engage':
         if (tunLate-- > 0) return _refuse(400, 'invalidRequest');
         if (engageError case final error?) return _refuse(500, error);

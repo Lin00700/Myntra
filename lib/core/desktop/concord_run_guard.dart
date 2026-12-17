@@ -208,22 +208,23 @@ final class ConcordRunGuard {
   /// The refused entries go back as the app wrote them, so it can drop them.
   Future<void> setLan(List<String> entries) => _commands.run(() async {
     _lan = List.unmodifiable(entries);
-    final List<String> beyond;
+    final List<String> refused;
     try {
-      final current = await _client.status();
-      if (!engaged && (!current.strict || current.paused || current.foreign)) {
-        return;
+      final current = await _client.checkLan(_lan);
+      refused = [
+        for (final entry in entries)
+          if (current.refused.any((cidr) => isSameCidr(cidr, entry))) entry,
+      ];
+      _lan = List.unmodifiable(entries.where((e) => !refused.contains(e)));
+      if (engaged) {
+        await _engage();
+      } else if (current.strict && !current.paused && !current.foreign) {
+        await _hold();
       }
-      beyond = await (engaged ? _engage() : _hold());
     } on HelperException catch (_) {
       return;
     }
-    final refused = [
-      for (final entry in entries)
-        if (beyond.any((cidr) => isSameCidr(cidr, entry))) entry,
-    ];
     if (refused.isEmpty) return;
-    _lan = List.unmodifiable(entries.where((e) => !refused.contains(e)));
     throw CoreMethodException(
       code: 'strict_lan_refused',
       message: 'strict mode keeps to the local networks it was turned on with',
@@ -233,7 +234,7 @@ final class ConcordRunGuard {
 
   /// The TUN can come up a moment after its Core says so. Without one the
   /// block closes, so the gap blocks rather than leaks.
-  Future<List<String>> _engage() async {
+  Future<void> _engage() async {
     final waited = Stopwatch()..start();
     while (true) {
       try {
@@ -242,12 +243,10 @@ final class ConcordRunGuard {
           lan: _lan,
           strict: false,
         );
-        _show(status);
-        return status.refused;
+        return _show(status);
       } on HelperException catch (error) {
         if (error.code != 'invalidRequest') {
-          _fail(GuardState.exposed, error);
-          return const [];
+          return _fail(GuardState.exposed, error);
         }
         if (waited.elapsed >= _tunWait) return _hold(message: error.message);
         await Future<void>.delayed(_tunRetry);
@@ -267,14 +266,11 @@ final class ConcordRunGuard {
     }
   }
 
-  Future<List<String>> _hold({String message = ''}) async {
+  Future<void> _hold({String message = ''}) async {
     try {
-      final status = await _client.hold(_lan);
-      _show(status, message: message);
-      return status.refused;
+      _show(await _client.hold(_lan), message: message);
     } on HelperException catch (error) {
       _fail(GuardState.exposed, error);
-      return const [];
     }
   }
 

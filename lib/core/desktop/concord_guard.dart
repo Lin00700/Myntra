@@ -94,6 +94,10 @@ final class ConcordGuardClient {
   Future<ConcordGuardStatus> hold(List<String> lan) =>
       _request('hold', {'lan': lan});
 
+  /// Only asks what strict mode refuses of [lan].
+  Future<ConcordGuardStatus> checkLan(List<String> lan) =>
+      _request('lan', {'lan': lan});
+
   Future<ConcordGuardStatus> pause() => _request('pause', const {});
 
   Future<ConcordGuardStatus> allowDirect() =>

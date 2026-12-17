@@ -72,6 +72,7 @@ void main() {
       );
       await client.pause();
       await client.hold(status.lan);
+      expect((await client.checkLan(const [])).refused, ['10.0.0.0/8']);
       await client.strict(const []);
       await client.allowDirect();
       await client.repair();
@@ -94,6 +95,11 @@ void main() {
           {
             'lan': ['192.168.1.0/24'],
           },
+        ],
+        [
+          'POST',
+          '/guard/lan',
+          {'lan': <String>[]},
         ],
         [
           'POST',

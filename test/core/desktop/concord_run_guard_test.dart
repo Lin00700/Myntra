@@ -96,7 +96,7 @@ void main() {
     }
     helper.strictLan = const [];
     await guard.setPaused(false);
-    await guard.setLan(['192.168.1.0/24']);
+    await guard.setLan(const []);
     await guard.open();
     expect(helper.requests, isEmpty);
 
@@ -176,6 +176,16 @@ void main() {
       ),
     );
     expect(guard.lan, ['192.168.1.0/24']);
+
+    helper.allowance = true;
+    await guard.allowDirect();
+    final requests = [...helper.requests];
+    await expectLater(
+      guard.setLan(['10.0.0.0/8']),
+      _refusal('strict_lan_refused'),
+    );
+    expect(guard.lan, isEmpty);
+    expect(helper.requests, requests);
   });
 
   test('direct access takes strict mode, a stop and an allowance', () async {

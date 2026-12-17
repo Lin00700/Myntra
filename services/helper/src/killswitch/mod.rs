@@ -105,6 +105,17 @@ pub fn hold(lan: &[String], core: &Path) -> io::Result<GuardStatus> {
     })
 }
 
+/// Changes nothing: a run takes its LAN rules from the app, so what strict mode
+/// refuses has to be known before there is one.
+pub fn check_lan(lan: &[String]) -> io::Result<GuardStatus> {
+    let lan = requested_lan(lan)?;
+    dispatch(|| {
+        let (_, refused) = within_strict(lan, platform::strict_lan()?.as_deref());
+        let status = platform::status()?;
+        Ok(GuardStatus { refused, ..status })
+    })
+}
+
 fn requested_lan(lan: &[String]) -> io::Result<Vec<IpNet>> {
     parse_lan_prefixes(lan).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
 }

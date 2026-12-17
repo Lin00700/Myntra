@@ -979,6 +979,7 @@ enum GuardRequest {
     Status,
     Engage(EngageGuard),
     Hold(GuardLan),
+    Lan(GuardLan),
     Strict(GuardLan),
     Act(GuardAction),
 }
@@ -1003,6 +1004,7 @@ impl GuardRequest {
                 )
             }
             Self::Hold(params) => killswitch::hold(&params.lan, &guarded_core()?),
+            Self::Lan(params) => killswitch::check_lan(&params.lan),
             Self::Strict(params) => killswitch::enable_strict(&params.lan, &guarded_core()?),
             Self::Act(GuardAction::Pause) => killswitch::open_pause(),
             Self::Act(GuardAction::AllowDirect) => killswitch::open_allowed(),
@@ -1068,6 +1070,8 @@ fn guard_routes() -> impl Filter<Extract = (warp::reply::Response,), Error = Rej
                 .or(engage)
                 .unify()
                 .or(guard_lan("hold", GuardRequest::Hold))
+                .unify()
+                .or(guard_lan("lan", GuardRequest::Lan))
                 .unify()
                 .or(guard_action("pause", GuardAction::Pause))
                 .unify()
@@ -1164,6 +1168,10 @@ pub(super) fn ensure_core_sha256_configured() -> anyhow::Result<()> {
 /// For a service that admits only its owner's app.
 #[cfg_attr(target_os = "linux", allow(dead_code))]
 pub(super) fn serve_guard() {
+    // The standard edition's Core keeps the block itself.
+    if !cfg!(concord_edition) {
+        return;
+    }
     SERVES_GUARD.store(true, Ordering::Release);
     if let Err(error) = guarded_core().and_then(|core| killswitch::hold_left_behind(&core)) {
         log_message(format!("Helper could not hold the block: {error}"));
@@ -1818,6 +1826,7 @@ mod tests {
             ("POST", "/guard/engage"),
             ("POST", "/guard/pause"),
             ("POST", "/guard/hold"),
+            ("POST", "/guard/lan"),
             ("POST", "/guard/allow-direct"),
             ("POST", "/guard/strict"),
             ("POST", "/guard/repair"),
@@ -1848,7 +1857,7 @@ mod tests {
             .reply(&all)
             .await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        for path in ["/guard/hold", "/guard/strict"] {
+        for path in ["/guard/hold", "/guard/lan", "/guard/strict"] {
             let response = warp::test::request()
                 .method("POST")
                 .path(path)
@@ -1867,6 +1876,13 @@ mod tests {
             .reply(&routes())
             .await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[cfg(not(concord_edition))]
+    #[test]
+    fn the_standard_helper_leaves_the_block_to_its_core() {
+        serve_guard();
+        assert!(!SERVES_GUARD.load(Ordering::Acquire));
     }
 
     #[tokio::test]
