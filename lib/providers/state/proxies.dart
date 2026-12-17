@@ -72,6 +72,22 @@ DelayMap delaysAtLastTestBatch(Ref ref) {
   };
 }
 
+/// The group the Core builds from every node of the profile.
+const myntraGroup = 'Myntra';
+
+/// The group Home lists and picks from. A Concord profile that routes by its
+/// own rules has Home pick for the group those send everything else to.
+@riverpod
+String serverGroup(Ref ref) {
+  final groups = ref.watch(groupsProvider);
+  final target = ref.read(coreHandlerProvider).concordMatchTarget;
+  return groups.any(
+        (group) => group.name == target && group.type == GroupType.Selector,
+      )
+      ? target!
+      : myntraGroup;
+}
+
 @riverpod
 GroupsState visibleGroupsState(Ref ref) {
   return _hideTimeoutProxies(ref, ref.watch(currentGroupsStateProvider));

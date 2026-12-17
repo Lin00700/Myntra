@@ -4,7 +4,113 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+const _profile = <String, dynamic>{
+  'proxies': [
+    {'name': 'Edge', 'type': 'naive', 'server': 'edge.test:443'},
+    {'name': 'Edge UDP', 'type': 'hysteria2', 'server': 'edge.test'},
+    {'name': 'Other', 'type': 'ss', 'server': 'other.test'},
+    {'name': 'Plain', 'type': 'direct'},
+  ],
+  'proxy-groups': [
+    {
+      'name': 'Proxy',
+      'type': 'select',
+      'proxies': ['Other', 'DIRECT'],
+    },
+    {
+      'name': 'Rest',
+      'type': 'select',
+      'proxies': ['DIRECT', 'Proxy'],
+    },
+  ],
+  'sub-rules': {
+    'x': ['MATCH,DIRECT'],
+  },
+  'rules': ['DOMAIN,video.test,Proxy', 'DOMAIN,home.test,DIRECT', 'MATCH,Rest'],
+};
+
+Map<String, dynamic> _groupOf(Map<String, dynamic> config, String name) =>
+    (config['proxy-groups'] as List).cast<Map<String, dynamic>>().firstWhere(
+      (group) => group['name'] == name,
+    );
+
 void main() {
+  group('routeConcordProfile', () {
+    test('global mode keeps only what a server carries', () {
+      final routed = routeConcordProfile(
+        {..._profile, 'mode': 'global'},
+        lanRules: ['IP-CIDR,10.0.0.0/8,REJECT,no-resolve'],
+      );
+      expect(routed['mode'], 'rule');
+      expect(routed['rules'], [
+        'IP-CIDR,10.0.0.0/8,REJECT,no-resolve',
+        'DOMAIN,video.test,Proxy',
+        'NETWORK,UDP,Myntra UDP',
+        'NETWORK,TCP,Myntra',
+        'MATCH,REJECT',
+      ]);
+      expect(routed, isNot(contains('sub-rules')));
+      expect(_groupOf(routed, 'Myntra')['proxies'], ['Edge', 'Other']);
+      expect(_groupOf(routed, 'Proxy')['proxies'], ['Other']);
+      expect(_groupOf(routed, 'Myntra UDP')['proxies'], [
+        'REJECT',
+        'Edge',
+        'Edge UDP',
+        'Other',
+      ]);
+    });
+
+    test('rule mode leaves a profile that routes itself alone', () {
+      final routed = routeConcordProfile({..._profile, 'mode': 'rule'});
+      expect(routed['rules'], _profile['rules']);
+      expect(routed['sub-rules'], _profile['sub-rules']);
+      expect(_groupOf(routed, 'Rest'), {
+        'name': 'Rest',
+        'type': 'select',
+        'proxies': ['DIRECT', 'Proxy'],
+      });
+    });
+
+    test('a plain server list goes China-direct in rule mode', () {
+      final routed = routeConcordProfile(
+        {
+          'mode': 'rule',
+          'proxies': [
+            {'name': 'Edge', 'type': 'ss', 'server': 'edge.test'},
+            {'name': 'Other', 'type': 'ss', 'server': 'other.test'},
+          ],
+          'proxy-groups': [
+            {
+              'name': 'Myntra',
+              'type': 'select',
+              'proxies': ['Edge', 'Other'],
+            },
+          ],
+          'rules': ['DOMAIN,added.test,Other', 'MATCH,Myntra'],
+        },
+        geodata: (cnDomainPath: 'a.mrs', cnIpPath: 'b.mrs'),
+      );
+      expect(routed['rules'], [
+        'RULE-SET,myntra-cn-domain,DIRECT',
+        'RULE-SET,myntra-cn-ip,DIRECT,no-resolve',
+        'RULE-SET,myntra-as132203,DIRECT,no-resolve',
+        'DOMAIN,added.test,Other',
+        'NETWORK,UDP,Myntra UDP',
+        'NETWORK,TCP,Myntra',
+        'MATCH,REJECT',
+      ]);
+      expect(routed['proxy-groups'], hasLength(2));
+    });
+
+    test('a profile without servers refuses everything in global mode', () {
+      final routed = routeConcordProfile({
+        'mode': 'global',
+        'rules': ['MATCH,DIRECT'],
+      });
+      expect(_groupOf(routed, 'Myntra')['proxies'], ['REJECT']);
+    });
+  });
+
   group('buildConcordPolicy', () {
     test(
       'builds lockdown groups, UDP pairing, Safeguard, and fail-closed rules',

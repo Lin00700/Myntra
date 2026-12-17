@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fl_clash/common/yaml.dart';
 import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
 import 'package:fl_clash/core/desktop/lifecycle.dart';
@@ -93,7 +94,11 @@ void main() {
         if (errors[method] case final error?)
           'error': error
         else
-          'result': results[method] ?? <String, Object?>{},
+          'result':
+              results[method] ??
+              (method.endsWith('.watch')
+                  ? {'sub': 100 + (id as int)}
+                  : <String, Object?>{}),
       });
     };
   });
@@ -117,7 +122,7 @@ void main() {
     expect(await service.isInit, isTrue);
     expect(params('core.init'), {'home': 'concord-home'});
     expect(service.capabilities?.methods, {'config.apply', 'engine.state'});
-    expect(service.capabilities?.proxyTypes, {'ss'});
+    expect(service.capabilities?.core.proxyTypes, {'ss'});
 
     await service.setupConfig(_setup);
     expect(params('config.apply')['selection'], {'choice': 'one'});
@@ -145,13 +150,13 @@ void main() {
     );
   });
 
-  test('only a saved profile can switch out of rule mode', () async {
+  test('a mode reaches Concord as rules, never as a live patch', () async {
     final home = await Directory.systemTemp.createTemp('concord-mode-');
     addTearDown(() => home.delete(recursive: true));
     await service.initialize(home.path);
     await service.setupConfig(_setup);
     await service.updateConfig(_update.copyWith(mode: Mode.direct));
-    expect(params('config.patch')['mode'], 'rule');
+    expect(params('config.patch'), isNot(contains('mode')));
 
     results['profile.build'] = {
       'text': 'mode: global\nrules: [MATCH,REJECT]\n',
@@ -172,9 +177,121 @@ void main() {
         logLevel: LogLevel.warning,
       ),
     );
-    expect(params('config.patch')['mode'], 'direct');
+    expect(params('config.patch'), isNot(contains('mode')));
+    final applied = loadPlainYaml(
+      await File(p.join(home.path, 'config.yaml')).readAsString(),
+    );
+    expect(applied, containsPair('mode', 'rule'));
+    expect((applied! as Map)['rules'], [
+      'NETWORK,UDP,Myntra UDP',
+      'NETWORK,TCP,Myntra',
+      'MATCH,REJECT',
+    ]);
     expect(params('config.patch')['findProcessMode'], 'always');
     expect(params('config.patch')['logLevel'], 'warning');
+  });
+
+  test(
+    'a generated profile builds from its own text and leaves no copy',
+    () async {
+      final home = await Directory.systemTemp.createTemp('concord-generated-');
+      addTearDown(() => home.delete(recursive: true));
+      await service.initialize(home.path);
+      results['profile.build'] = {'text': 'rules: ["MATCH,REJECT"]\n'};
+      final yaml = await service.buildProfile(
+        SetupBase(
+          path: p.join(home.path, 'missing.yaml'),
+          overlay: 'mode: rule\nrules: ["MATCH,DIRECT"]\n',
+          generated: true,
+        ),
+      );
+      expect((loadPlainYaml(yaml)! as Map)['rules'], ['MATCH,REJECT']);
+      expect(params('profile.build')['overlay'], {'mode': 'rule'});
+      expect(
+        params('profile.build')['profile'],
+        params('profile.inspect')['profile'],
+      );
+      expect(home.listSync(), isEmpty);
+    },
+  );
+
+  test(
+    'telemetry answers the shared pages and ends with its session',
+    () async {
+      const sample = {'up': 1, 'down': 2, 'totalUp': 3, 'totalDown': 4};
+      results['traffic.watch'] = {'sub': 7, 'snapshot': sample};
+      results['connection.watch'] = {
+        'sub': 8,
+        'snapshot': {
+          'connections': [
+            {'id': 5, 'start': 1700000000000, 'host': 'example.test'},
+          ],
+        },
+      };
+      results['rule.list'] = {
+        'rules': [
+          {'type': 'MATCH', 'payload': '', 'target': 'REJECT'},
+        ],
+      };
+      results['route.watch'] = {
+        'sub': 9,
+        'snapshot': {'epoch': 3, 'version': 4, 'running': true},
+      };
+      await service.initialize('concord-home');
+      expect(await service.getTraffic(true), const Traffic(up: 1, down: 2));
+      expect(
+        await service.getTotalTraffic(false),
+        const Traffic(up: 3, down: 4),
+      );
+      expect(await service.getConnectionCount(), 1);
+      expect(
+        await service.getConnectionsWith((items) => items.single.metadata.host),
+        'example.test',
+      );
+      expect((await service.getRules()).length, 1);
+      expect((await service.watchRoute(true)).routeVersion, 4);
+      await service.watchRoute(false);
+      final watch = requests.lastWhere((r) => r['method'] == 'route.watch');
+      expect(
+        transport.sentMessages.map(jsonDecode),
+        contains(
+          allOf(
+            containsPair('method', r'$/cancel'),
+            containsPair('params', {'id': watch['id']}),
+          ),
+        ),
+      );
+      transport.disconnect(1);
+      await expectLater(
+        service.getTraffic(true),
+        throwsA(_failure('transport_disconnected')),
+      );
+    },
+  );
+
+  test('providers keep the shape the shared pages read', () async {
+    await service.initialize('concord-home');
+    expect(await service.getExternalProviders(), isEmpty);
+    await service.setupConfig(_setup);
+    final provider = {
+      'name': 'rules',
+      'type': 'rule',
+      'vehicleType': 'HTTP',
+      'count': 3,
+      'updatedAt': 1700000000000,
+    };
+    results['provider.list'] = {
+      'providers': [provider],
+    };
+    results['provider.get'] = provider;
+    final listed = (await service.getExternalProviders()).single;
+    expect((listed.name, listed.type, listed.count), ('rules', 'Rule', 3));
+    expect(await service.getExternalProvider('rules'), listed);
+    errors['provider.get'] = {
+      'code': -32000,
+      'data': {'kind': 'not_found'},
+    };
+    expect(await service.getExternalProvider('gone'), isNull);
   });
 
   test('delay probes use the Concord API and preserve the result', () async {

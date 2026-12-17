@@ -29,6 +29,11 @@ extension type CoreController._(CoreHandlerInterface _interface)
 
   bool get isConcord => _interface is ConcordService;
 
+  CoreCapabilities? get concordCapabilities => switch (_interface) {
+    ConcordService(:final capabilities) => capabilities?.core,
+    _ => null,
+  };
+
   int? get concordMixedPort => switch (_interface) {
     ConcordService(:final readyMixedPort) => readyMixedPort,
     _ => null,
@@ -163,6 +168,11 @@ extension type CoreController._(CoreHandlerInterface _interface)
     }
     await (_interface.setupConfig(params), preloadInvoke()).wait;
   }
+
+  String? get concordMatchTarget => switch (_interface) {
+    ConcordService(:final matchTarget) => matchTarget,
+    _ => null,
+  };
 
   Stream<Object?>? concordProxyChanges() => switch (_interface) {
     final ConcordService concord => concord.proxyChanges(),

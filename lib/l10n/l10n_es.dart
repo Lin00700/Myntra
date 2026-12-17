@@ -2794,6 +2794,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get hideIp => 'Ocultar IP';
 
   @override
+  String get unsupportedByConcordCore =>
+      'No compatible con el núcleo de Concord';
+
+  @override
   String get editorUnavailable => 'Editor no disponible';
 
   @override

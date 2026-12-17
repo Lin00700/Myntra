@@ -398,7 +398,7 @@ void main() {
     expect(common.toggles, 1);
   });
 
-  testWidgets('Direct mode does not select either Home routing option', (
+  testWidgets('Direct mode shows as Global, the way both Cores route it', (
     tester,
   ) async {
     final concord = CoreController.concord('concord');
@@ -416,7 +416,7 @@ void main() {
     final control = tester.widget<SkySegmented<Mode>>(
       find.byType(SkySegmented<Mode>),
     );
-    expect(control.selected, Mode.direct);
+    expect(control.selected, Mode.global);
     expect(control.values, [Mode.global, Mode.rule]);
   });
 

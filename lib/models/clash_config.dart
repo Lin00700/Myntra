@@ -395,7 +395,7 @@ extension CustomProxyExt on CustomProxy {
     'vless' => const {'server', 'port', 'uuid'},
     'snell' => const {'server', 'port', 'psk'},
     'trojan' || 'anytls' => const {'server', 'port', 'password'},
-    'naive' => const {'server', 'username', 'password'},
+    'naive' => const {'server', 'port', 'username', 'password'},
     'hysteria' => const {'server', 'up', 'down'},
     'hysteria2' => const {'server'},
     'wireguard' => const {'private-key'},
@@ -525,7 +525,7 @@ extension CustomProxyExt on CustomProxy {
       ProxyField.xhttpPath || ProxyField.xhttpHost => _usesNetwork('xhttp'),
       ProxyField.mkcpSeed || ProxyField.mkcpHeader => _usesNetwork('mkcp'),
       ProxyField.mekyaUrl => _usesNetwork('mekya'),
-      ProxyField.headers => type == 'http',
+      ProxyField.headers => type == 'http' || type == 'naive',
       ProxyField.tls => const {
         'socks5',
         'http',
@@ -571,6 +571,7 @@ extension CustomProxyExt on CustomProxy {
         'anytls',
         'masque',
         'trusttunnel',
+        'naive',
       }.contains(type),
       ProxyField.clientFingerprint => const {
         'ss',

@@ -186,6 +186,35 @@ class TestSetupAction extends SetupAction {
   }
 }
 
+ProviderContainer _concordScope(Map<String, ConcordJson> results) {
+  final transport = FakeDesktopCoreTransport.connected();
+  final backend = ConcordService.test(
+    DesktopCoreLifecycle(
+      transport: transport,
+      launcherResolver: MutableLauncherResolver(
+        FakeLauncher(owner: CoreProcessOwner.direct, pid: 1),
+      ),
+    ),
+    transport,
+  );
+  addTearDown(backend.close);
+  transport.onSend = (message) {
+    final request = jsonDecode(message) as ConcordJson;
+    transport.addJson({
+      'jsonrpc': '2.0',
+      'id': request['id'],
+      'result': results[request['method']]!,
+    });
+  };
+  final scoped = ProviderContainer(
+    overrides: [
+      coreHandlerProvider.overrideWithValue(CoreController.scoped(backend)),
+    ],
+  );
+  addTearDown(scoped.dispose);
+  return scoped;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() {
@@ -2247,46 +2276,21 @@ void main() {
     test(
       'Concord uses host mode and enabled general overrides on rebuild',
       () async {
-        final transport = FakeDesktopCoreTransport.connected();
-        final backend = ConcordService.test(
-          DesktopCoreLifecycle(
-            transport: transport,
-            launcherResolver: MutableLauncherResolver(
-              FakeLauncher(owner: CoreProcessOwner.direct, pid: 1),
-            ),
-          ),
-          transport,
-        );
-        addTearDown(backend.close);
-        transport.onSend = (message) {
-          final request = jsonDecode(message) as ConcordJson;
-          expect(request['method'], 'profile.inspect');
-          transport.addJson({
-            'jsonrpc': '2.0',
-            'id': request['id'],
-            'result': {
-              'config': {
-                'mode': 'rule',
-                'find-process-mode': 'strict',
-                'log-level': 'info',
-                'ipv6': false,
-                'tcp-concurrent': true,
-                'unified-delay': true,
-              },
-              'digest': 'saved',
-              'matchRules': [],
-              'proxyGroups': 0,
+        final scoped = _concordScope({
+          'profile.inspect': {
+            'config': {
+              'mode': 'rule',
+              'find-process-mode': 'strict',
+              'log-level': 'info',
+              'ipv6': false,
+              'tcp-concurrent': true,
+              'unified-delay': true,
             },
-          });
-        };
-        final scoped = ProviderContainer(
-          overrides: [
-            coreHandlerProvider.overrideWithValue(
-              CoreController.scoped(backend),
-            ),
-          ],
-        );
-        addTearDown(scoped.dispose);
+            'digest': 'saved',
+            'matchRules': [],
+            'proxyGroups': 0,
+          },
+        });
         final setup = scoped.read(setupActionProvider.notifier);
         const patch = PatchClashConfig(
           mode: Mode.global,
@@ -2329,6 +2333,63 @@ void main() {
         expect(loadYaml(empty.yaml), containsPair('rules', ['MATCH,REJECT']));
         expect(loadYaml(empty.yaml), containsPair('mode', 'rule'));
         expect(loadYaml(empty.yaml), containsPair('ipv6', true));
+      },
+    );
+
+    test(
+      'Concord builds a custom profile from the app data and sends custom exits '
+      'to the target the profile picked',
+      () async {
+        final scoped = _concordScope({});
+        final built = await scoped
+            .read(setupActionProvider.notifier)
+            .getProfile(
+              setupState: nullProfileSetupState.copyWith(
+                profileId: 42,
+                profileType: ProfileType.custom,
+                appProxies: const [
+                  CustomProxy(
+                    id: 1,
+                    definition: {'name': 'mine', 'type': 'socks5'},
+                  ),
+                ],
+                proxyGroups: const [
+                  ProxyGroup(
+                    id: 1,
+                    name: 'Pick',
+                    type: GroupType.Selector,
+                    proxies: ['mine'],
+                  ),
+                ],
+                rules: [Rule.parse('MATCH,Pick', id: 1)],
+                addedRules: const [
+                  Rule(
+                    ruleAction: RuleAction.DOMAIN,
+                    content: 'a.example',
+                    ruleTarget: 'Media',
+                    customExit: true,
+                  ),
+                  Rule(
+                    ruleAction: RuleAction.DOMAIN,
+                    content: 'b.example',
+                    ruleTarget: 'AI',
+                    customExit: true,
+                  ),
+                ],
+                exitTargets: const {'AI': 'mine', 'Media': 'Gone'},
+              ),
+              patchConfig: const PatchClashConfig(),
+            );
+        final config = loadYaml(built.yaml) as YamlMap;
+        expect((config['proxies'] as YamlList).single['name'], 'mine');
+        expect((config['proxy-groups'] as YamlList).single['name'], 'Pick');
+        expect(config['rules'], [
+          'DOMAIN,a.example,Pick',
+          'DOMAIN,b.example,mine',
+          'MATCH,Pick',
+        ]);
+        expect(built.counts, (groups: 1, proxies: 1, rules: 3));
+        expect(built.base?.generated, isTrue);
       },
     );
 

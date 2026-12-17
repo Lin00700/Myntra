@@ -125,10 +125,7 @@ class _CoreContainerState extends ConsumerState<CoreManager>
   }
 
   void _syncLogStream() {
-    if (_core.isConcord ||
-        ref.read(coreStatusProvider) != CoreStatus.connected) {
-      return;
-    }
+    if (ref.read(coreStatusProvider) != CoreStatus.connected) return;
     if (ref.read(appSettingProvider).openLogs) {
       _core.startLog();
     } else {

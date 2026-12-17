@@ -22,6 +22,7 @@ class SelectionSheet<T> extends ConsumerStatefulWidget {
   final String Function(T item) labelBuilder;
   final Widget Function(T item, Widget title)? titleBuilder;
   final T? Function(WidgetRef ref) selectedOf;
+  final bool Function(T item)? enabledOf;
   final ValueChanged<T> onSelected;
   final String? emptyLabel;
   final NullStatus? loadingStatus;
@@ -37,6 +38,7 @@ class SelectionSheet<T> extends ConsumerStatefulWidget {
     required this.labelBuilder,
     this.titleBuilder,
     required this.selectedOf,
+    this.enabledOf,
     required this.onSelected,
     this.emptyLabel,
     this.loadingStatus,
@@ -264,7 +266,9 @@ class _SelectionSheetState<T> extends ConsumerState<SelectionSheet<T>>
       key: isRevealTarget ? _selectedKey : null,
       position: position,
       child: DecorationListItem(
-        onPressed: () => _handleSelected(item),
+        onPressed: (widget.enabledOf?.call(item) ?? true)
+            ? () => _handleSelected(item)
+            : null,
         subtitle: subtitle != null ? TooltipLabel(subtitle) : null,
         title: widget.titleBuilder?.call(item, title) ?? title,
         isSelected: isSelected,

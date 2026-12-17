@@ -267,14 +267,7 @@ class RuleForm extends StatefulWidget {
   /// The custom exits other added rules already go to.
   final Iterable<String> exits;
 
-  final bool allowCustomExits;
-
-  const RuleForm({
-    super.key,
-    this.rule,
-    this.exits = const [],
-    this.allowCustomExits = true,
-  });
+  const RuleForm({super.key, this.rule, this.exits = const []});
 
   @override
   State<RuleForm> createState() => _RuleFormState();
@@ -327,12 +320,6 @@ class _RuleFormState extends State<RuleForm> {
       return (
         field: _RuleField.content,
         message: payloadError.getMessage(context),
-      );
-    }
-    if (!widget.allowCustomExits && _target.exit) {
-      return (
-        field: _RuleField.target,
-        message: appLocalizations.serviceUnavailable,
       );
     }
     if (_target == _newExit) {
@@ -415,7 +402,7 @@ class _RuleFormState extends State<RuleForm> {
       })
         (name: name, exit: true),
     ];
-    final targets = [...basic, ...exits, if (widget.allowCustomExits) _newExit];
+    final targets = [...basic, ...exits, _newExit];
     return FormPage(
       title: widget.rule != null
           ? appLocalizations.editRule

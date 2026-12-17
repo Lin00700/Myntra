@@ -474,7 +474,6 @@ class SetupAction extends _$SetupAction {
 
   @protected
   void resetCoreTraffic() {
-    if (_core.isConcord) return;
     _core.resetTraffic();
   }
 
@@ -617,9 +616,7 @@ class SetupAction extends _$SetupAction {
         preloadInvoke: preloadInvoke,
         onUpdated: () async {
           await ref.read(proxiesActionProvider.notifier).updateGroups();
-          if (!_core.isConcord) {
-            await ref.read(providersProvider.notifier).syncProviders();
-          }
+          await ref.read(providersProvider.notifier).syncProviders();
         },
       );
     });
@@ -793,25 +790,34 @@ class SetupAction extends _$SetupAction {
     SetupState state,
     PatchClashConfig patchConfig,
   ) async {
-    if (state.profileType == ProfileType.custom || state.script != null) {
+    if (state.mitmModules.isNotEmpty) {
       throw const CoreMethodException(
         code: 'unsupported_profile',
-        message: 'Concord requires a saved YAML profile without an app script',
+        message: 'Concord does not support app-managed MITM modules yet',
       );
     }
-    if (state.mitmModules.isNotEmpty ||
-        state.overrides.proxyProviders.isNotEmpty) {
-      throw const CoreMethodException(
-        code: 'unsupported_profile',
-        message:
-            'Concord does not support app-managed MITM modules or provider overrides yet',
-      );
-    }
-    final (:base, :path) = await _core.getProfileBase(profileId);
-    final overlay = <String, dynamic>{
-      for (final MapEntry(:key, :value) in base.config.entries)
-        if (value != null && key != 'rules') key: value,
-    };
+    final custom = state.profileType == ProfileType.custom;
+    final script = custom ? null : await state.script?.content;
+    final generated = custom || script?.isNotEmpty == true;
+    final saved = generated ? null : await _core.getProfileBase(profileId);
+    final overlay = custom
+        ? <String, dynamic>{
+            'proxies': appProxiesPayload(
+              state.appProxies,
+              dialers: state.proxyDialers,
+              groups: state.proxyGroups,
+            ),
+            'proxy-groups': state.proxyGroups
+                .map((group) => group.definition)
+                .toList(),
+            'rules': state.rules.map((rule) => rule.rawValue).toList(),
+          }
+        : generated
+        ? await handleEvaluate(script!, await _core.readConfig(profileId))
+        : <String, dynamic>{
+            for (final MapEntry(:key, :value) in saved!.base.config.entries)
+              if (value != null && key != 'rules') key: value,
+          };
     for (final key in const [
       'tunnels',
       'ss-config',
@@ -887,6 +893,22 @@ class SetupAction extends _$SetupAction {
         overlay['dns'] = {...dns, 'listen': '127.0.0.1:$port'};
       }
     }
+    final injected = await _resolveInjectedProviders(
+      state,
+      proxyGroups: custom ? state.proxyGroups : const [],
+      rules: [...state.rules, ...state.addedRules],
+    );
+    for (final (section, providers) in [
+      ('proxy-providers', injected.proxies),
+      ('rule-providers', injected.rules),
+    ]) {
+      if (providers.isNotEmpty) {
+        overlay[section] = {
+          if (overlay[section] case final Map existing) ...existing,
+          ...providers,
+        };
+      }
+    }
     for (final (section, folder) in [
       ('proxy-providers', proxiesProviderDirectoryName),
       ('rule-providers', rulesProviderDirectoryName),
@@ -929,24 +951,46 @@ class SetupAction extends _$SetupAction {
         overlay[section] = confined;
       }
     }
-    if (state.addedRules.any((rule) => rule.customExit)) {
-      throw const CoreMethodException(
-        code: 'unsupported_profile',
-        message: 'Concord does not support app-managed custom rule exits yet',
+    final generatedRules = (overlay['rules'] as List? ?? const [])
+        .cast<String>();
+    if (state.addedRules.isNotEmpty) {
+      final hasCustomExit = state.addedRules.any((rule) => rule.customExit);
+      final resolveExit = exitTargetResolver(
+        targets: state.exitTargets,
+        outbounds: !hasCustomExit
+            ? const {}
+            : saved == null
+            ? outboundNamesOf(overlay)
+            : await _outboundNamesOf(profileId, saved.base.digest),
+        fallback:
+            lastMatchTarget(saved?.base.matchRules ?? generatedRules) ??
+            RuleTarget.REJECT.value,
       );
+      overlay['rules'] = [
+        for (final rule in state.addedRules)
+          (rule.customExit && rule.ruleTarget != null
+                  ? rule.copyWith(ruleTarget: resolveExit(rule.ruleTarget!))
+                  : rule)
+              .rawValue,
+        ...generatedRules,
+      ];
     }
-    final extraRules = state.addedRules.map((rule) => rule.rawValue).toList();
-    if (extraRules.isNotEmpty) overlay['rules'] = extraRules;
     final yaml = await encodeYamlTask(overlay);
     return (
       yaml: yaml,
-      md5: '$profileId:${yaml.toMd5()}:${base.digest}'.toMd5(),
-      counts: (
-        groups: base.proxyGroups,
-        proxies: base.proxies,
-        rules: base.rules + extraRules.length,
+      md5: '$profileId:${yaml.toMd5()}:${saved?.base.digest ?? ''}'.toMd5(),
+      counts: saved == null
+          ? configCountsOf(overlay)
+          : (
+              groups: saved.base.proxyGroups,
+              proxies: saved.base.proxies,
+              rules: saved.base.rules + state.addedRules.length,
+            ),
+      base: SetupBase(
+        path: saved?.path ?? await appPath.getProfilePath(profileId.toString()),
+        overlay: yaml,
+        generated: generated ? true : null,
       ),
-      base: SetupBase(path: path, overlay: yaml),
     );
   }
 

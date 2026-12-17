@@ -151,6 +151,7 @@ void main() {
     );
     expect(find.text(currentAppLocalizations.file), findsOneWidget);
     expect(find.text(currentAppLocalizations.link), findsOneWidget);
+    expect(find.text(currentAppLocalizations.customProfile), findsOneWidget);
   });
 
   testWidgets('the link entry opens the add-server sheet', (tester) async {

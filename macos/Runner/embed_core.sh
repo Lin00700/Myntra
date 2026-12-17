@@ -42,6 +42,12 @@ done
 directory="$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH"
 rm -f "$directory/$other"
 install -m 755 "$core" "$directory/$name"
+geodata="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/geodata"
+rm -rf "$geodata"
+if [ "$name" = concord ]; then
+  mkdir -p "$geodata"
+  install -m 644 "$SRCROOT/../core/geodata/"cn_*.mrs "$geodata"
+fi
 if [ "${CODE_SIGNING_ALLOWED:-YES}" != NO ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
   codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$directory/$name"
 fi

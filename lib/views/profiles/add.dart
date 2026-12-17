@@ -8,6 +8,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/add_server.dart';
 import 'package:fl_clash/views/profiles/add_panel_server.dart';
+import 'package:fl_clash/views/profiles/custom/custom.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -73,9 +74,8 @@ class AddProfileMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
-    final qrUnsupported =
-        ref.watch(coreHandlerProvider).isConcord &&
-        (system.isWindows || system.isLinux);
+    final concord = ref.watch(coreHandlerProvider).isConcord;
+    final qrUnsupported = concord && (system.isWindows || system.isLinux);
     return PopupAnchor(
       targetBuilder: builder,
       popupBuilder: (_) => PopupMenu(
@@ -93,6 +93,20 @@ class AddProfileMenu extends ConsumerWidget {
             label: appLocalizations.file,
             onPressed: () => _handleAddProfileFormFile(ref),
           ),
+          if (concord)
+            PopupMenuItem(
+              glyph: AppGlyphs.addCircle,
+              label: appLocalizations.customProfile,
+              onPressed: () {
+                final id = ref
+                    .read(profilesActionProvider.notifier)
+                    .addCustomProfile(appLocalizations.customProfile);
+                BaseNavigator.push(
+                  context,
+                  CustomProfileView(profileId: id, isNew: true),
+                );
+              },
+            ),
           PopupMenuItem(
             glyph: AppGlyphs.cloudDownload,
             label: appLocalizations.link,

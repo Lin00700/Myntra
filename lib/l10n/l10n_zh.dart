@@ -2612,6 +2612,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hideIp => '隐藏 IP';
 
   @override
+  String get unsupportedByConcordCore => 'Concord 核心不支持';
+
+  @override
   String get editorUnavailable => '编辑器不可用';
 
   @override

@@ -220,17 +220,10 @@ ConcordBuiltPolicy buildConcordPolicy(
     members: [concordLockdownGroup, ...selectableNodes],
     hasProviders: proxyProviders.isNotEmpty,
   );
-  final udpGroup = <String, dynamic>{
-    'name': concordUdpCarrierGroup,
-    'type': 'select',
-    'hidden': true,
-    'empty-fallback': 'REJECT',
-    'proxies': ['REJECT', ...allNodes],
-    if (proxyProviders.isNotEmpty) ...{
-      'include-all-providers': true,
-      'exclude-type': _serverlessAdapters,
-    },
-  };
+  final udpGroup = _buildUdpGroup(
+    allNodes,
+    hasProviders: proxyProviders.isNotEmpty,
+  );
 
   final profileGroups = <Map<String, dynamic>>[
     for (final group in pinResult.groups)
@@ -328,6 +321,130 @@ ConcordBuiltPolicy buildConcordPolicy(
     warnings: List<ConcordCompatibilityWarning>.unmodifiable(warnings),
   );
 }
+
+/// Routes a merged profile the way the app's mode asks. Global mode, and a
+/// server list with no rules of its own, leave through the server picked on
+/// Home as the standard edition does; any other profile keeps its rules.
+Map<String, dynamic> routeConcordProfile(
+  Map<String, dynamic> config, {
+  List<String> lanRules = const [],
+  ({String? cnDomainPath, String? cnIpPath}) geodata = (
+    cnDomainPath: null,
+    cnIpPath: null,
+  ),
+}) {
+  final proxies = [
+    for (final proxy in _extractMapList(config['proxies']))
+      if (proxy['name'] != concordUdpCarrierGroup) proxy,
+  ];
+  final groups = [
+    for (final group in _extractMapList(config['proxy-groups']))
+      if (group['name'] != concordUdpCarrierGroup) group,
+  ];
+  final rules = _extractStringList(config['rules']);
+  final providers = _extractNamedMap(config['proxy-providers']);
+  final global = config['mode'] == 'global';
+  final ownGroups = _appGroups(
+    proxies,
+    hasProviders: providers.isNotEmpty,
+    hasLockdownGroup: [
+      ...proxies,
+      ...groups,
+    ].any((item) => item['name'] == concordLockdownGroup),
+  );
+  if (!global && !_sendsAllToLockdownGroup(rules)) {
+    return {
+      ...config,
+      'mode': 'rule',
+      'proxy-groups': [...ownGroups, ...groups],
+      'rules': [...lanRules, ...rules],
+    };
+  }
+  final pins = _pinProfileRules(
+    proxies: proxies,
+    rawGroups: groups,
+    rawRules: rules,
+    ruleProviders: _downloadThroughServer(
+      _extractNamedMap(config['rule-providers']),
+    ),
+  );
+  final china = global
+      ? const <String, Map<String, dynamic>>{}
+      : buildChinaDirectRuleProviders(
+          cnDomainMrsPath: geodata.cnDomainPath,
+          cnIpMrsPath: geodata.cnIpPath,
+        );
+  return {
+    for (final MapEntry(:key, :value) in config.entries)
+      if (key != 'sub-rules') key: value,
+    'mode': 'rule',
+    if (proxies.isNotEmpty && providers.isNotEmpty)
+      'proxy-providers': _downloadThroughServer(providers),
+    'proxy-groups': [...ownGroups, ...pins.groups],
+    'rule-providers': {...pins.ruleProviders, ...china},
+    'rules': [
+      ...lanRules,
+      if (china.isNotEmpty)
+        ...buildChinaDirectRuleLines(
+          hasCnDomain: china.containsKey(concordCnDomainProvider),
+          hasCnIp: china.containsKey(concordCnIpProvider),
+        ),
+      ...pins.pinnedRules,
+      'NETWORK,UDP,$concordUdpCarrierGroup',
+      'NETWORK,TCP,$concordLockdownGroup',
+      'MATCH,REJECT',
+    ],
+  };
+}
+
+bool _sendsAllToLockdownGroup(List<String> rules) => rules
+    .map(_parseRule)
+    .any((rule) => rule.type == 'MATCH' && rule.target == concordLockdownGroup);
+
+List<Map<String, dynamic>> _appGroups(
+  List<Map<String, dynamic>> proxies, {
+  required bool hasProviders,
+  required bool hasLockdownGroup,
+}) {
+  final servers = [
+    for (final proxy in proxies)
+      if (!isConcordServerlessType('${proxy['type'] ?? ''}')) proxy,
+  ];
+  final naiveServers = {
+    for (final proxy in servers)
+      if ('${proxy['type']}'.toLowerCase() == 'naive')
+        normalizeServerHost('${proxy['server'] ?? ''}'),
+  };
+  return [
+    if (!hasLockdownGroup)
+      _buildLockdownGroup(
+        name: concordLockdownGroup,
+        members: [
+          for (final proxy in servers)
+            if (!isPairedUdpNode(proxy, naiveServers)) '${proxy['name']}',
+        ],
+        hasProviders: hasProviders,
+      ),
+    _buildUdpGroup([
+      for (final proxy in servers) '${proxy['name']}',
+    ], hasProviders: hasProviders),
+  ];
+}
+
+Map<String, dynamic> _buildUdpGroup(
+  List<String> nodes, {
+  required bool hasProviders,
+}) => {
+  'name': concordUdpCarrierGroup,
+  'type': 'select',
+  'hidden': true,
+  'empty-fallback': 'REJECT',
+  'proxies': ['REJECT', ...nodes],
+  if (hasProviders) ...{
+    'include-all-providers': true,
+    'exclude-type': _serverlessAdapters,
+  },
+};
 
 Map<String, dynamic> _buildLockdownGroup({
   required String name,

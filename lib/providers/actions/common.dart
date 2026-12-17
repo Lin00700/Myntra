@@ -73,7 +73,7 @@ class CommonAction extends _$CommonAction {
   }
 
   Future<void> updateTraffic() async {
-    if (_core.isConcord || _isUpdatingTraffic) {
+    if (_isUpdatingTraffic) {
       return;
     }
     _isUpdatingTraffic = true;

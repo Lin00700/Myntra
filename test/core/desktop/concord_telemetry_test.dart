@@ -276,13 +276,9 @@ void main() {
         isTrue,
       );
 
-      final rules = await bridge.getRules();
+      final rules = RuleTable.fromJson(await bridge.getRulesRaw());
       expect(rules.length, 2);
       expect(rules.holds(0, type: 'DOMAIN', payload: 'example.com'), isTrue);
-
-      final providers = await bridge.getExternalProviders();
-      expect(providers.single.name, 'corp');
-      expect(providers.single.subscriptionInfo?.total, 100);
 
       final route = await bridge.watchRoute(true);
       expect(route.coreEpoch, 3);
@@ -455,22 +451,9 @@ void main() {
       final speedMap = await dispatchConcordTelemetryMethod(
         bridge,
         method: CoreMethod.trafficCurrent,
-        arguments: false,
+        arguments: {'only-proxy': true},
       );
-      expect((speedMap as Map)['up'], 30);
-      final providerList =
-          await dispatchConcordTelemetryMethod(
-                bridge,
-                method: CoreMethod.providerList,
-              )
-              as List;
-      final decodedProvider = ExternalProvider.fromJson(
-        Map<String, Object?>.from(providerList.single as Map),
-      );
-      expect(decodedProvider.subscriptionInfo?.upload, 10);
-      expect(decodedProvider.subscriptionInfo?.download, 20);
-      expect(decodedProvider.subscriptionInfo?.total, 100);
-      expect(decodedProvider.subscriptionInfo?.expire, 1800000000);
+      expect((speedMap as Map)['up'], 10);
     },
   );
 
@@ -491,16 +474,12 @@ void main() {
       expect(bridge.handlesMethod(CoreMethod.coreInit), isFalse);
 
       await bridge.invokeMethod(CoreMethod.coreGc);
-      await bridge.invokeMethod(CoreMethod.proxyList);
-      await bridge.invokeMethod(CoreMethod.providerGet, {'name': 'corp'});
-      await bridge.invokeMethod(CoreMethod.providerUpdate, 'corp');
-      await bridge.invokeMethod(CoreMethod.providerSideLoad, {
-        'name': 'corp',
-        'data': 'proxies: []',
-      });
-      await bridge.invokeMethod(CoreMethod.trafficTotal, true);
+      await bridge.invokeMethod(CoreMethod.trafficTotal, {'only-proxy': true});
       await bridge.invokeMethod(CoreMethod.trafficReset);
-      await bridge.invokeMethod(CoreMethod.trafficNodes);
+      await bridge.getNodeTraffic();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final rates = await bridge.invokeMethod(CoreMethod.trafficNodes) as Map;
+      expect((rates['NodeA'] as Map)['down'], greaterThan(2000));
       await bridge.invokeMethod(CoreMethod.connectionList);
       expect(await bridge.invokeMethod(CoreMethod.connectionCount), 1);
       await bridge.invokeMethod(CoreMethod.connectionClose, '1');
@@ -510,13 +489,8 @@ void main() {
       await bridge.invokeMethod(CoreMethod.logStart);
       await bridge.invokeMethod(CoreMethod.logStop);
       await bridge.invokeMethod(CoreMethod.ruleList);
-      await bridge.invokeMethod(CoreMethod.ruleSetDump, 'rules.yaml');
-      await bridge.invokeMethod(CoreMethod.ruleSetCompile, {
-        'name': 'ads',
-        'url': 'https://example.com/ads.mrs',
-      });
       await bridge.invokeMethod(CoreMethod.geoUpdate, 'MMDB');
-      await bridge.invokeMethod(CoreMethod.routeWatch, true);
+      await bridge.invokeMethod(CoreMethod.routeWatch, {'watch': true});
       await bridge.invokeMethod(CoreMethod.routeCheck, {'routes': <Object?>[]});
       await bridge.invokeMethod(CoreMethod.probeOutboundIp, {
         'proxyName': 'NodeA',
@@ -582,19 +556,6 @@ void main() {
       expect(bridge.droppedLogs, 4);
 
       // Mapper edge cases
-      final groups = concordGroupsToProxiesData({
-        'groups': [
-          {
-            'name': 'Proxy',
-            'type': 'Selector',
-            'now': 'NodeA',
-            'all': ['NodeA', 'NodeB'],
-            'hidden': false,
-          },
-        ],
-      });
-      expect(groups.proxies['Proxy']?['now'], 'NodeA');
-
       final conn = concordConnectionToTrackerInfo(
         {
           'id': 7,
@@ -682,7 +643,7 @@ void main() {
       final telemetry = profile.telemetry!;
       final memory = await telemetry.getMemoryStats();
       expect(memory.rss, greaterThan(0));
-      final rules = await telemetry.getRules();
+      final rules = RuleTable.fromJson(await telemetry.getRulesRaw());
       expect(rules.length, greaterThan(0));
       final route = await telemetry.watchRoute(true);
       expect(route.running, isTrue);

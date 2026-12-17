@@ -43,8 +43,11 @@ CoreMemoryStats concordCoreStatsToMemory(Map<String, Object?> json) =>
 
 Map<String, NodeTraffic> concordUsageBatchToNodeTraffic(
   Map<String, Object?> batch, {
-  Map<String, ({int up, int down})> rates = const {},
+  Duration? elapsed,
 }) {
+  int rateOf(int bytes) => elapsed == null || elapsed <= Duration.zero
+      ? 0
+      : bytes * Duration.microsecondsPerSecond ~/ elapsed.inMicroseconds;
   final rawEntries = batch['entries'];
   final entries = rawEntries is List
       ? rawEntries.whereType<Map>()
@@ -68,12 +71,11 @@ Map<String, NodeTraffic> concordUsageBatchToNodeTraffic(
       slots[slotSec] = (slots[slotSec] ?? 0) + up + down;
     }
   }
-  final nodes = <String>{...uploadByNode.keys, ...rates.keys};
   return {
-    for (final node in nodes)
+    for (final node in uploadByNode.keys)
       node: NodeTraffic(
-        up: rates[node]?.up ?? 0,
-        down: rates[node]?.down ?? 0,
+        up: rateOf(uploadByNode[node]!),
+        down: rateOf(downloadByNode[node]!),
         upload: uploadByNode[node] ?? 0,
         download: downloadByNode[node] ?? 0,
         quarterHours: Map<int, int>.unmodifiable(slotsByNode[node] ?? const {}),
@@ -282,13 +284,37 @@ ExternalProvider concordProviderInfoToExternal(Map<String, Object?> json) {
   final path = _asString(json['path']);
   return ExternalProvider(
     name: _asString(json['name']),
-    type: _asString(json['type']),
+    type: switch (json['type']) {
+      'proxy' => 'Proxy',
+      'rule' => 'Rule',
+      _ => _asString(json['type']),
+    },
     path: path.isEmpty ? null : path,
     count: _asInt(json['count']),
     subscriptionInfo: subscriptionInfo,
     vehicleType: _asString(json['vehicleType']),
     updateAt: _fromUnixMillis(json['updatedAt']),
   );
+}
+
+Map<String, Object?> concordProviderToCoreJson(ExternalProvider provider) {
+  final sub = provider.subscriptionInfo;
+  return {
+    'name': provider.name,
+    'type': provider.type,
+    'path': provider.path,
+    'count': provider.count,
+    'subscription-info': sub == null
+        ? null
+        : {
+            'Upload': sub.upload,
+            'Download': sub.download,
+            'Total': sub.total,
+            'Expire': sub.expire,
+          },
+    'vehicle-type': provider.vehicleType,
+    'update-at': provider.updateAt.toIso8601String(),
+  };
 }
 
 List<ExternalProvider> concordProviderListToExternal(
@@ -302,32 +328,6 @@ List<ExternalProvider> concordProviderListToExternal(
     for (final item in raw.whereType<Map>())
       concordProviderInfoToExternal(Map<String, Object?>.from(item)),
   ];
-}
-
-RuleTable concordRuleListToTable(Map<String, Object?> json) =>
-    RuleTable.fromJson(json);
-
-ProxiesData concordGroupsToProxiesData(Map<String, Object?> json) {
-  final rawGroups = json['groups'];
-  final groups = rawGroups is List ? rawGroups.whereType<Map>() : const <Map>[];
-  final proxies = <String, dynamic>{};
-  final order = <String>[];
-  for (final group in groups) {
-    final name = _asString(group['name']);
-    if (name.isEmpty) {
-      continue;
-    }
-    order.add(name);
-    proxies[name] = {
-      'name': name,
-      'type': _asString(group['type']),
-      'now': _asString(group['now']),
-      'all': _asStringList(group['all']),
-      if (group['hidden'] == true) 'hidden': true,
-      if (group['icon'] is String) 'icon': group['icon'],
-    };
-  }
-  return ProxiesData(proxies: proxies, all: order);
 }
 
 List<CoreEvent> concordCoreEventToEvents(Map<String, Object?> json) {

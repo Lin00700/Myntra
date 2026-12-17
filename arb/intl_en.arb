@@ -910,6 +910,7 @@
   "ipSourceRateLimited": "Rate limited",
   "ipSourceIpMismatch": "Different outbound IP",
   "hideIp": "Hide IP",
+  "unsupportedByConcordCore": "Not supported by Concord core",
   "editorUnavailable": "Editor unavailable",
   "replace": "Replace",
   "replaceAll": "Replace all",

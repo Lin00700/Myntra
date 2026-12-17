@@ -5022,6 +5022,12 @@ abstract class AppLocalizations {
   /// **'Hide IP'**
   String get hideIp;
 
+  /// No description provided for @unsupportedByConcordCore.
+  ///
+  /// In en, this message translates to:
+  /// **'Not supported by Concord core'**
+  String get unsupportedByConcordCore;
+
   /// No description provided for @editorUnavailable.
   ///
   /// In en, this message translates to:
