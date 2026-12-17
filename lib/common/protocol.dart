@@ -6,6 +6,16 @@ import 'constant.dart';
 import 'print.dart';
 
 const protocolSchemes = ['clash', 'clashmeta', 'myntra'];
+const concordProtocolSchemes = ['myntra-concord'];
+
+List<String> desktopProtocolSchemes({
+  required bool isConcord,
+  required bool safeMode,
+}) => isConcord
+    ? concordProtocolSchemes
+    : safeMode
+    ? const []
+    : protocolSchemes;
 
 /// A user-level desktop entry that claims the schemes for the running binary,
 /// so an AppImage or a development build is reachable without a packaged
@@ -21,7 +31,9 @@ class LinuxProtocolRegistrationPlan {
     required this.applicationsDir,
   });
 
-  String get desktopId => 'flclash-url-handler.desktop';
+  String get desktopId => schemes.contains(concordProtocolSchemes.single)
+      ? 'myntra-concord-url-handler.desktop'
+      : 'flclash-url-handler.desktop';
 
   String get desktopPath => '$applicationsDir/$desktopId';
 

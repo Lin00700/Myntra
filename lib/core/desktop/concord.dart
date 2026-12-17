@@ -2,15 +2,16 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
-import 'package:async/async.dart';
+import 'package:fl_clash/common/concord_home.dart';
 import 'package:fl_clash/common/yaml.dart';
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
-import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' show YamlException;
 
-import 'ipc_auth.dart';
+import 'concord_diagnostics.dart';
+import 'concord_links.dart';
+import 'concord_network.dart';
+import 'concord_rpc.dart';
 import 'launcher.dart';
 import 'model.dart';
 
@@ -72,7 +73,6 @@ final class ConcordDesktop {
     final config = await Isolate.run(() => buildConcordProfile(source, port));
     final rpc = await _open();
     try {
-      await _protectProfileHome(rpc.home);
       final file = File('${rpc.home.path}/config.yaml');
       await file.writeAsString(config.content);
       final issue = await rpc.validate(file.path).timeout(_timeout);
@@ -92,7 +92,9 @@ final class ConcordDesktop {
           (engine['faults'] as List?)?.isNotEmpty == true) {
         throw StateError('Concord could not start its listener');
       }
-      return _Profile(rpc, port, group.nodes, group.selected);
+      final telemetry = ConcordTelemetryBridge(rpc.client);
+      await telemetry.start().timeout(_timeout);
+      return _Profile(rpc, telemetry, port, group.nodes, group.selected);
     } catch (_) {
       await rpc.close();
       rethrow;
@@ -113,6 +115,7 @@ final class ConcordDesktop {
     CoreProcessLease? lease;
     Socket? socket;
     try {
+      await protectConcordHome(home);
       final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       try {
         final token = createCoreSessionId();
@@ -137,108 +140,6 @@ final class ConcordDesktop {
   }
 }
 
-@visibleForTesting
-List<List<Map<String, dynamic>>> normalizeConcordLinks(
-  List<String> links,
-  List<dynamic> results,
-) {
-  if (results.length != links.length) {
-    throw const FormatException('Unexpected Concord link results');
-  }
-  return [
-    for (final (index, line) in results.indexed)
-      [
-        for (final proxy in line as List)
-          _normalizeProxyLink(links[index], proxy as Map<String, dynamic>),
-      ],
-  ];
-}
-
-Map<String, dynamic> _normalizeProxyLink(
-  String link,
-  Map<String, dynamic> proxy,
-) {
-  if (proxy['type'] == 'http' && proxy['tls'] == true) {
-    return {...proxy, 'skip-cert-verify': false};
-  }
-  return _restoreSocksPassword(link, proxy);
-}
-
-Map<String, dynamic> _restoreSocksPassword(
-  String link,
-  Map<String, dynamic> proxy,
-) {
-  if (proxy['type'] != 'socks5' || proxy['password'] != '') return proxy;
-  final uri = Uri.tryParse(link);
-  if (uri == null ||
-      !const {'socks', 'socks5', 'socks5h'}.contains(uri.scheme)) {
-    return proxy;
-  }
-  final userInfo = uri.userInfo;
-  final String username;
-  final String password;
-  try {
-    final separator = userInfo.indexOf(':');
-    if (separator >= 0) {
-      username = Uri.decodeComponent(userInfo.substring(0, separator));
-      password = Uri.decodeComponent(userInfo.substring(separator + 1));
-    } else {
-      final encoded = Uri.decodeComponent(userInfo);
-      final decoded = base64.decode(base64.normalize(encoded));
-      final canonical = base64.encode(decoded);
-      if (encoded != canonical && encoded != canonical.split('=').first) {
-        return proxy;
-      }
-      final credentials = utf8.decode(decoded);
-      final split = credentials.indexOf(':');
-      if (split < 0) return proxy;
-      username = credentials.substring(0, split);
-      password = credentials.substring(split + 1);
-    }
-  } on FormatException {
-    return proxy;
-  }
-  if (username != proxy['username'] || !password.contains(':')) return proxy;
-  return {...proxy, 'password': password};
-}
-
-@visibleForTesting
-String concordPowerShellPath(String? systemRoot) => p.windows.join(
-  systemRoot != null && RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(systemRoot)
-      ? systemRoot
-      : r'C:\Windows',
-  'System32',
-  'WindowsPowerShell',
-  'v1.0',
-  'powershell.exe',
-);
-
-Future<void> _protectProfileHome(Directory home) async {
-  final result = Platform.isWindows
-      ? await Process.run(
-          concordPowerShellPath(Platform.environment['SystemRoot']),
-          [
-            '-NoProfile',
-            '-NonInteractive',
-            '-Command',
-            r'''
-$ErrorActionPreference = 'Stop'
-$acl = [System.Security.AccessControl.DirectorySecurity]::new()
-$acl.SetAccessRuleProtection($true, $false)
-$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-$acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
-  $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
-Set-Acl -LiteralPath $env:MYNTRA_CONCORD_SESSION_HOME -AclObject $acl
-''',
-          ],
-          environment: {'MYNTRA_CONCORD_SESSION_HOME': home.path},
-        )
-      : await Process.run('/bin/chmod', ['700', home.path]);
-  if (result.exitCode != 0) {
-    throw const FileSystemException('Could not protect Concord session home');
-  }
-}
-
 Future<void> _release(Directory home, CoreProcessLease? lease) async {
   try {
     if (lease != null && !(await lease.stop(_timeout)).exitConfirmed) {
@@ -258,13 +159,13 @@ Future<int> reserveLoopbackPort() async {
 
 const _selector = 'Myntra-Select';
 
-/// Import inline outbounds only. Never inherit a profile's listeners, TUN,
-/// providers, health checks or direct routing rules.
+/// Import inline outbounds only; never inherit the source's network settings.
 @visibleForTesting
 ({String content, List<String> names}) buildConcordProfile(
   String source,
-  int port,
-) {
+  int port, {
+  ConcordNetworkOptions? network,
+}) {
   final Object? document;
   try {
     document = loadPlainYaml(source);
@@ -301,6 +202,7 @@ const _selector = 'Myntra-Select';
     'mixed-port': port,
     'bind-address': '127.0.0.1',
     'allow-lan': false,
+    if (network != null) ...buildConcordNetworkConfig(network),
     'proxies': nodes,
     'proxy-groups': [
       {'name': _selector, 'type': 'select', 'proxies': names.toList()},
@@ -319,12 +221,15 @@ abstract interface class ConcordProfile {
   List<String> get nodes;
   String get selected;
   Future<int> get exitCode;
+  ConcordTelemetryBridge? get telemetry;
   Future<void> select(String name);
   Future<void> close();
 }
 
 final class _Profile implements ConcordProfile {
   final _Session _rpc;
+  @override
+  final ConcordTelemetryBridge telemetry;
   @override
   final int port;
   @override
@@ -335,7 +240,7 @@ final class _Profile implements ConcordProfile {
   Future<int> get exitCode => _rpc.exitCode;
   bool _selecting = false;
 
-  _Profile(this._rpc, this.port, this.nodes, this.selected);
+  _Profile(this._rpc, this.telemetry, this.port, this.nodes, this.selected);
 
   @override
   Future<void> select(String name) async {
@@ -361,43 +266,41 @@ final class _Profile implements ConcordProfile {
   }
 
   @override
-  Future<void> close() => _rpc.close();
+  Future<void> close() async {
+    await telemetry.close();
+    await _rpc.close();
+  }
 }
 
 final class _Session {
-  final Socket socket;
+  final ConcordRpcClient client;
   final Directory home;
   final CoreProcessLease lease;
   final Future<int> exitCode;
-  final ChunkedStreamReader<int> input;
-  int _id = 0;
   Future<void>? _closing;
 
-  _Session(this.socket, this.home, this.lease, this.exitCode)
-    : input = ChunkedStreamReader<int>(socket);
+  _Session(Socket socket, this.home, this.lease, this.exitCode)
+    : client = ConcordRpcClient.socket(socket);
 
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
-    socket.destroy();
     try {
-      await input.cancel();
+      await client.close();
     } finally {
       await _release(home, lease);
     }
   }
 
   Future<void> connect(String token) async {
-    final auth = IpcHandshake(token);
-    await _send(auth.receive(await _read(16))!);
-    auth.receive(await _read(32));
+    await client.authenticate(token);
     if ((await hello())['protocol'] != 1) {
       throw const FormatException('Unsupported Concord protocol');
     }
     await _call('core.init', {'home': home.path});
   }
 
-  Future<Map<String, dynamic>> hello() => _call('core.hello', {
+  Future<Map<String, Object?>> hello() => _call('core.hello', {
     'protocol': {'min': 1, 'max': 1},
     'client': {'name': 'Myntra', 'version': 'developer'},
   }).timeout(_timeout);
@@ -436,51 +339,8 @@ final class _Session {
     await _call(method, {}).timeout(_timeout);
   }
 
-  Future<Map<String, dynamic>> _call(
+  Future<Map<String, Object?>> _call(
     String method,
-    Map<String, Object> params,
-  ) async {
-    final id = ++_id;
-    await _send(
-      utf8.encode(
-        jsonEncode({
-          'jsonrpc': '2.0',
-          'id': id,
-          'method': method,
-          'params': params,
-        }),
-      ),
-    );
-    final reply = jsonDecode(utf8.decode(await _read(1 << 20))) as Map;
-    if (reply['jsonrpc'] != '2.0' || reply['id'] != id) {
-      throw const FormatException('Unexpected Concord response');
-    }
-    if (reply.containsKey('error')) {
-      throw StateError('Concord rejected $method');
-    }
-    return reply['result'] as Map<String, dynamic>;
-  }
-
-  Future<void> _send(List<int> body) {
-    final header = ByteData(4)..setUint32(0, body.length, Endian.little);
-    socket.add(header.buffer.asUint8List());
-    socket.add(body);
-    return socket.flush();
-  }
-
-  Future<Uint8List> _read(int limit) async {
-    final header = await input.readBytes(4);
-    if (header.length != 4) {
-      throw const FormatException('Missing Concord frame header');
-    }
-    final length = ByteData.sublistView(header).getUint32(0, Endian.little);
-    if (length == 0 || length > limit) {
-      throw const FormatException('Invalid Concord frame length');
-    }
-    final body = await input.readBytes(length);
-    if (body.length != length) {
-      throw const FormatException('Truncated Concord frame');
-    }
-    return body;
-  }
+    Map<String, Object?> params,
+  ) => client.call(method, params, _timeout);
 }

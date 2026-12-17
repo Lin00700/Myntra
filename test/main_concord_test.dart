@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/core/desktop/concord.dart';
+import 'package:fl_clash/core/desktop/concord_diagnostics.dart';
 import 'package:fl_clash/main_concord.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/connection/concord_connection.dart';
@@ -22,6 +23,8 @@ class _Profile implements ConcordProfile {
   Completer<void>? closeGate;
   @override
   Future<int> get exitCode => exit.future;
+  @override
+  ConcordTelemetryBridge? get telemetry => null;
 
   @override
   Future<void> select(String name) async {
@@ -37,6 +40,24 @@ class _Profile implements ConcordProfile {
 }
 
 void main() {
+  test('Concord uses its own Windows and macOS application data directory', () {
+    expect(
+      concordDataRoot({
+        'APPDATA': r'C:\Users\test\AppData\Roaming',
+      }, operatingSystem: 'windows'),
+      r'C:\Users\test\AppData\Roaming\io.github.link2theworld.myntra.concord',
+    );
+    expect(
+      concordDataRoot({'HOME': '/Users/test'}, operatingSystem: 'macos'),
+      '/Users/test/Library/Application Support/io.github.link2theworld.myntra.concord',
+    );
+    expect(
+      () =>
+          concordDataRoot({'APPDATA': 'relative'}, operatingSystem: 'windows'),
+      throwsStateError,
+    );
+  });
+
   testWidgets('paste a share link and connect to the imported node', (
     tester,
   ) async {

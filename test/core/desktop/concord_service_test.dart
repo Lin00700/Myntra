@@ -1,0 +1,261 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
+import 'package:fl_clash/core/desktop/concord_service.dart';
+import 'package:fl_clash/core/desktop/lifecycle.dart';
+import 'package:fl_clash/core/desktop/model.dart';
+import 'package:fl_clash/core/method.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:path/path.dart' as p;
+
+import 'fakes.dart';
+
+class _Lifecycle extends Mock implements DesktopCoreLifecycleController {}
+
+const _options = CoreOptions(testUrl: 'https://example.test');
+const _setup = SetupParams(selectedMap: {'choice': 'one'}, options: _options);
+const _update = UpdateParams(
+  tun: Tun(),
+  mixedPort: 7890,
+  allowLan: false,
+  findProcessMode: FindProcessMode.strict,
+  mode: Mode.rule,
+  logLevel: LogLevel.info,
+  externalController: ExternalControllerStatus.close,
+  ipv6: true,
+  tcpConcurrent: true,
+  unifiedDelay: true,
+  options: _options,
+);
+const _faulty = {
+  'state': 'failed',
+  'faults': [
+    {'service': 'mixed', 'reason': 'bind', 'message': 'port unavailable'},
+  ],
+};
+
+Matcher _failure(String code) =>
+    isA<CoreMethodException>().having((error) => error.code, 'code', code);
+
+void main() {
+  late FakeDesktopCoreTransport transport;
+  late _Lifecycle lifecycle;
+  late ConcordService service;
+  late Map<String, ConcordJson> results;
+  late Map<String, ConcordJson> errors;
+  late List<ConcordJson> requests;
+
+  setUp(() {
+    transport = FakeDesktopCoreTransport.connected();
+    lifecycle = _Lifecycle();
+    when(() => lifecycle.crashEvents).thenAnswer((_) => const Stream.empty());
+    const stopped = CoreLifecycleResult(
+      revision: 1,
+      outcome: CoreLifecycleOutcome.applied,
+    );
+    when(lifecycle.stop).thenAnswer((_) async => stopped);
+    when(lifecycle.close).thenAnswer((_) async => stopped);
+    service = ConcordService.test(lifecycle, transport);
+    requests = [];
+    errors = {};
+    results = {
+      'core.hello': {
+        'protocol': 1,
+        'methods': ['config.apply', 'engine.state'],
+        'limits': {'maxMessage': 4096},
+      },
+      'core.capabilities': {
+        'features': {'tun': false},
+        'proxyTypes': ['ss'],
+        'ruleTypes': ['MATCH'],
+      },
+      'config.general': {'mixedPort': 7890, 'fellBack': false},
+      'engine.state': {
+        'sub': 1,
+        'snapshot': {'state': 'running'},
+      },
+      'config.validate': {'issues': []},
+      'config.apply': {'warnings': []},
+    };
+    transport.onSend = (raw) {
+      final request = jsonDecode(raw) as ConcordJson;
+      final id = request['id'];
+      if (id == null) return;
+      requests.add(request);
+      final method = request['method'] as String;
+      transport.addJson({
+        'jsonrpc': '2.0',
+        'id': id,
+        if (errors[method] case final error?)
+          'error': error
+        else
+          'result': results[method] ?? <String, Object?>{},
+      });
+    };
+  });
+
+  tearDown(() async {
+    await service.close();
+    await transport.close();
+  });
+
+  ConcordJson params(String method) =>
+      requests.lastWhere((request) => request['method'] == method)['params']
+          as ConcordJson;
+
+  test('negotiates, configures and waits for real engine readiness', () async {
+    expect(service.capabilities, isNull);
+    await expectLater(
+      service.startEngine(),
+      throwsA(_failure('config_not_applied')),
+    );
+    await service.init(const InitParams(homeDir: 'concord-home', version: 1));
+    expect(await service.isInit, isTrue);
+    expect(params('core.init'), {'home': 'concord-home'});
+    expect(service.capabilities?.methods, {'config.apply', 'engine.state'});
+    expect(service.capabilities?.proxyTypes, {'ss'});
+
+    await service.setupConfig(_setup);
+    expect(params('config.apply')['selection'], {'choice': 'one'});
+    expect(
+      params('config.apply')['options'],
+      containsPair('testUrl', _options.testUrl),
+    );
+    await service.startListener();
+    await service.updateConfig(_update);
+    expect(params('config.patch'), containsPair('mixedPort', 7890));
+    expect(params('config.patch'), containsPair('allowLan', false));
+    expect(params('config.patch'), containsPair('ipv6', true));
+    await service.stopListener();
+    expect(requests.last['method'], 'engine.stop');
+  });
+
+  test('refuse-all apply is rejected and listeners are stopped', () async {
+    await service.initialize('concord-home');
+    results['config.general'] = {'fellBack': true};
+    await expectLater(service.apply(), throwsA(_failure('config_rejected')));
+    expect(requests.last['method'], 'engine.stop');
+    await expectLater(
+      service.startEngine(),
+      throwsA(_failure('config_not_applied')),
+    );
+  });
+
+  test('only a saved profile can switch out of rule mode', () async {
+    final home = await Directory.systemTemp.createTemp('concord-mode-');
+    addTearDown(() => home.delete(recursive: true));
+    await service.initialize(home.path);
+    await service.setupConfig(_setup);
+    await service.updateConfig(_update.copyWith(mode: Mode.direct));
+    expect(params('config.patch')['mode'], 'rule');
+
+    results['profile.build'] = {
+      'text': 'mode: global\nrules: [MATCH,REJECT]\n',
+    };
+    await service.setupConfig(
+      _setup.copyWith(
+        base: SetupBase(
+          path: p.join(home.path, 'profile.yaml'),
+          overlay: 'mode: global',
+        ),
+      ),
+    );
+    expect(params('profile.build')['overlay'], {'mode': 'global'});
+    await service.updateConfig(
+      _update.copyWith(
+        mode: Mode.direct,
+        findProcessMode: FindProcessMode.always,
+        logLevel: LogLevel.warning,
+      ),
+    );
+    expect(params('config.patch')['mode'], 'direct');
+    expect(params('config.patch')['findProcessMode'], 'always');
+    expect(params('config.patch')['logLevel'], 'warning');
+  });
+
+  test('delay probes use the Concord API and preserve the result', () async {
+    const url = 'https://example.test/check';
+    results['delay.test'] = {'name': 'node', 'url': url, 'value': -1};
+    expect(
+      await service.testDelay(
+        const TestDelayParams(proxyName: 'node', testUrl: url, timeout: 1250),
+      ),
+      const Delay(name: 'node', url: url, value: -1),
+    );
+    expect(params('delay.test'), {
+      'proxy': 'node',
+      'url': url,
+      'timeout': 1250,
+    });
+  });
+
+  test('start and live patch surface typed service faults', () async {
+    await service.initialize('concord-home');
+    await service.setupConfig(_setup);
+    results['engine.state'] = {'sub': 1, 'snapshot': _faulty};
+    final failure = _failure('concord_service_fault');
+    await expectLater(
+      service.startEngine(),
+      throwsA(
+        allOf(
+          failure,
+          isA<CoreMethodException>().having(
+            (error) =>
+                (error.details as ConcordEngineStatus).faults.single.reason,
+            'service fault',
+            'bind',
+          ),
+        ),
+      ),
+    );
+    expect(requests.last['method'], 'engine.stop');
+    errors['engine.stop'] = {'code': -32000};
+    await expectLater(service.updateConfig(_update), throwsA(failure));
+    verify(lifecycle.stop).called(1);
+  });
+
+  test('returns validation diagnostics and rejects Go-only methods', () async {
+    expect(
+      await service.invokeMethod(
+        method: CoreMethod.configValidate,
+        arguments: {'path': 'profile.yaml'},
+      ),
+      isNull,
+    );
+    expect(params('config.validate'), {
+      'profile': {'path': 'profile.yaml'},
+    });
+    results['config.validate'] = {
+      'issues': [
+        {'message': 'invalid rule'},
+        {'message': 'invalid proxy'},
+      ],
+    };
+    expect(
+      await service.validate('profile.yaml'),
+      'invalid rule\ninvalid proxy',
+    );
+    await expectLater(
+      service.invokeMethod(method: CoreMethod.coreGuardPause),
+      throwsA(_failure('unsupported')),
+    );
+  });
+
+  test('a different transport generation invalidates initialization', () async {
+    await service.initialize('concord-home');
+    await service.setupConfig(_setup);
+    transport.disconnect(1);
+    transport.connect(generation: 2);
+    await Future<void>.delayed(Duration.zero);
+    expect(service.capabilities, isNull);
+    expect(await service.isInit, isFalse);
+    await expectLater(
+      service.startEngine(),
+      throwsA(_failure('config_not_applied')),
+    );
+  });
+}

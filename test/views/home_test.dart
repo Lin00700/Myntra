@@ -374,6 +374,52 @@ void main() {
     expect(common.toggles, 1);
   });
 
+  testWidgets('Concord shows a running listener even without a profile', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    final common = _RecordingCommonAction();
+    final concord = CoreController.concord('concord');
+    addTearDown(concord.close);
+    await tester.pumpWidget(
+      _app(
+        core: concord,
+        profiles: const [],
+        extra: [commonActionProvider.overrideWith(() => common)],
+      ),
+    );
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.connected), findsOneWidget);
+    expect(find.text(l10n.guardOff), findsNothing);
+    expect(find.text(l10n.guardProtected), findsNothing);
+    await tester.tap(find.text(l10n.disconnect));
+    expect(common.toggles, 1);
+  });
+
+  testWidgets('Direct mode does not select either Home routing option', (
+    tester,
+  ) async {
+    final concord = CoreController.concord('concord');
+    addTearDown(concord.close);
+    await tester.pumpWidget(
+      _app(
+        core: concord,
+        extra: [
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => defaultClashConfig.copyWith(mode: Mode.direct),
+          ),
+        ],
+      ),
+    );
+    final control = tester.widget<SkySegmented<Mode>>(
+      find.byType(SkySegmented<Mode>),
+    );
+    expect(control.selected, Mode.direct);
+    expect(control.values, [Mode.global, Mode.rule]);
+  });
+
   group('stopped once started up', () {
     Future<_RecordingCommonAction> pumpStopped(
       WidgetTester tester, {

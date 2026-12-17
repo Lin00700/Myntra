@@ -5,9 +5,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:file_selector_linux/file_selector_linux.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/concord_update.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
 import 'package:fl_clash/l10n/l10n.dart';
+import 'package:fl_clash/main.dart' show runApplication;
 import 'package:fl_clash/models/common.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/connection/concord_connection.dart';
@@ -34,14 +36,13 @@ Future<void> main(List<String> args) async {
   }
   const fixtures = bool.fromEnvironment('CONCORD_FIXTURES');
   const executable = String.fromEnvironment('CONCORD_CORE');
-  final core = ConcordDesktop(
-    executable.isNotEmpty
-        ? executable
-        : p.join(
-            p.dirname(Platform.resolvedExecutable),
-            Platform.isWindows ? 'concord.exe' : 'concord',
-          ),
-  );
+  final corePath = executable.isNotEmpty
+      ? executable
+      : p.join(
+          p.dirname(Platform.resolvedExecutable),
+          Platform.isWindows ? 'concord.exe' : 'concord',
+        );
+  final core = ConcordDesktop(corePath);
   final check = ConcordCheck(core);
   if (!fixtures && args.contains('--check-loopback')) {
     try {
@@ -54,6 +55,15 @@ Future<void> main(List<String> args) async {
       exit(1);
     }
     exit(0);
+  }
+  if (!fixtures && !args.contains('--preview')) {
+    await runApplication(
+      concord: (
+        core: CoreController.concord(corePath),
+        root: Directory(concordDataRoot(Platform.environment)),
+      ),
+    );
+    return;
   }
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
@@ -74,6 +84,36 @@ Future<void> main(List<String> args) async {
           ),
   );
   await desktopWindow.show();
+}
+
+@visibleForTesting
+String concordDataRoot(
+  Map<String, String> environment, {
+  String? operatingSystem,
+}) {
+  final os = operatingSystem ?? Platform.operatingSystem;
+  final paths = os == 'windows' ? p.windows : p.posix;
+  final home = environment['HOME'];
+  final xdg = environment['XDG_DATA_HOME'];
+  final base = switch (os) {
+    'windows' => environment['APPDATA'],
+    'macos' when home != null && paths.isAbsolute(home) => paths.join(
+      home,
+      'Library',
+      'Application Support',
+    ),
+    'linux' when xdg != null && paths.isAbsolute(xdg) => xdg,
+    'linux' when home != null && paths.isAbsolute(home) => paths.join(
+      home,
+      '.local',
+      'share',
+    ),
+    _ => null,
+  };
+  if (base == null || !paths.isAbsolute(base)) {
+    throw StateError('Concord application data directory is unavailable');
+  }
+  return paths.join(base, 'io.github.link2theworld.myntra.concord');
 }
 
 void _exitApplication() => exit(0);

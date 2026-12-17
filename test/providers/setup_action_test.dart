@@ -4,6 +4,10 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
+import 'package:fl_clash/core/desktop/concord_service.dart';
+import 'package:fl_clash/core/desktop/lifecycle.dart';
+import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/core/spill.dart';
@@ -27,6 +31,7 @@ import 'package:path/path.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:yaml/yaml.dart';
 
+import '../core/desktop/fakes.dart';
 import '../helpers/app_paths.dart';
 import '../helpers/preferences.dart';
 import '../helpers/test_app.dart';
@@ -98,6 +103,7 @@ class TestSetupAction extends SetupAction {
   Error? coreRunningError;
   Exception? coreRunningException;
   Error? applyError;
+  bool profileBuildFails = false;
   final Set<bool> unansweredCoreCalls = {};
   int authorizeCalls = 0;
   AuthorizeCode authorizeResult = AuthorizeCode.none;
@@ -174,6 +180,7 @@ class TestSetupAction extends SetupAction {
     if (applyError case final error?) {
       throw error;
     }
+    if (profileBuildFails) return false;
     await preloadInvoke?.call();
     return true;
   }
@@ -293,6 +300,31 @@ void main() {
       expect(action.coreRunningCalls, [true]);
       expect(container.read(runTimeProvider), isNotNull);
     });
+
+    test(
+      'Concord Connect never starts the previous profile on build failure',
+      () async {
+        final concordAction = TestSetupAction()..profileBuildFails = true;
+        final scoped = ProviderContainer(
+          overrides: [
+            coreHandlerProvider.overrideWithValue(
+              CoreController.concord('concord'),
+            ),
+            setupActionProvider.overrideWith(() => concordAction),
+          ],
+        );
+        addTearDown(scoped.dispose);
+        scoped.read(initProvider.notifier).value = true;
+
+        expect(
+          await scoped.read(setupActionProvider.notifier).setRunning(true),
+          isFalse,
+        );
+        expect(concordAction.applyProfileCalls, 1);
+        expect(concordAction.coreRunningCalls, isNot(contains(true)));
+        expect(scoped.read(isStartProvider), isFalse);
+      },
+    );
 
     test('a stop request is never gated on initialization', () async {
       await container.read(setupActionProvider.notifier).setRunning(false);
@@ -2212,6 +2244,94 @@ void main() {
       },
     );
 
+    test(
+      'Concord uses host mode and enabled general overrides on rebuild',
+      () async {
+        final transport = FakeDesktopCoreTransport.connected();
+        final backend = ConcordService.test(
+          DesktopCoreLifecycle(
+            transport: transport,
+            launcherResolver: MutableLauncherResolver(
+              FakeLauncher(owner: CoreProcessOwner.direct, pid: 1),
+            ),
+          ),
+          transport,
+        );
+        addTearDown(backend.close);
+        transport.onSend = (message) {
+          final request = jsonDecode(message) as ConcordJson;
+          expect(request['method'], 'profile.inspect');
+          transport.addJson({
+            'jsonrpc': '2.0',
+            'id': request['id'],
+            'result': {
+              'config': {
+                'mode': 'rule',
+                'find-process-mode': 'strict',
+                'log-level': 'info',
+                'ipv6': false,
+                'tcp-concurrent': true,
+                'unified-delay': true,
+              },
+              'digest': 'saved',
+              'matchRules': [],
+              'proxyGroups': 0,
+            },
+          });
+        };
+        final scoped = ProviderContainer(
+          overrides: [
+            coreHandlerProvider.overrideWithValue(
+              CoreController.scoped(backend),
+            ),
+          ],
+        );
+        addTearDown(scoped.dispose);
+        final setup = scoped.read(setupActionProvider.notifier);
+        const patch = PatchClashConfig(
+          mode: Mode.global,
+          findProcessMode: FindProcessMode.always,
+          logLevel: LogLevel.warning,
+          ipv6: true,
+          unifiedDelay: false,
+          tcpConcurrent: false,
+          generalOverrideKeys: {
+            GeneralOverrideKey.ipv6,
+            GeneralOverrideKey.unifiedDelay,
+            GeneralOverrideKey.tcpConcurrent,
+          },
+        );
+        final state = nullProfileSetupState.copyWith(profileId: 42);
+        final saved = await setup.getProfile(
+          setupState: state,
+          patchConfig: patch,
+        );
+        expect(loadYaml(saved.yaml), containsPair('mode', 'global'));
+        expect(
+          loadYaml(saved.yaml),
+          containsPair('find-process-mode', 'always'),
+        );
+        expect(loadYaml(saved.yaml), containsPair('log-level', 'warning'));
+        expect(loadYaml(saved.yaml), containsPair('ipv6', true));
+        expect(loadYaml(saved.yaml), containsPair('tcp-concurrent', false));
+        expect(loadYaml(saved.yaml), containsPair('unified-delay', false));
+        final follow = await setup.getProfile(
+          setupState: state,
+          patchConfig: patch.copyWith(generalOverrideKeys: {}),
+        );
+        expect(loadYaml(follow.yaml), containsPair('ipv6', false));
+        expect(loadYaml(follow.yaml), containsPair('tcp-concurrent', true));
+        expect(loadYaml(follow.yaml), containsPair('unified-delay', true));
+        final empty = await setup.getProfile(
+          setupState: nullProfileSetupState,
+          patchConfig: patch,
+        );
+        expect(loadYaml(empty.yaml), containsPair('rules', ['MATCH,REJECT']));
+        expect(loadYaml(empty.yaml), containsPair('mode', 'rule'));
+        expect(loadYaml(empty.yaml), containsPair('ipv6', true));
+      },
+    );
+
     test('a custom profile declares only the proxies and providers it names, '
         'without a profile file', () async {
       final profile = Profile.custom(label: 'p');
@@ -2544,6 +2664,39 @@ void main() {
         'MATCH,FromScript',
       ]);
     });
+
+    test(
+      'Concord clears previous groups when a saved profile cannot build',
+      () async {
+        final core = CoreController.concord('concord');
+        addTearDown(core.close);
+        final scoped = ProviderContainer(
+          overrides: [
+            coreHandlerProvider.overrideWithValue(core),
+            setupStateProvider.overrideWith(
+              (_, _) => throw StateError('broken'),
+            ),
+            setupActionProvider.overrideWith(_RealSetupAction.new),
+          ],
+        );
+        addTearDown(scoped.dispose);
+        scoped.read(groupsProvider.notifier).value = [
+          const Group(
+            name: 'Myntra',
+            type: GroupType.Selector,
+            all: [],
+            now: '',
+          ),
+        ];
+        expect(
+          await scoped
+              .read(setupActionProvider.notifier)
+              .applyProfile(force: true),
+          isFalse,
+        );
+        expect(scoped.read(groupsProvider), isEmpty);
+      },
+    );
 
     test(
       'a rejected setupConfig without a handoff reports failure, not success',

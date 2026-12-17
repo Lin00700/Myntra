@@ -4,6 +4,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,6 +38,14 @@ class FlClashHttpOverrides extends HttpOverrides {
   }
 
   static String findProxyForReader(ProviderReader read, Uri url) {
+    final core = read(coreHandlerProvider);
+    if (core.isConcord) {
+      final port = core.concordMixedPort;
+      if (!read(isStartProvider) || read(suspendProvider) || port == null) {
+        throw HttpException('Concord is not ready to route traffic', uri: url);
+      }
+      return _proxyForPort(read, '127.0.0.1', port);
+    }
     if ([localhost].contains(url.host)) {
       return 'DIRECT';
     }
@@ -46,12 +55,16 @@ class FlClashHttpOverrides extends HttpOverrides {
     final mixedPort = read(
       patchClashConfigProvider.select((state) => state.mixedPort),
     );
+    return _proxyForPort(read, 'localhost', mixedPort);
+  }
+
+  static String _proxyForPort(ProviderReader read, String host, int port) {
     final authentication = read(
       networkSettingProvider.select((state) => state.authentication),
     );
     final credentials = authentication.credentials;
     final userInfo = credentials.isNotEmpty ? '${credentials.first}@' : '';
-    return 'PROXY ${userInfo}localhost:$mixedPort';
+    return 'PROXY $userInfo$host:$port';
   }
 
   static bool allowBadCertificate(

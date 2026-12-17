@@ -3,9 +3,12 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/add_server.dart';
@@ -21,6 +24,10 @@ import '../helpers/host_scaffold.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 class _ProfileFilePicker extends FilePickerPlatform {
+  _ProfileFilePicker([this.file]);
+
+  final PlatformFile? file;
+
   @override
   Future<PlatformFile?> pickFile({
     String? dialogTitle,
@@ -34,7 +41,17 @@ class _ProfileFilePicker extends FilePickerPlatform {
     WindowsOptions windowsOptions = const WindowsOptions(),
     LinuxOptions linuxOptions = const LinuxOptions(),
     WebOptions webOptions = const WebOptions(),
-  }) async => _UnreadableProfileFile();
+  }) async => file ?? _UnreadableProfileFile();
+}
+
+final class _LockFile extends PlatformFile {
+  _LockFile(this.uri);
+
+  @override
+  final Uri uri;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _UnreadableProfileFile extends PlatformFile {
@@ -53,6 +70,7 @@ final class _UnreadableProfileFile extends PlatformFile {
 ProviderContainer _containerFor(
   WidgetTester tester, {
   List<Profile> profiles = const [],
+  bool concord = false,
 }) {
   const size = Size(1400, 1000);
   tester.view.physicalSize = size;
@@ -61,7 +79,13 @@ ProviderContainer _containerFor(
   addTearDown(tester.view.resetDevicePixelRatio);
 
   final container = ProviderContainer(
-    overrides: [profilesProvider.overrideWith(() => TestProfiles(profiles))],
+    overrides: [
+      profilesProvider.overrideWith(() => TestProfiles(profiles)),
+      if (concord)
+        coreHandlerProvider.overrideWithValue(
+          CoreController.concord('concord'),
+        ),
+    ],
   );
   addTearDown(container.dispose);
   globalState.container = container;
@@ -116,6 +140,19 @@ void main() {
     expect(tester.takeException(), null);
   });
 
+  testWidgets('Concord shows when the QR image reader is unavailable', (
+    tester,
+  ) async {
+    final container = _containerFor(tester, concord: true);
+    await _openMenu(tester, container);
+    expect(
+      find.text(currentAppLocalizations.serviceUnavailable),
+      Platform.isWindows || Platform.isLinux ? findsOneWidget : findsNothing,
+    );
+    expect(find.text(currentAppLocalizations.file), findsOneWidget);
+    expect(find.text(currentAppLocalizations.link), findsOneWidget);
+  });
+
   testWidgets('the link entry opens the add-server sheet', (tester) async {
     final container = _containerFor(tester);
 
@@ -144,5 +181,27 @@ void main() {
     // The read fails before the menu hands over to the profiles page.
     expect(container.read(currentPageLabelProvider), PageLabel.dashboard);
     expect(tester.takeException(), null);
+  }, timeout: const Timeout(Duration(seconds: 15)));
+
+  testWidgets('Concord refuses to import its single-instance lock', (
+    tester,
+  ) async {
+    final lock = await tester.runAsync(
+      () async => File(await appPath.lockFilePath).create(),
+    );
+    final previousPicker = FilePickerPlatform.instance;
+    FilePickerPlatform.instance = _ProfileFilePicker(_LockFile(lock!.uri));
+    addTearDown(() => FilePickerPlatform.instance = previousPicker);
+    final container = _containerFor(tester, concord: true);
+
+    await _openMenu(tester, container);
+    await tester.runAsync(
+      () =>
+          container.read(profilesActionProvider.notifier).addProfileFormFile(),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(currentAppLocalizations.importConfigInvalid), findsOne);
+    expect(container.read(profilesProvider), isEmpty);
   }, timeout: const Timeout(Duration(seconds: 15)));
 }

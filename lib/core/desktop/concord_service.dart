@@ -1,0 +1,485 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:async/async.dart';
+import 'package:fl_clash/common/app_localizations.dart';
+import 'package:fl_clash/common/file.dart';
+import 'package:fl_clash/common/function.dart';
+import 'package:fl_clash/common/task.dart' show encodeYamlTask, lastMatchTarget;
+import 'package:fl_clash/common/yaml.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:path/path.dart' as p;
+
+import '../event.dart';
+import '../interface.dart';
+import '../method.dart';
+import '../spill.dart';
+import 'concord_links.dart';
+import 'concord_session_rpc.dart';
+import 'concord_settings.dart';
+import 'concord_transport.dart';
+import 'lifecycle.dart';
+import 'model.dart';
+import 'transport.dart';
+
+final class ConcordService extends CoreHandlerInterface {
+  final DesktopCoreLifecycleController _lifecycle;
+  final DesktopCoreTransport _transport;
+  final ConcordRpc _rpc;
+  late final StreamSubscription<DesktopCoreFailure> _crashes;
+  Future<CoreLifecycleResult>? _closing;
+  int? _initialized;
+  late String _home;
+  bool _configured = false;
+  int? _readyMixedPort;
+  String? _profilePath;
+  final _engineCommands = SerialTaskScheduler();
+  ConcordCapabilities? _capabilities;
+
+  factory ConcordService(String executable) {
+    final transport = ConcordTransport();
+    final lifecycle = DesktopCoreLifecycle(
+      transport: transport,
+      launcherResolver: ConcordLauncher(executable, transport),
+    );
+    return ConcordService._(lifecycle, transport, ConcordRpc(transport));
+  }
+
+  @visibleForTesting
+  factory ConcordService.test(
+    DesktopCoreLifecycleController lifecycle,
+    DesktopCoreTransport transport,
+  ) => ConcordService._(lifecycle, transport, ConcordRpc(transport));
+
+  ConcordService._(this._lifecycle, this._transport, this._rpc) {
+    _crashes = _lifecycle.crashEvents.listen((failure) {
+      coreEventManager.sendEvent(
+        CoreEvent(
+          type: CoreEventType.crash,
+          data: coreSessionLostMessage(failure.cause, currentAppLocalizations),
+        ),
+      );
+    });
+  }
+
+  int? get _generation => _transport.connection?.generation;
+
+  Stream<Object?> proxyChanges() => StreamGroup.merge([
+    _rpc.watch('proxy.watch'),
+    events().where((event) => event['type'] == 'stateChanged'),
+  ]);
+
+  Future<Map<String, String>?> profileSelections(String path) =>
+      _engineCommands.run(() async {
+        final generation = _generation;
+        if (!_configured ||
+            _initialized != generation ||
+            _profilePath != path) {
+          return null;
+        }
+        final general = await call('config.general');
+        if (generation != _generation) return null;
+        return Map<String, String>.from(general['selections'] as Map);
+      });
+
+  Future<ChangeProxyResult> selectProfileProxy(
+    String path,
+    ChangeProxyParams params,
+  ) => _engineCommands.run(() async {
+    if (!_configured || _initialized != _generation || _profilePath != path) {
+      throw const CoreMethodException(
+        code: 'core_unavailable',
+        message: 'This Concord profile is not active',
+      );
+    }
+    final result = await call('proxy.select', {
+      'group': params.groupName,
+      'proxy': params.proxyName,
+    });
+    return ChangeProxyResult.fromJson(result);
+  });
+
+  int? get readyMixedPort => _generation != null && _generation == _initialized
+      ? _readyMixedPort
+      : null;
+
+  Future<void> _engineCommand(Future<void> Function(int generation) command) {
+    final generation = _generation;
+    return _engineCommands.run(() {
+      _requireGeneration(generation);
+      return command(generation!);
+    });
+  }
+
+  ConcordCapabilities? get capabilities =>
+      _generation != null && _generation == _initialized ? _capabilities : null;
+
+  @override
+  Future<CoreLifecycleResult> start() => _lifecycle.start();
+
+  @override
+  Future<CoreLifecycleResult> restart() => _lifecycle.restart();
+
+  @override
+  Future<CoreLifecycleResult> stop() => _lifecycle.stop();
+
+  @override
+  Future<CoreLifecycleResult> close() => _closing ??= _close();
+
+  Future<CoreLifecycleResult> _close() async {
+    try {
+      return await _lifecycle.close();
+    } finally {
+      await _rpc.close();
+      await _crashes.cancel();
+    }
+  }
+
+  Future<ConcordJson> call(String method, [ConcordJson params = const {}]) =>
+      _rpc.call(method, params);
+
+  @override
+  Future<List<List<Map<String, dynamic>>>> decodeShareLinks(
+    List<String> lines,
+  ) => decodeConcordShareLinks(_rpc, lines);
+
+  Stream<ConcordEngineStatus> engineStates() => _rpc
+      .watch('engine.state')
+      .map((data) => ConcordEngineStatus.fromJson(data as ConcordJson));
+
+  Stream<ConcordJson> events() =>
+      _rpc.watch('events.watch', {'state': true}).cast<ConcordJson>();
+
+  Future<void> initialize(String home) async {
+    final generation = _generation;
+    final capabilities = await _rpc.negotiate();
+    _requireGeneration(generation);
+    await call('core.init', {'home': home});
+    _requireGeneration(generation);
+    _configured = false;
+    _readyMixedPort = null;
+    _initialized = generation;
+    _profilePath = null;
+    _home = home;
+    _capabilities = capabilities;
+  }
+
+  Future<void> apply([ConcordJson params = const {}]) => _apply(params);
+
+  Future<void> _apply(ConcordJson params, {SetupBase? saved}) => _engineCommand(
+    (generation) async {
+      var wasRunning = _readyMixedPort != null;
+      _readyMixedPort = null;
+      _configured = false;
+      _profilePath = null;
+      try {
+        if (saved != null) {
+          wasRunning =
+              (await engineStates().first).phase == ConcordEnginePhase.running;
+          if (wasRunning) await call('engine.stop');
+          await _prepareWorkingConfig(saved, generation);
+        }
+        final result = await call('config.apply', params);
+        _requireGeneration(generation);
+        final general = await call('config.general');
+        _requireGeneration(generation);
+        if (general['fellBack'] == true) {
+          throw const CoreMethodException(
+            code: 'config_rejected',
+            message: 'Concord installed its refuse-all configuration',
+          );
+        }
+        if (saved != null) {
+          final warnings = (result['warnings'] as List).cast<ConcordJson>();
+          final unsupported = warnings.where(
+            (warning) => warning['level'] == 'warning',
+          );
+          if (unsupported.isNotEmpty) {
+            throw CoreMethodException(
+              code: 'unsupported_profile',
+              message: unsupported
+                  .map((warning) => '${warning['path']}: ${warning['message']}')
+                  .join('\n'),
+            );
+          }
+          if (wasRunning) await call('engine.start');
+        }
+        if (wasRunning) await _publishReadyPort(generation, general);
+        _configured = true;
+        _profilePath = saved?.path;
+      } catch (_) {
+        await _stopAfterFailure(generation);
+        rethrow;
+      }
+    },
+  );
+
+  Future<void> _prepareWorkingConfig(SetupBase base, int generation) async {
+    final yaml = await _buildProfile(base);
+    final stage = await Directory(_home).createTemp('profile-apply-');
+    try {
+      final staged = await File(
+        p.join(stage.path, 'config.yaml'),
+      ).writeAsString(yaml);
+      if (await validate(staged.path) case final issue?) {
+        throw CoreMethodException(code: 'invalid_profile', message: issue);
+      }
+      _requireGeneration(generation);
+      await File(p.join(_home, 'config.yaml')).writeAsStringAtomically(yaml);
+      _requireGeneration(generation);
+    } finally {
+      await stage.delete(recursive: true);
+    }
+  }
+
+  Future<void> startEngine() => _engineCommand((generation) async {
+    if (!_configured || generation != _initialized) {
+      throw const CoreMethodException(
+        code: 'config_not_applied',
+        message: 'Apply a valid Concord configuration before starting',
+      );
+    }
+    try {
+      await call('engine.start');
+      _requireGeneration(generation);
+      await _publishReadyPort(generation, await call('config.general'));
+    } catch (_) {
+      await _stopAfterFailure(generation);
+      rethrow;
+    }
+  });
+
+  Future<void> _publishReadyPort(int generation, ConcordJson general) async {
+    _requireGeneration(generation);
+    final status = await engineStates()
+        .timeout(concordTimeout)
+        .firstWhere(
+          (status) =>
+              status.phase == ConcordEnginePhase.running ||
+              status.phase == ConcordEnginePhase.failed ||
+              status.faults.isNotEmpty,
+        );
+    _requireGeneration(generation);
+    _requireReady(status);
+    if (general['fellBack'] == true) {
+      throw const CoreMethodException(
+        code: 'config_rejected',
+        message: 'Concord installed its refuse-all configuration',
+      );
+    }
+    final port = general['mixedPort'] as int;
+    _readyMixedPort = port > 0 ? port : null;
+  }
+
+  Future<void> _stopAfterFailure(int? generation) async {
+    if (generation == null || generation != _generation) return;
+    _readyMixedPort = null;
+    try {
+      await call('engine.stop');
+    } catch (_) {
+      if (generation == _generation) await stop();
+    }
+  }
+
+  @override
+  Future<void> stopListener() => _engineCommand((generation) async {
+    _readyMixedPort = null;
+    try {
+      await call('engine.stop');
+    } catch (_) {
+      if (generation == _generation) await stop();
+      rethrow;
+    }
+  });
+
+  void _requireGeneration(int? generation) {
+    if (generation == null || generation != _generation) {
+      throw const CoreMethodException(
+        code: 'transport_disconnected',
+        message: 'Concord session changed',
+      );
+    }
+  }
+
+  void _requireReady(ConcordEngineStatus status) {
+    if (!status.isReady) {
+      throw CoreMethodException(
+        code: 'concord_service_fault',
+        message: 'Concord did not start all requested services',
+        details: status,
+      );
+    }
+  }
+
+  Future<String?> validate(String path) async {
+    final result = await call('config.validate', {
+      'profile': {'path': path},
+    });
+    final issues = (result['issues'] as List).cast<ConcordJson>();
+    return issues.isEmpty
+        ? null
+        : issues.map((issue) => issue['message'] as String).join('\n');
+  }
+
+  Future<String> _buildProfile(SetupBase base) async {
+    final result = await call('profile.build', {
+      'profile': {'path': base.path},
+      'overlay': loadPlainYaml(base.overlay) ?? <String, Object?>{},
+    });
+    final yaml = result['text'] as String;
+    final config = loadPlainYaml(yaml) as Map<String, dynamic>;
+    final rules = (config['rules'] as List? ?? const []).cast<String>();
+    if (lastMatchTarget(rules) != null) return yaml;
+    return encodeYamlTask({
+      ...config,
+      'rules': [...rules, 'MATCH,REJECT'],
+    });
+  }
+
+  @override
+  Future<void> setupConfig(SetupParams params) async {
+    await _apply({
+      'selection': params.selectedMap,
+      'options': _options(params.options),
+    }, saved: params.base);
+  }
+
+  @override
+  Future<void> updateConfig(UpdateParams params) =>
+      _engineCommand((generation) async {
+        final wasRunning = _readyMixedPort != null;
+        _readyMixedPort = null;
+        try {
+          await call('config.patch', {
+            ...params.concordSettings(
+              savedProfile: _profilePath != null,
+              patch: true,
+            ),
+            'options': _options(params.options),
+          });
+          _requireGeneration(generation);
+          final status = await engineStates().first;
+          _requireGeneration(generation);
+          if (status.faults.isNotEmpty ||
+              status.phase == ConcordEnginePhase.failed) {
+            _requireReady(status);
+          }
+          if (wasRunning) {
+            await _publishReadyPort(generation, await call('config.general'));
+          }
+        } catch (_) {
+          if (generation == _generation) _configured = false;
+          await _stopAfterFailure(generation);
+          rethrow;
+        }
+      });
+
+  ConcordJson _options(CoreOptions options) => {
+    'testUrl': options.testUrl,
+    'skipCertVerify': options.skipCertVerify,
+    'delayTestTimeout': options.delayTestTimeout,
+    'mitmCapture': options.mitmCapture,
+  };
+
+  @override
+  Future<Object?> invokeMethod({
+    required CoreMethod method,
+    Object? arguments,
+    Duration? timeout,
+    CoreResultModel? model,
+  }) async {
+    switch (method) {
+      case CoreMethod.coreInit:
+        await initialize(
+          InitParams.fromJson(arguments! as ConcordJson).homeDir,
+        );
+        return null;
+      case CoreMethod.coreInitialized:
+        return _generation != null && _generation == _initialized;
+      case CoreMethod.configSetup:
+        await setupConfig(SetupParams.fromJson(arguments! as ConcordJson));
+        return null;
+      case CoreMethod.configUpdate:
+        await updateConfig(UpdateParams.fromJson(arguments! as ConcordJson));
+        return null;
+      case CoreMethod.configValidate:
+        return validate((arguments! as ConcordJson)['path'] as String);
+      case CoreMethod.proxyConvert:
+        final params = arguments! as ConcordJson;
+        return (await call('convert.subscription', {
+          'profile': {'path': params['path']},
+        }))['proxies'];
+      case CoreMethod.configDecrypt:
+        final params = arguments! as ConcordJson;
+        return (await call('config.decrypt', {
+          'profile': {'path': params['path']},
+          'key': params['age-secret-key'],
+        }))['text'];
+      case CoreMethod.configRead:
+        return (await call('config.read', {'profile': arguments}))['config'];
+      case CoreMethod.profileBase:
+        final inspected = await call('profile.inspect', {'profile': arguments});
+        return {
+          ...inspected,
+          'match-rules': inspected['matchRules'],
+          'proxy-groups': inspected['proxyGroups'],
+        };
+      case CoreMethod.profileOutbounds:
+        final outbounds = await call('profile.outbounds', {
+          'profile': arguments,
+        });
+        return {
+          'proxies': outbounds['proxies'],
+          'proxy-groups': outbounds['proxyGroups'],
+        };
+      case CoreMethod.profileBuild:
+        return _buildProfile(SetupBase.fromJson(arguments! as ConcordJson));
+      case CoreMethod.profileClearEffect:
+        await call('profile.clearEffect', {
+          'profileId': (arguments! as ConcordJson)['profile-id'],
+        });
+        return null;
+      case CoreMethod.proxyList:
+        if (!_configured || _initialized != _generation) {
+          return {'all': <String>[], 'proxies': <String, dynamic>{}};
+        }
+        final snapshot = await call('proxy.groups');
+        return {
+          'all': snapshot['order'],
+          'proxies': <String, dynamic>{
+            for (final node in (snapshot['nodes'] as List).cast<ConcordJson>())
+              node['name'] as String: {
+                ...node,
+                'provider-name': node['provider'],
+              },
+            for (final group
+                in (snapshot['groups'] as List).cast<ConcordJson>())
+              group['name'] as String: {
+                ...group,
+                'type': group['type'] == 'Smart' ? 'URLTest' : group['type'],
+              },
+          },
+        };
+      case CoreMethod.listenerStart:
+        await startEngine();
+        return null;
+      case CoreMethod.proxyTestDelay:
+        final params = TestDelayParams.fromJson(arguments! as ConcordJson);
+        return _rpc.call('delay.test', {
+          'proxy': params.proxyName,
+          if (params.testUrl.isNotEmpty) 'url': params.testUrl,
+          if (params.timeout > 0) 'timeout': params.timeout,
+        }, timeout ?? concordTimeout);
+      case CoreMethod.listenerStop:
+        await stopListener();
+        return null;
+      default:
+        throw CoreMethodException(
+          code: 'unsupported',
+          message: '${method.wireName} is not available on the Concord backend',
+        );
+    }
+  }
+}

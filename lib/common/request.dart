@@ -16,12 +16,20 @@ import 'package:fl_clash/state.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' show join;
 
+class _DirectSubscriptionHttpOverrides extends HttpOverrides {}
+
 class Request {
   static const _releasesPerPage = 100;
   static const _releasePages = 5;
 
   late final Dio dio;
   late final Dio _clashDio;
+  late final Dio _onboardingDio = _downloadDio(
+    () => _DirectSubscriptionHttpOverrides().createHttpClient(
+      SecurityContext.defaultContext,
+    ),
+    findProxy: (_) => 'DIRECT',
+  );
   final _pinnedDios = <String, Dio>{};
 
   /// Refuses an untrusted certificate even with the certificate check turned
@@ -57,6 +65,7 @@ class Request {
   Dio _downloadDio(
     HttpClient Function() createHttpClient, {
     ValidateCertificate? validateCertificate,
+    String Function(Uri)? findProxy,
   }) {
     return Dio()
       ..httpClientAdapter = IOHttpClientAdapter(
@@ -64,7 +73,7 @@ class Request {
           final client = createHttpClient();
           client.findProxy = (Uri uri) {
             client.userAgent = globalState.ua;
-            return _findProxy(uri);
+            return (findProxy ?? _findProxy)(uri);
           };
           return client;
         },
@@ -96,11 +105,14 @@ class Request {
 
   Future<Response<T>> _download<T>(
     String url,
-    ResponseType responseType,
-  ) async {
+    ResponseType responseType, {
+    bool directOnboarding = false,
+  }) async {
     final target = downloadTarget(url);
     final cancelToken = CancelToken();
-    final downloader = await _downloaderFor(target.uri);
+    final downloader = directOnboarding
+        ? _onboardingDio
+        : await _downloaderFor(target.uri);
     return downloader
         .getUri<T>(
           target.uri,
@@ -119,9 +131,16 @@ class Request {
         );
   }
 
-  Future<Response<Uint8List>> getFileResponseForUrl(String url) async {
+  Future<Response<Uint8List>> getFileResponseForUrl(
+    String url, {
+    bool directOnboarding = false,
+  }) async {
     try {
-      return await _download<Uint8List>(url, ResponseType.bytes);
+      return await _download<Uint8List>(
+        url,
+        ResponseType.bytes,
+        directOnboarding: directOnboarding,
+      );
     } catch (e) {
       commonPrint.log(
         'getFileResponseForUrl error ${compactError(e)}',

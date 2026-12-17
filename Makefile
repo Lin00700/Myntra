@@ -186,7 +186,7 @@ concord-macos: concord-core ## Build the standalone macOS debug app
 concord-macos-test: concord-macos ## Verify the macOS app bundle and run its loopback check
 	test "$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$(CONCORD_MACOS_APP)/Contents/Info.plist")" = io.github.link2theworld.myntra.concord.dev
 	test "$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$(CONCORD_MACOS_APP)/Contents/Info.plist")" = "$(CONCORD_MACOS_NAME)"
-	! /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$(CONCORD_MACOS_APP)/Contents/Info.plist"
+	test "$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$(CONCORD_MACOS_APP)/Contents/Info.plist")" = myntra-concord
 	test ! -e "$(CONCORD_MACOS_APP)/Contents/MacOS/MyntraCore"
 	codesign --verify --strict --deep "$(CONCORD_MACOS_APP)"
 	set -o pipefail; "$(CONCORD_MACOS_APP)/Contents/MacOS/$(CONCORD_MACOS_NAME)" --check-loopback | grep -F 'HTTP forwarded, stopped, retry blocked'

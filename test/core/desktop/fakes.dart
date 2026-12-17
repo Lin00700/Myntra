@@ -11,6 +11,7 @@ final class FakeDesktopCoreTransport implements DesktopCoreTransport {
   final String address;
 
   final List<String> sentMessages = [];
+  void Function(String)? onSend;
   Object? sendError;
   final StreamController<DesktopTransportEvent> _eventController =
       StreamController<DesktopTransportEvent>.broadcast();
@@ -169,7 +170,9 @@ final class FakeDesktopCoreTransport implements DesktopCoreTransport {
     if (error != null) {
       Error.throwWithStackTrace(error, StackTrace.current);
     }
-    sentMessages.add(utf8.decode(frame));
+    final message = utf8.decode(frame);
+    sentMessages.add(message);
+    onSend?.call(message);
   }
 
   @override

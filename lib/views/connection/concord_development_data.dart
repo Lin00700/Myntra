@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/core/desktop/concord.dart';
+import 'package:fl_clash/core/desktop/concord_diagnostics.dart';
 
 abstract final class ConcordDevelopmentData {
   static const profilePath = 'concord-fixture.yaml';
@@ -22,6 +23,8 @@ final class _FixtureProfile implements ConcordProfile {
   String selected = 'Fixture Alpha';
   @override
   Future<int> get exitCode => _exit.future;
+  @override
+  ConcordTelemetryBridge? get telemetry => null;
 
   @override
   Future<void> select(String name) async {

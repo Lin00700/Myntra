@@ -6,7 +6,7 @@ import 'package:rust_api/tray.dart';
 
 import 'app_localizations.dart';
 import 'app_ports.dart';
-import 'constant.dart';
+import 'concord_edition.dart';
 import 'keyboard.dart';
 import 'provider_reader.dart';
 import 'system.dart';
@@ -124,23 +124,24 @@ class AppTray implements TrayPort {
 
   String _toolTip(TrayState trayState, {required bool isStart}) {
     final appLocalizations = currentAppLocalizations;
+    final displayName = appDisplayName();
     if (trayState.safeMode) {
-      return appLocalizations.safeModeAppTitle(appName);
+      return appLocalizations.safeModeAppTitle(displayName);
     }
     if (trayState.protectionPaused && !isStart) {
-      return '$appName - ${appLocalizations.protectionPaused}';
+      return '$displayName - ${appLocalizations.protectionPaused}';
     }
     if (trayState.unprotected) {
-      return '$appName - ${appLocalizations.guardOff}';
+      return '$displayName - ${appLocalizations.guardOff}';
     }
     return switch (isStart || trayState.strict
         ? trayState.guardState
         : GuardState.off) {
       GuardState.blocked when !isStart =>
-        '$appName - ${appLocalizations.guardHeld}',
-      GuardState.blocked => '$appName - ${appLocalizations.guardBlocked}',
-      GuardState.exposed => '$appName - ${appLocalizations.guardExposed}',
-      _ => appName,
+        '$displayName - ${appLocalizations.guardHeld}',
+      GuardState.blocked => '$displayName - ${appLocalizations.guardBlocked}',
+      GuardState.exposed => '$displayName - ${appLocalizations.guardExposed}',
+      _ => displayName,
     };
   }
 
@@ -193,7 +194,7 @@ class AppTray implements TrayPort {
           },
         ),
       const TrayMenuSeparator(),
-      if (!trayState.strict) ...[
+      if (!read(coreHandlerProvider).isConcord && !trayState.strict) ...[
         TrayMenuCheckbox(
           label: appLocalizations.pauseProtection,
           checked: trayState.protectionPaused,

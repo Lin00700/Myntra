@@ -3,12 +3,23 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:async/async.dart';
+import 'package:fl_clash/common/path.dart';
+import 'package:fl_clash/common/yaml.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
+import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
+import 'package:fl_clash/core/desktop/concord_service.dart';
+import 'package:fl_clash/core/desktop/model.dart';
+import 'package:fl_clash/core/method.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/views/connection/concord_connection.dart';
 import 'package:fl_clash/views/connection/concord_session_links.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:riverpod/riverpod.dart';
 
 void main() {
   if (const String.fromEnvironment('CONCORD_CORE').isEmpty) {
@@ -23,6 +34,320 @@ void main() {
     expect(await const ConcordCheck(core).run(), isPositive);
   });
   test('SOCKS5 UDP does not go direct with an HTTP outbound', _rejectUdp);
+  test('shared Concord controller decodes a node share link', () async {
+    final home = await Directory.systemTemp.createTemp('concord-links-');
+    addTearDown(() => home.delete(recursive: true));
+    final backend = ConcordService(
+      const String.fromEnvironment('CONCORD_CORE'),
+    );
+    addTearDown(backend.close);
+    await backend.start();
+    await backend.initialize(home.path);
+    final decoded = await backend.decodeShareLinks([
+      'socks5://127.0.0.1:1080#Local',
+    ]);
+    expect(decoded.single.single, containsPair('type', 'socks5'));
+    expect(decoded.single.single, containsPair('name', 'Local'));
+  });
+  test('the shell can apply its working config without a profile', () async {
+    final home = await Directory.systemTemp.createTemp('concord-shell-');
+    addTearDown(() => home.delete(recursive: true));
+    final backend = ConcordService(
+      const String.fromEnvironment('CONCORD_CORE'),
+    );
+    addTearDown(backend.close);
+    await backend.start();
+    await backend.initialize(home.path);
+    final port = await reserveLoopbackPort();
+    await File(p.join(home.path, 'config.yaml')).writeAsString('''
+mixed-port: $port
+allow-lan: false
+rules:
+  - MATCH,REJECT
+''');
+    await backend.setupConfig(
+      const SetupParams(
+        selectedMap: {},
+        options: CoreOptions(testUrl: 'http://127.0.0.1/'),
+      ),
+    );
+    await backend.startListener();
+    expect(backend.readyMixedPort, port);
+    await backend.stop();
+    expect(backend.readyMixedPort, isNull);
+  });
+  test(
+    'Concord lifecycle negotiates, applies, patches and rejects invalid profiles',
+    () async {
+      final home = await Directory.systemTemp.createTemp('concord-backend-');
+      addTearDown(() => home.delete(recursive: true));
+      final backend = ConcordService(
+        const String.fromEnvironment('CONCORD_CORE'),
+      );
+      addTearDown(backend.close);
+      final first = await backend.start();
+      expect(await backend.isInit, isFalse);
+      await backend.initialize(home.path);
+      expect(await backend.isInit, isTrue);
+      expect(backend.readyMixedPort, isNull);
+      expect(backend.capabilities!.methods, contains('config.patch'));
+      expect(backend.capabilities!.proxyTypes, contains('socks5'));
+      await expectLater(
+        backend.startListener(),
+        throwsA(isA<CoreMethodException>()),
+      );
+      final base = await File(
+        p.join(home.path, 'profile.yaml'),
+      ).writeAsString('rules:\n  - MATCH,REJECT\n');
+      const options = CoreOptions(testUrl: 'http://127.0.0.1/');
+      await backend.setupConfig(
+        SetupParams(
+          base: SetupBase(path: base.path, overlay: 'log-level: warning'),
+          selectedMap: const {},
+          options: options,
+        ),
+      );
+      expect(
+        (await backend.engineStates().first).phase,
+        ConcordEnginePhase.configured,
+      );
+      final port = await reserveLoopbackPort();
+      await backend.updateConfig(
+        const UpdateParams(
+          tun: Tun(enable: false),
+          mixedPort: 0,
+          allowLan: false,
+          findProcessMode: FindProcessMode.strict,
+          mode: Mode.rule,
+          logLevel: LogLevel.warning,
+          externalController: ExternalControllerStatus.close,
+          options: options,
+        ).copyWith(mixedPort: port),
+      );
+      expect((await backend.call('config.general'))['mixedPort'], port);
+      await backend.startListener();
+      expect((await backend.engineStates().first).isReady, isTrue);
+      expect(backend.readyMixedPort, port);
+      await backend.stopListener();
+      expect(backend.readyMixedPort, isNull);
+      await backend.startListener();
+      expect(backend.readyMixedPort, port);
+      await base.writeAsString('rules: [');
+      await expectLater(
+        backend.apply({
+          'profile': {'path': base.path},
+          'overlay': <String, Object?>{},
+        }),
+        throwsA(
+          isA<ConcordRpcError>().having(
+            (error) => error.fellBack,
+            'fell back',
+            true,
+          ),
+        ),
+      );
+      expect((await backend.engineStates().first).isReady, isFalse);
+      expect(backend.readyMixedPort, isNull);
+      await expectLater(
+        Socket.connect(InternetAddress.loopbackIPv4, port),
+        throwsA(isA<SocketException>()),
+      );
+      final restarted = await backend.restart();
+      expect(
+        restarted.session!.connectionGeneration,
+        greaterThan(first.session!.connectionGeneration),
+      );
+      expect(await backend.isInit, isFalse);
+      expect(backend.capabilities, isNull);
+    },
+  );
+
+  test(
+    'saved YAML builds and runs with providers, rules and a saved pick',
+    () async {
+      final home = await Directory.systemTemp.createTemp('concord-profile-');
+      addTearDown(() => home.delete(recursive: true));
+      final backend = ConcordService(
+        const String.fromEnvironment('CONCORD_CORE'),
+      );
+      addTearDown(backend.close);
+      await backend.start();
+      await backend.initialize(home.path);
+      final port = await reserveLoopbackPort();
+      final path = p.join(home.path, 'saved.yaml');
+      await File(path).writeAsString('''
+proxies:
+  - {name: inline, type: direct}
+proxy-groups:
+  - {name: Pick, type: select, proxies: [inline, REJECT], use: [local]}
+proxy-providers:
+  local:
+    type: inline
+    payload:
+      - {name: provider-node, type: direct}
+rule-providers:
+  local:
+    type: inline
+    behavior: domain
+    payload: [example.test]
+sub-rules:
+  local: ['MATCH,Pick']
+rules:
+  - RULE-SET,local,Pick
+  - MATCH,REJECT
+''');
+      final inspected = await backend.getProfileBase(path);
+      expect(inspected.proxyGroups, 1);
+      expect(inspected.matchRules, ['MATCH,REJECT']);
+      final listeners = await reserveLoopbackPort();
+      final overlay = await File(path).readAsString();
+      final params = SetupParams(
+        base: SetupBase(
+          path: path,
+          overlay:
+              '''
+mixed-port: $port
+allow-lan: false
+tun: {enable: false}
+listeners:
+  - {name: local, type: http, listen: 127.0.0.1, port: $listeners}
+${overlay.substring(overlay.indexOf('proxy-providers:'), overlay.indexOf('sub-rules:'))}
+''',
+        ),
+        selectedMap: {'Pick': 'REJECT'},
+        options: const CoreOptions(testUrl: 'http://127.0.0.1/'),
+      );
+      await backend.setupConfig(params);
+      await backend.startListener();
+      expect(backend.readyMixedPort, port);
+      expect(await backend.profileSelections(path), {'Pick': 'REJECT'});
+      final groups = await backend.getProxies();
+      expect(groups.proxies['Pick'], containsPair('now', 'REJECT'));
+      expect(
+        groups.proxies['provider-node'],
+        containsPair('provider-name', 'local'),
+      );
+      final extra = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        listeners,
+      );
+      extra.destroy();
+      final watch = StreamIterator(backend.proxyChanges());
+      addTearDown(watch.cancel);
+      expect(await watch.moveNext(), isTrue);
+      final changed = await backend.selectProfileProxy(
+        path,
+        const ChangeProxyParams(groupName: 'Pick', proxyName: 'inline'),
+      );
+      expect(changed.changed, isTrue);
+      expect(
+        await watch.moveNext().timeout(const Duration(seconds: 3)),
+        isTrue,
+      );
+      expect(await backend.profileSelections(path), {'Pick': 'inline'});
+      final working = await File(
+        p.join(home.path, 'config.yaml'),
+      ).readAsString();
+      expect(working, contains('sub-rules:'));
+      expect(working, contains('rule-providers:'));
+      final other = p.join(home.path, 'other.yaml');
+      await File(other).writeAsString('''
+proxy-groups:
+  - {name: Pick, type: select, proxies: [DIRECT, REJECT]}
+rules: ['MATCH,Pick']
+''');
+      await backend.setupConfig(
+        params.copyWith(
+          base: SetupBase(path: other, overlay: 'mixed-port: $port'),
+          selectedMap: {'Pick': 'DIRECT'},
+        ),
+      );
+      expect(await backend.profileSelections(other), {'Pick': 'DIRECT'});
+      expect(await backend.profileSelections(path), isNull);
+      await backend.setupConfig(
+        params.copyWith(selectedMap: {'Pick': 'inline'}),
+      );
+      expect(await backend.profileSelections(path), {'Pick': 'inline'});
+      await File(path).writeAsString('''
+proxies:
+  - {name: unsupported, type: unimplemented-protocol}
+rules: ['MATCH,unsupported']
+''');
+      await expectLater(
+        backend.setupConfig(params),
+        throwsA(isA<CoreMethodException>()),
+      );
+      expect(backend.readyMixedPort, isNull);
+      await File(
+        path,
+      ).writeAsString('rules: ["DOMAIN,example.test,NOT-A-PROXY"]');
+      await expectLater(
+        backend.setupConfig(params),
+        throwsA(isA<CoreMethodException>()),
+      );
+      expect(backend.readyMixedPort, isNull);
+      await expectLater(
+        backend.startListener(),
+        throwsA(isA<CoreMethodException>()),
+      );
+    },
+  );
+  test('Concord reports a blocked listener as a fault, not readiness', () async {
+    final home = await Directory.systemTemp.createTemp('concord-fault-');
+    addTearDown(() => home.delete(recursive: true));
+    final occupied = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(occupied.close);
+    final backend = ConcordService(
+      const String.fromEnvironment('CONCORD_CORE'),
+    );
+    addTearDown(backend.close);
+    await backend.start();
+    await backend.initialize(home.path);
+    await File(p.join(home.path, 'config.yaml')).writeAsString(
+      "mixed-port: ${occupied.port}\nbind-address: 127.0.0.1\nrules: ['MATCH,REJECT']\n",
+    );
+    await backend.apply();
+    await expectLater(
+      backend.startEngine(),
+      throwsA(
+        isA<CoreMethodException>().having(
+          (error) => error.details,
+          'status',
+          isA<ConcordEngineStatus>().having(
+            (status) => status.faults,
+            'faults',
+            isNotEmpty,
+          ),
+        ),
+      ),
+    );
+    expect((await backend.engineStates().first).isReady, isFalse);
+  });
+  test(
+    'a missing Concord executable does not launch another backend',
+    () async {
+      final home = await Directory.systemTemp.createTemp('concord-missing-');
+      addTearDown(() => home.delete(recursive: true));
+      final missing = CoreController.concord(p.join(home.path, 'missing'));
+      final container = ProviderContainer(
+        overrides: [coreHandlerProvider.overrideWithValue(missing)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(coreHandlerProvider);
+      addTearDown(controller.close);
+      await expectLater(
+        controller.start(),
+        throwsA(
+          isA<DesktopCoreFailure>().having(
+            (failure) => failure.cause,
+            'launch failure',
+            isA<ProcessException>(),
+          ),
+        ),
+      );
+      expect(await controller.isInit, isFalse);
+    },
+  );
   test('preserves colons in Concord and v2rayN SOCKS passwords', () async {
     const core = ConcordDesktop(String.fromEnvironment('CONCORD_CORE'));
     final links = await core.decodeShareLinks([
@@ -48,6 +373,58 @@ void main() {
     expect(await service.validate(profile.path), isNotEmpty);
     expect(await profile.readAsString(), broken);
   });
+  test(
+    'shared profile validation converts raw subscriptions with Concord',
+    () async {
+      final home = await Directory.systemTemp.createTemp('subscription-');
+      addTearDown(() => home.delete(recursive: true));
+      AppPath.configureConcord(home);
+      final core = CoreController.concord(
+        const String.fromEnvironment('CONCORD_CORE'),
+      );
+      addTearDown(core.close);
+      await core.start();
+      await core.init(0);
+      final file = File(p.join(home.path, 'subscription.yaml'));
+      const original = 'ss://YWVzLTEyOC1nY206cGFzcw@127.0.0.1:1080#Myntra';
+      Future<Map<String, Object?>> convert(String links) async {
+        await file.writeAsString(base64.encode(utf8.encode(links)));
+        expect(await core.validateProfile(file.path), isNull);
+        return loadPlainYaml(await file.readAsString()) as Map<String, Object?>;
+      }
+
+      final saved = await convert(original);
+      final savedNode = (saved['proxies'] as List).single as Map;
+      final savedPick = savedNode['name'] as String;
+      expect(savedPick, isNot('Myntra'));
+      expect(saved['rules'], ['MATCH,Myntra']);
+
+      final refreshed = await convert(
+        'ss://YWVzLTEyOC1nY206cGFzcw@127.0.0.1:1081#'
+        '${Uri.encodeComponent(savedPick)}\n$original',
+      );
+      final nodes = (refreshed['proxies'] as List).cast<Map>();
+      expect(
+        nodes.singleWhere((node) => node['name'] == savedPick)['port'],
+        savedNode['port'],
+      );
+      expect(nodes.map((node) => node['name']).toSet(), hasLength(2));
+      expect(refreshed['proxy-groups'], [
+        {
+          'name': 'Myntra',
+          'type': 'select',
+          'proxies': nodes.map((node) => node['name']).toList(),
+        },
+      ]);
+      const unsupportedYaml = '''
+proxies: []
+rules: ['MATCH,Missing']
+''';
+      await file.writeAsString(unsupportedYaml);
+      expect(await core.validateProfile(file.path), isNotNull);
+      expect(await file.readAsString(), unsupportedYaml);
+    },
+  );
   test('imports profiles for one session without writing app data', () async {
     final home = await Directory.systemTemp.createTemp('profiles-');
     addTearDown(() => home.delete(recursive: true));
