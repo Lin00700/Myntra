@@ -368,11 +368,36 @@ class ProfilesAction extends _$ProfilesAction {
     ref.read(currentPageLabelProvider.notifier).value = PageLabel.profiles;
   }
 
+  Future<void> addServerSubmission(
+    List<String> shareLinks,
+    List<String> subscriptions,
+  ) async {
+    final directOnboarding = _canDownloadForOnboarding;
+    if (shareLinks.isNotEmpty) await addShareLinks(shareLinks);
+    switch (subscriptions) {
+      case []:
+        break;
+      case [final single]:
+        await addProfileFromLink(
+          single,
+          navigate: false,
+          directOnboarding: directOnboarding,
+        );
+      default:
+        await addProfilesFromLinks(
+          subscriptions,
+          navigate: false,
+          directOnboarding: directOnboarding,
+        );
+    }
+  }
+
   Future<void> addProfileFromLink(
     String link, {
     String? label,
     String ageSecretKey = '',
     bool navigate = true,
+    bool? directOnboarding,
   }) async {
     if (navigate) _showProfiles();
     final profile = await globalState.loadingRun(
@@ -384,7 +409,10 @@ class ProfilesAction extends _$ProfilesAction {
                 label: label,
                 url: link,
               ).copyWith(ageSecretKey: ageSecretKey),
-              _downloadForOnboarding,
+              (profile) => _download(
+                profile,
+                directOnboarding: directOnboarding ?? _canDownloadForOnboarding,
+              ),
             ),
       title: currentAppLocalizations.addProfile,
     );
@@ -398,8 +426,10 @@ class ProfilesAction extends _$ProfilesAction {
   Future<void> addProfilesFromLinks(
     List<String> links, {
     bool navigate = true,
+    bool? directOnboarding,
   }) async {
     if (navigate) _showProfiles();
+    final downloadDirect = directOnboarding ?? _canDownloadForOnboarding;
     final shareLinks = [
       for (final link in links)
         if (link.isShareLink) link,
@@ -414,7 +444,7 @@ class ProfilesAction extends _$ProfilesAction {
       ],
       (item) async => putProfile(
         await (item.shareLinks.isEmpty
-            ? _downloadForOnboarding(item.profile)
+            ? _download(item.profile, directOnboarding: downloadDirect)
             : _fromShareLinks(item.profile, item.shareLinks)),
       ),
       label: (item) => item.shareLinks.firstOrNull ?? item.profile.url,
@@ -588,13 +618,9 @@ class ProfilesAction extends _$ProfilesAction {
     );
   }
 
-  Future<Profile> _downloadForOnboarding(Profile profile) => _download(
-    profile,
-    directOnboarding:
-        _core.isConcord &&
-        (!ref.read(isStartProvider) ||
-            ref.read(currentProfileProvider) == null),
-  );
+  bool get _canDownloadForOnboarding =>
+      _core.isConcord &&
+      (!ref.read(isStartProvider) || ref.read(currentProfileProvider) == null);
 
   Future<Profile> _withAgeSecretKey(
     Profile profile,
