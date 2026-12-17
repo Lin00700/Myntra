@@ -94,7 +94,7 @@ extension type CoreController._(CoreHandlerInterface _interface)
     }
     await file.safeWriteAsString(
       await encodeYamlTask(
-        isConcord ? concordLinkProfile(proxies) : {'proxies': proxies},
+        isConcord ? concordSubscriptionProfile(proxies) : {'proxies': proxies},
       ),
     );
     return _interface.validateConfig(path);

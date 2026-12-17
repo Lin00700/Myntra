@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:async/async.dart';
 import 'package:fl_clash/common/path.dart';
+import 'package:fl_clash/common/yaml.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
@@ -385,15 +386,36 @@ rules: ['MATCH,unsupported']
       await core.start();
       await core.init(0);
       final file = File(p.join(home.path, 'subscription.yaml'));
-      await file.writeAsString(
-        base64.encode(
-          utf8.encode('ss://YWVzLTEyOC1nY206cGFzcw@127.0.0.1:1080#Local'),
-        ),
+      const original = 'ss://YWVzLTEyOC1nY206cGFzcw@127.0.0.1:1080#Myntra';
+      Future<Map<String, Object?>> convert(String links) async {
+        await file.writeAsString(base64.encode(utf8.encode(links)));
+        expect(await core.validateProfile(file.path), isNull);
+        return loadPlainYaml(await file.readAsString()) as Map<String, Object?>;
+      }
+
+      final saved = await convert(original);
+      final savedNode = (saved['proxies'] as List).single as Map;
+      final savedPick = savedNode['name'] as String;
+      expect(savedPick, isNot('Myntra'));
+      expect(saved['rules'], ['MATCH,Myntra']);
+
+      final refreshed = await convert(
+        'ss://YWVzLTEyOC1nY206cGFzcw@127.0.0.1:1081#'
+        '${Uri.encodeComponent(savedPick)}\n$original',
       );
-      expect(await core.validateProfile(file.path), isNull);
-      final saved = await file.readAsString();
-      expect(saved, contains('Local'));
-      expect(saved, contains('MATCH,Myntra'));
+      final nodes = (refreshed['proxies'] as List).cast<Map>();
+      expect(
+        nodes.singleWhere((node) => node['name'] == savedPick)['port'],
+        savedNode['port'],
+      );
+      expect(nodes.map((node) => node['name']).toSet(), hasLength(2));
+      expect(refreshed['proxy-groups'], [
+        {
+          'name': 'Myntra',
+          'type': 'select',
+          'proxies': nodes.map((node) => node['name']).toList(),
+        },
+      ]);
       const unsupportedYaml = '''
 proxies: []
 rules: ['MATCH,Missing']

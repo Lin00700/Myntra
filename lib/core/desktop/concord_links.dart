@@ -5,26 +5,41 @@ import 'package:collection/collection.dart';
 import 'concord_session_rpc.dart';
 
 const concordLinkGroup = 'Myntra';
+const _subscriptionNodePrefix = '$concordLinkGroup [node]';
+
+Map<String, Object?> concordSubscriptionProfile(
+  List<Map<String, dynamic>> proxies,
+) => concordLinkProfile([
+  for (final proxy in proxies)
+    if (proxy['name'] case final String name
+        when name == concordLinkGroup ||
+            name.startsWith(_subscriptionNodePrefix))
+      {
+        ...proxy,
+        'name':
+            '$_subscriptionNodePrefix${name.substring(concordLinkGroup.length)}',
+      }
+    else
+      proxy,
+]);
 
 Map<String, Object?> concordLinkProfile(
   List<Map<String, dynamic>> proxies, [
   Map<String, Object?> base = const {},
 ]) {
-  final usedNames = proxies.map((proxy) => proxy['name'] as String).toSet();
-  var group = concordLinkGroup;
-  for (var i = 2; usedNames.contains(group); i++) {
-    group = '$concordLinkGroup-$i';
-  }
   final previousGroups = base['proxy-groups'] as List?;
-  if (previousGroups?.singleOrNull case {
-    'name': final String name,
-  } when !usedNames.contains(name)) {
-    group = name;
-  }
+  final group = switch (previousGroups?.singleOrNull) {
+    {'name': final String name} => name,
+    _ => concordLinkGroup,
+  };
   return {
     'proxies': proxies,
     'proxy-groups': [
-      {'name': group, 'type': 'select', 'proxies': usedNames.toList()},
+      {
+        'name': group,
+        'type': 'select',
+        'proxies': [for (final proxy in proxies) proxy['name']],
+      },
     ],
     'rules': ['MATCH,$group'],
   };
@@ -37,7 +52,10 @@ bool isConcordLinkProfile(Map<String, Object?> config) {
   } when group == concordLinkGroup || group.startsWith('$concordLinkGroup-')) {
     if (proxies.isEmpty ||
         proxies.any(
-          (proxy) => proxy is! Map<String, Object?> || proxy['name'] is! String,
+          (proxy) =>
+              proxy is! Map<String, Object?> ||
+              proxy['name'] is! String ||
+              proxy['name'] == group,
         )) {
       return false;
     }
