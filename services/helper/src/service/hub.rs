@@ -1,4 +1,5 @@
 use super::update::{run_update, update_status, UpdateError, UpdateHost, UpdateParams};
+use crate::killswitch;
 use once_cell::sync::{Lazy, OnceCell};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -870,6 +871,117 @@ struct ForbiddenClient;
 
 impl warp::reject::Reject for ForbiddenClient {}
 
+#[derive(Deserialize)]
+struct EngageGuard {
+    tun_interface: String,
+    lan: Vec<String>,
+    strict: bool,
+}
+
+#[derive(Deserialize)]
+struct StrictGuard {
+    enabled: bool,
+}
+
+enum GuardRequest {
+    Status,
+    Engage(EngageGuard),
+    Pause,
+    Release,
+    Strict(StrictGuard),
+    Repair,
+}
+
+impl GuardRequest {
+    fn execute(self) -> io::Result<killswitch::GuardStatus> {
+        // Only the peer-authenticated Windows service may touch machine policy.
+        if !cfg!(all(target_os = "windows", feature = "windows-service")) {
+            return Err(Error::new(
+                io::ErrorKind::Unsupported,
+                "the guard requires the Windows helper service",
+            ));
+        }
+        match self {
+            Self::Status => killswitch::status(),
+            Self::Engage(params) => {
+                let core = VerifiedCore::open()?;
+                killswitch::engage(
+                    &params.tun_interface,
+                    &params.lan,
+                    params.strict,
+                    &core.path,
+                )
+            }
+            Self::Pause => killswitch::open_pause(),
+            Self::Release => killswitch::release(),
+            Self::Strict(params) => killswitch::set_strict(params.enabled, &core_path()?),
+            Self::Repair => killswitch::repair(&core_path()?),
+        }
+    }
+}
+
+async fn guard_request(request: GuardRequest) -> Result<warp::reply::Response, Infallible> {
+    let result = tokio::task::spawn_blocking(|| request.execute())
+        .await
+        .map_err(Error::other)
+        .and_then(|result| result);
+    Ok(match result {
+        Ok(status) => json_response(&status, StatusCode::OK),
+        Err(error) => {
+            let (code, status) = match error.kind() {
+                io::ErrorKind::InvalidInput => ("invalidRequest", StatusCode::BAD_REQUEST),
+                io::ErrorKind::PermissionDenied => ("guardRefused", StatusCode::FORBIDDEN),
+                io::ErrorKind::Unsupported => ("guardUnsupported", StatusCode::NOT_IMPLEMENTED),
+                _ => ("guardFailed", StatusCode::INTERNAL_SERVER_ERROR),
+            };
+            error_response(code, error.to_string(), status)
+        }
+    })
+}
+
+fn guard_routes() -> impl Filter<Extract = (warp::reply::Response,), Error = Rejection> + Clone {
+    let status = warp::path!("status")
+        .and(warp::get())
+        .map(|| GuardRequest::Status);
+    let engage = warp::path!("engage")
+        .and(warp::post())
+        .and(warp::body::content_length_limit(MAX_REQUEST_BODY_BYTES))
+        .and(warp::body::json())
+        .map(GuardRequest::Engage);
+    let pause = warp::path!("pause")
+        .and(warp::post())
+        .and(warp::body::content_length_limit(MAX_REQUEST_BODY_BYTES))
+        .map(|| GuardRequest::Pause);
+    let release = warp::path!("release")
+        .and(warp::post())
+        .and(warp::body::content_length_limit(MAX_REQUEST_BODY_BYTES))
+        .map(|| GuardRequest::Release);
+    let strict = warp::path!("strict")
+        .and(warp::post())
+        .and(warp::body::content_length_limit(MAX_REQUEST_BODY_BYTES))
+        .and(warp::body::json())
+        .map(GuardRequest::Strict);
+    let repair = warp::path!("repair")
+        .and(warp::post())
+        .and(warp::body::content_length_limit(MAX_REQUEST_BODY_BYTES))
+        .map(|| GuardRequest::Repair);
+    warp::path("guard")
+        .and(
+            status
+                .or(engage)
+                .unify()
+                .or(pause)
+                .unify()
+                .or(release)
+                .unify()
+                .or(strict)
+                .unify()
+                .or(repair)
+                .unify(),
+        )
+        .and_then(guard_request)
+}
+
 pub(super) fn routes() -> impl Filter<Extract = (impl Reply,), Error = Infallible> + Clone {
     let native_client = warp::header::optional::<String>("origin")
         .and(warp::header::optional::<String>("host"))
@@ -934,7 +1046,8 @@ pub(super) fn routes() -> impl Filter<Extract = (impl Reply,), Error = Infallibl
                 .or(api_stop)
                 .or(api_logs)
                 .or(api_update_status)
-                .or(api_update),
+                .or(api_update)
+                .or(guard_routes()),
         )
         .recover(handle_rejection)
 }
@@ -1596,6 +1709,57 @@ mod tests {
                 .await;
             assert_eq!(response.status(), StatusCode::LENGTH_REQUIRED);
         }
+    }
+
+    #[tokio::test]
+    async fn guard_routes_enforce_native_origin_and_body_limits() {
+        let all = routes();
+        for (method, path) in [
+            ("GET", "/guard/status"),
+            ("POST", "/guard/engage"),
+            ("POST", "/guard/pause"),
+            ("POST", "/guard/release"),
+            ("POST", "/guard/strict"),
+            ("POST", "/guard/repair"),
+        ] {
+            for (header, value) in [("origin", "http://localhost"), ("host", "example.org")] {
+                let response = warp::test::request()
+                    .method(method)
+                    .path(path)
+                    .header(header, value)
+                    .reply(&all)
+                    .await;
+                assert_eq!(response.status(), StatusCode::FORBIDDEN);
+            }
+            if method == "POST" {
+                let response = warp::test::request()
+                    .method(method)
+                    .path(path)
+                    .body(vec![0; MAX_REQUEST_BODY_BYTES as usize + 1])
+                    .reply(&all)
+                    .await;
+                assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+            }
+        }
+        let response = warp::test::request()
+            .method("POST")
+            .path("/guard/engage")
+            .json(&serde_json::json!({"tun_interface": "Myntra", "strict": false}))
+            .reply(&all)
+            .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[cfg(not(all(target_os = "windows", feature = "windows-service")))]
+    #[tokio::test]
+    async fn guard_status_is_unavailable_without_the_windows_service() {
+        let response = warp::test::request()
+            .path("/guard/status")
+            .reply(&routes())
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED);
+        let body: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+        assert_eq!(body["code"], "guardUnsupported");
     }
 
     #[cfg(not(target_os = "linux"))]

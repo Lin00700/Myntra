@@ -341,6 +341,26 @@ final class HelperClient {
   /// Covers copying and hashing two installers before the Helper answers.
   static const updateTimeout = Duration(seconds: 90);
 
+  Future<Map<String, Object?>> guardRequest(
+    String action, {
+    Map<String, Object?>? body,
+  }) async {
+    final operation = 'guard/$action';
+    final url = '$baseUrl/$operation';
+    final options = _options(
+      ResponseType.json,
+      receiveTimeout: const Duration(seconds: 30),
+    )..followRedirects = false;
+    try {
+      final response = body == null
+          ? await _dio.get<Object?>(url, options: options)
+          : await _dio.post<Object?>(url, data: body, options: options);
+      return _responseMap(response, operation: operation);
+    } on DioException catch (error) {
+      throw _mapDioException(error, operation: operation);
+    }
+  }
+
   /// Null where no Helper of this install can update it.
   Future<HelperUpdateStatus?> updateStatus() async {
     if (await readiness(logFailure: false) != HelperReadiness.ready) {
