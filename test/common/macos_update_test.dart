@@ -109,6 +109,21 @@ void main() {
       expect(calls.last.take(2), ['hdiutil', 'detach']);
     });
 
+    test(
+      'a Concord updater rejects even matching standard bundle IDs',
+      () async {
+        final update = MacosAppUpdate(
+          bundle,
+          expectedBundleId: 'io.github.link2theworld.myntra.concord',
+          runProcess: fake,
+        );
+        await expectLater(
+          update.stage(dmg, directory),
+          throwsA(isA<MacosUpdateException>()),
+        );
+      },
+    );
+
     test('refuses an app with another bundle id', () async {
       bundleIds[bundle] = 'com.follow.clash';
 

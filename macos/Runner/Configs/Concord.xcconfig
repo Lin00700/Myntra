@@ -1,3 +1,7 @@
 MYNTRA_DEBUG_PRODUCT_NAME = Myntra Concord Dev
 MYNTRA_DEBUG_BUNDLE_IDENTIFIER = io.github.link2theworld.myntra.concord.dev
 MYNTRA_DEBUG_INFOPLIST = Runner/ConcordInfo.plist
+MYNTRA_RELEASE_PRODUCT_NAME = Myntra Concord
+MYNTRA_RELEASE_BUNDLE_IDENTIFIER = io.github.link2theworld.myntra.concord
+MYNTRA_RELEASE_INFOPLIST = Runner/ConcordInfo.plist
+EXCLUDED_ARCHS = $(inherited) $(MYNTRA_CONCORD_EXCLUDED_ARCHS)

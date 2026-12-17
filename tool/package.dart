@@ -3,10 +3,12 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:fl_clash/common/release_asset.dart';
+import 'package:fl_clash/common/release_signature.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import 'src/package/android.dart';
+import 'src/package/concord.dart';
 import 'src/package/context.dart';
 import 'src/package/linux.dart';
 import 'src/package/macos.dart';
@@ -28,6 +30,11 @@ const defaultTargets = <ReleaseOs, List<String>>{
 
 ArgParser createPackageArgParser() {
   return ArgParser()
+    ..addFlag(
+      'concord',
+      negatable: false,
+      help: 'Package the Concord desktop edition.',
+    )
     ..addOption(
       'env',
       defaultsTo: 'pre',
@@ -54,6 +61,14 @@ ArgParser createPackageArgParser() {
           'HEAD, else a nightly name.',
     )
     ..addOption('out', defaultsTo: 'dist', help: 'Output directory.')
+    ..addOption(
+      'update-test-feed',
+      help: 'Concord VM-only loopback update feed.',
+    )
+    ..addOption(
+      'update-test-key',
+      help: 'Ed25519 public key for the test feed.',
+    )
     ..addFlag(
       'dry-run',
       negatable: false,
@@ -69,6 +84,9 @@ void _usage(ArgParser parser) {
     ..writeln('       dart tool/package.dart merge <dir>... [--out dist]')
     ..writeln('       dart tool/package.dart sign <dir>')
     ..writeln('       dart tool/package.dart check <dir>')
+    ..writeln(
+      '       dart tool/package.dart verify-concord-installer <setup.exe>',
+    )
     ..writeln('       dart tool/package.dart keygen --out <file>')
     ..writeln()
     ..writeln('Platform: the host platform (default) or android.')
@@ -168,8 +186,15 @@ List<Step> planBuild(
   String? tag,
   required List<ReleaseArch> androidArches,
   required bool verbose,
+  String? updateTestFeed,
+  String? updateTestKey,
 }) {
   final defines = buildDefines(env: env, tag: tag);
+  if (context.concord) defines['CONCORD_RELEASE'] = 'true';
+  if (updateTestFeed != null) {
+    defines['CONCORD_UPDATE_TEST_FEED'] = updateTestFeed;
+    defines['CONCORD_UPDATE_TEST_KEY'] = updateTestKey!;
+  }
   final steps = <Step>[
     Task('write env.json with ${jsonEncode(defines)}', () async {
       File(context.path('env.json')).writeAsStringSync(jsonEncode(defines));
@@ -182,6 +207,10 @@ List<Step> planBuild(
     }),
   ];
   final hasUniversal = androidArches.contains(ReleaseArch.universal);
+  if (context.concord) {
+    steps.addAll(planConcordBuild(context, verbose: verbose));
+    return steps;
+  }
   final splitArches = androidArches
       .where((arch) => arch != ReleaseArch.universal)
       .toList();
@@ -243,6 +272,26 @@ Future<int> _package(ArgResults results) async {
     );
   }
   final root = Directory.current.path;
+  final concord = results['concord'] as bool;
+  final updateTestFeed = results['update-test-feed'] as String?;
+  final updateTestKey = results['update-test-key'] as String?;
+  if (updateTestFeed != null || updateTestKey != null) {
+    final feed = Uri.tryParse(updateTestFeed ?? '');
+    if (!concord ||
+        feed == null ||
+        !isConcordTestFeed(feed) ||
+        updateTestKey == null ||
+        updateTestKey.isEmpty) {
+      throw const PackageError(
+        'Use both Concord test options with a loopback HTTP feed',
+      );
+    }
+  }
+  if (concord && os != ReleaseOs.windows && os != ReleaseOs.macos) {
+    throw const PackageError(
+      'Concord release packaging supports Windows and macOS',
+    );
+  }
   final skipped = packagesNotBuildingAssets(
     File(p.join(root, 'pubspec.yaml')).readAsStringSync(),
   );
@@ -273,16 +322,24 @@ Future<int> _package(ArgResults results) async {
           host: os == host ? hostArch() : null,
           dryRun: dryRun,
         );
-  final resolved = await resolveVersion(root, tag: results['tag'] as String?);
+  final line = concord ? ReleaseLine.concord : detectReleaseLine(root);
+  final resolved = await resolveVersion(
+    root,
+    tag: results['tag'] as String?,
+    releaseLine: line,
+  );
+  final pubspecVersion = pubspecVersionOf(root);
   final context = PackageContext(
     root: root,
     os: os,
     arch: arch,
-    line: detectReleaseLine(root),
+    line: line,
     version: resolved.version,
     channel: env,
     commit: resolved.commit,
-    pubspecVersion: pubspecVersionOf(root),
+    pubspecVersion: concord && resolved.tag != null
+        ? '${resolved.version.split('-').first}+${pubspecVersion.split('+').last}'
+        : pubspecVersion,
     description: pubspecDescriptionOf(root),
     outputDirectory: p.absolute(results['out'] as String),
     macosSigning: os == ReleaseOs.macos
@@ -301,11 +358,13 @@ Future<int> _package(ArgResults results) async {
       tag: resolved.tag,
       androidArches: androidArches,
       verbose: verbose,
+      updateTestFeed: updateTestFeed,
+      updateTestKey: updateTestKey,
     ),
     for (final plan in plans) ...plan.steps,
   ];
   final artifacts = [for (final plan in plans) ...plan.artifacts];
-  final checksums = releaseChecksumsName(context.version);
+  final checksums = releaseChecksumsName(context.version, line: context.line);
 
   if (dryRun) {
     stdout
@@ -360,14 +419,17 @@ Future<int> _merge(List<String> arguments) async {
 }
 
 Future<int> _sign(List<String> arguments) async {
-  if (arguments.length != 1) {
+  final results = _signingArgs.parse(arguments);
+  if (results.rest.length != 1) {
     throw const PackageError('sign takes one merged directory');
   }
   final key = Platform.environment[signingKeyVariable] ?? '';
   if (key.trim().isEmpty) {
     throw const PackageError('$signingKeyVariable is not set');
   }
-  stdout.writeln('wrote ${await signRelease(arguments.single, key)}');
+  stdout.writeln(
+    'wrote ${await signRelease(results.rest.single, key, publicKey: _publicKey(results))}',
+  );
   return 0;
 }
 
@@ -385,25 +447,31 @@ Future<int> _keygen(List<String> arguments) async {
 }
 
 Future<int> _check(List<String> arguments) async {
-  if (arguments.length != 1) {
+  final results = _signingArgs.parse(arguments);
+  if (results.rest.length != 1) {
     throw const PackageError('check takes one merged directory');
   }
   final failures = await releaseContractFailures(
     Directory.current.path,
-    arguments.single,
+    results.rest.single,
+    publicKey: _publicKey(results),
   );
   for (final failure in failures) {
     stderr.writeln(failure);
   }
   if (failures.isNotEmpty) {
     throw PackageError(
-      '${arguments.single} lacks ${failures.length} file(s) the site, '
-      'release notes or in-app updater look up by name',
+      '${results.rest.single} has ${failures.length} release contract failure(s)',
     );
   }
-  stdout.writeln('${arguments.single} serves every name it is looked up by');
+  stdout.writeln('${results.rest.single} serves every name it is looked up by');
   return 0;
 }
+
+final _signingArgs = ArgParser()..addOption('test-public-key');
+
+String _publicKey(ArgResults results) =>
+    results['test-public-key'] as String? ?? updateSigningPublicKey;
 
 Future<void> main(List<String> arguments) async {
   final parser = createPackageArgParser();
@@ -416,6 +484,15 @@ Future<void> main(List<String> arguments) async {
     }
     if (arguments.firstOrNull == 'check') {
       exit(await _check(arguments.skip(1).toList()));
+    }
+    if (arguments.firstOrNull == 'verify-concord-installer') {
+      if (!Platform.isWindows || arguments.length != 2) {
+        throw const PackageError(
+          'Pass one installer on a disposable Windows host',
+        );
+      }
+      await verifyConcordInstaller(p.absolute(arguments[1]));
+      return;
     }
     if (arguments.firstOrNull == 'keygen') {
       exit(await _keygen(arguments.skip(1).toList()));

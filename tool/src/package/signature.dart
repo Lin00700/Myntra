@@ -15,7 +15,10 @@ Future<String> signRelease(
   String publicKey = updateSigningPublicKey,
 }) async {
   final version = releaseVersionIn(directory);
-  final checksums = File(p.join(directory, releaseChecksumsName(version)));
+  final line = releaseLineIn(directory);
+  final checksums = File(
+    p.join(directory, releaseChecksumsName(version, line: line)),
+  );
   final bytes = checksums.readAsBytesSync();
   final signature = await signReleaseChecksums(bytes, privateKeySeed);
   if (!await verifyReleaseChecksums(bytes, signature, publicKey: publicKey)) {
@@ -24,7 +27,7 @@ Future<String> signRelease(
       'lib/common/release_signature.dart',
     );
   }
-  final name = releaseSignatureName(version);
+  final name = releaseSignatureName(version, line: line);
   File(p.join(directory, name)).writeAsStringSync(signature);
   return name;
 }

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:fl_clash/common/release_signature.dart';
 import 'package:path/path.dart' as p;
@@ -76,6 +77,87 @@ Future<List<String>> _failures(String directory) {
 }
 
 void main() {
+  test(
+    'Concord requires its own signed assets and rejects legacy ZIP contents',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'concord-contract',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final entries = <ManifestEntry>[];
+      for (final arch in [ReleaseArch.amd64, ReleaseArch.arm64]) {
+        for (final os in [ReleaseOs.windows, ReleaseOs.macos]) {
+          final context = PackageContext(
+            root: Directory.current.path,
+            os: os,
+            arch: arch,
+            line: ReleaseLine.concord,
+            version: _version,
+            channel: 'stable',
+            commit: 'c' * 40,
+            pubspecVersion: '$_version+1',
+            description: '',
+            outputDirectory: directory.path,
+          );
+          for (final target in package.defaultTargets[os]!) {
+            final artifact = package
+                .planTarget(context, target, androidArches: [])
+                .artifacts
+                .single;
+            final file = File(context.outputPath(artifact.name));
+            if (target == 'zip') {
+              file.writeAsBytesSync(
+                ZipEncoder().encode(
+                  Archive()
+                    ..addFile(ArchiveFile('Myntra Concord.exe', 1, [0]))
+                    ..addFile(ArchiveFile('concord.exe', 1, [0])),
+                ),
+              );
+            } else {
+              file.writeAsStringSync(artifact.name);
+            }
+            entries.add(await describeArtifact(context, artifact));
+          }
+        }
+      }
+      expect(
+        writeManifest(directory.path, entries),
+        'Myntra-Concord-$_version-SHA256SUMS',
+      );
+      final key = await newReleaseSigningKey();
+      expect(
+        await signRelease(
+          directory.path,
+          key.privateKeySeed,
+          publicKey: key.publicKey,
+        ),
+        'Myntra-Concord-$_version-SHA256SUMS.sig',
+      );
+      Future<List<String>> check() => releaseContractFailures(
+        Directory.current.path,
+        directory.path,
+        publicKey: key.publicKey,
+      );
+      expect(await check(), isEmpty);
+      final zip = entries.firstWhere((entry) => entry.name.endsWith('.zip'));
+      File(p.join(directory.path, zip.name)).writeAsBytesSync(
+        ZipEncoder().encode(
+          Archive()
+            ..addFile(ArchiveFile('Myntra Concord.exe', 1, [0]))
+            ..addFile(ArchiveFile('concord.exe', 1, [0]))
+            ..addFile(ArchiveFile('data/MyntraCore.exe', 1, [0])),
+        ),
+      );
+      expect(
+        await check(),
+        containsAll([
+          contains('differs from its signed manifest'),
+          contains('legacy payload myntracore.exe'),
+        ]),
+      );
+    },
+  );
+
   test('reads the names the site asks for from its script', () {
     expect(siteAssetNames(_read(siteScript), _version), [
       'Myntra-0.9.5-windows-amd64-setup.exe',

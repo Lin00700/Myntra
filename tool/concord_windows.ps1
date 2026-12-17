@@ -13,7 +13,12 @@ Exercise the packaged Concord executable against loopback-only fixtures.
 .\tool\concord_windows.ps1 -SmokeTest
 #>
 [CmdletBinding()]
-param([switch]$SmokeTest)
+param(
+    [switch]$SmokeTest,
+    [switch]$Release,
+    [string]$BuildName,
+    [string]$BuildNumber
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -39,9 +44,10 @@ foreach ($program in @('git', 'rustup', 'flutter')) {
 $root = Split-Path -Parent $PSScriptRoot
 $concord = Join-Path $root 'concord'
 $target = Join-Path $concord 'target'
-$exe = Join-Path $target "$triple/debug/concord.exe"
-$buildDir = 'build/concord-dev'
-$bundle = Join-Path $root "$buildDir/windows/$arch/concord/runner/Debug"
+$buildDir = if ($Release) { 'build/concord-release' } else { 'build/concord-dev' }
+$configuration = if ($Release) { 'Release' } else { 'Debug' }
+$exe = Join-Path $target "$triple/$($configuration.ToLowerInvariant())/concord.exe"
+$bundle = Join-Path $root "$buildDir/windows/$arch/concord/runner/$configuration"
 $packagedExe = Join-Path $bundle 'concord.exe'
 $pubspec = Join-Path $root 'pubspec.yaml'
 $previousAppData = $env:APPDATA
@@ -55,11 +61,13 @@ try {
         throw 'Initialize Concord at the commit pinned by this checkout: git submodule update --init concord'
     }
 
-    $env:CARGO_NET_OFFLINE = 'true'
+    if (-not $Release) { $env:CARGO_NET_OFFLINE = 'true' }
     Push-Location $concord
     try {
-        Invoke-Checked rustup @('run', '1.100.0', 'cargo', 'build', '--locked',
+        $cargoArgs = @('run', '1.100.0', 'cargo', 'build', '--locked',
             '-p', 'concord-desktop', '--target', $triple, '--target-dir', $target)
+        if ($Release) { $cargoArgs += '--release' }
+        Invoke-Checked rustup $cargoArgs
     } finally {
         Pop-Location
     }
@@ -82,12 +90,20 @@ try {
         Invoke-Checked flutter @('--suppress-analytics', '--no-version-check', 'config',
             "--build-dir=$buildDir")
         $env:MYNTRA_CONCORD_EXE = $exe
-        Invoke-Checked flutter @('--suppress-analytics', '--no-version-check', 'build', 'windows',
-            '--debug', '--no-pub', '--flavor=concord',
-            '--dart-define=SAFE_MODE=true', '--target=lib/main_concord.dart')
+        $flutterArgs = @('--suppress-analytics', '--no-version-check', 'build', 'windows',
+            '--no-pub', '--flavor=concord', '--target=lib/main_concord.dart')
+        if ($Release) {
+            $flutterArgs += @('--release', '--dart-define-from-file=env.json',
+                "--build-name=$BuildName", "--build-number=$BuildNumber")
+        } else {
+            $flutterArgs += @('--debug', '--dart-define=SAFE_MODE=true')
+        }
+        Invoke-Checked flutter $flutterArgs
 
-        foreach ($file in @('Myntra.exe', 'concord.exe', 'flutter_windows.dll', 'rust_api.dll',
-                'data/icudtl.dat', 'data/flutter_assets/kernel_blob.bin')) {
+        $runner = if ($Release) { 'Myntra Concord.exe' } else { 'Myntra.exe' }
+        $dartCode = if ($Release) { 'data/app.so' } else { 'data/flutter_assets/kernel_blob.bin' }
+        foreach ($file in @($runner, 'concord.exe', 'flutter_windows.dll', 'rust_api.dll',
+                'data/icudtl.dat', $dartCode)) {
             if (-not (Test-Path -LiteralPath (Join-Path $bundle $file) -PathType Leaf)) {
                 throw "Missing from the Concord bundle: $file"
             }
@@ -115,6 +131,7 @@ try {
         }
     }
 
+    if ($Release) { return }
     $dist = Join-Path $root 'dist'
     New-Item -ItemType Directory -Path $dist -Force | Out-Null
     $archive = Join-Path $dist "Myntra-Concord-Windows-$arch-dev.zip"

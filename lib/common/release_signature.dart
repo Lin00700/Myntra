@@ -10,12 +10,15 @@ const updateSigningPublicKey = 'dfpGI7tdP1xuhdwyzHCH70IoSmcky1XgCYMoQ79Ggu0=';
 
 final _ed25519 = Ed25519();
 
-String releaseSignatureName(String version) {
-  return '${releaseChecksumsName(version)}.sig';
+String releaseSignatureName(
+  String version, {
+  ReleaseLine line = ReleaseLine.dev,
+}) {
+  return '${releaseChecksumsName(version, line: line)}.sig';
 }
 
 String updateSignatureName(String tag) {
-  return releaseSignatureName(releaseVersionOfTag(tag));
+  return '${updateChecksumsName(tag)}.sig';
 }
 
 Future<bool> verifyReleaseChecksums(
