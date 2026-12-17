@@ -47,6 +47,15 @@ String? newestConcordTag(
   return releaseTagsNewestFirst(tags, ReleaseLine.concord).firstOrNull;
 }
 
+Future<bool> startConcordWindowsUpdate({
+  required bool Function() launch,
+  required Future<void> Function() recordPrevious,
+}) async {
+  if (!launch()) return false;
+  await recordPrevious();
+  return true;
+}
+
 class ConcordUpdates {
   ConcordUpdates(this.installedTag, {Request? client, Uri? testFeed})
     : _request = client ?? Request(),
@@ -228,13 +237,15 @@ class ConcordUpdates {
         installed: installedTag,
       );
     }
-    await _write('previous', installedTag);
     final path = p.dirname(Platform.resolvedExecutable);
     final arguments = windowsUpdateArguments(
       pid,
       user: Platform.environment['USERNAME'] ?? '',
     );
-    return Windows().runas(update.path, '$arguments "/DIR=$path"');
+    return startConcordWindowsUpdate(
+      launch: () => Windows().runas(update.path, '$arguments "/DIR=$path"'),
+      recordPrevious: () => _write('previous', installedTag),
+    );
   }
 
   Future<bool> takeFailure() async =>

@@ -38,6 +38,33 @@ Map<String, dynamic> _release(
 };
 
 void main() {
+  test(
+    'Windows retains rollback version unless elevated setup starts',
+    () async {
+      var previous = 'concord-v2.4.0';
+      const installed = 'concord-v2.4.1';
+      final events = <String>[];
+      Future<bool> install(bool starts) => startConcordWindowsUpdate(
+        launch: () {
+          events.add('launch');
+          return starts;
+        },
+        recordPrevious: () async {
+          events.add('record');
+          previous = installed;
+        },
+      );
+
+      expect(await install(false), isFalse);
+      expect(previous, 'concord-v2.4.0');
+      expect(events, ['launch']);
+      events.clear();
+      expect(await install(true), isTrue);
+      expect(previous, installed);
+      expect(events, ['launch', 'record']);
+    },
+  );
+
   test('stable and pre only select complete releases in the Concord lane', () {
     final releases = [
       _release('v99.0.0'),
