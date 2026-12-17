@@ -654,6 +654,49 @@ void main() {
     expect(tester.takeException(), isNull);
   }, timeout: const Timeout(Duration(seconds: 15)));
 
+  testWidgets('a script editor save error keeps the draft open', (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync('script_save_');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    await tester.runAsync(() async {
+      await initEditorNative();
+      await useAppPaths(directory);
+      File(await appPath.scriptsDirPath).writeAsStringSync('not a directory');
+    });
+    final container = _containerFor(
+      tester,
+      overrides: [scriptsProvider.overrideWith(() => _TestScripts(const []))],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: ScriptsView()),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start from scratch'));
+    await settle(tester, 22);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(EditorPage),
+        matching: find.byType(TextField),
+      ),
+      'Unsaved script',
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Save'));
+    await settle(tester, 22);
+
+    expect(find.textContaining('FileSystemException'), findsOneWidget);
+    expect(find.byType(EditorPage), findsOneWidget);
+    expect(find.text('Unsaved script'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('standard extension renders added rules and selection state', (
     tester,
   ) async {
