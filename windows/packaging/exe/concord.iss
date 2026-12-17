@@ -17,8 +17,8 @@ WizardSmallImageFile={{WIZARD_SMALL_IMAGE_FILES}}
 PrivilegesRequired=admin
 ArchitecturesAllowed={{ARCH}}
 ArchitecturesInstallIn64BitMode={{ARCH}}
-CloseApplications=force
-CloseApplicationsFilter=*.exe
+CloseApplications=yes
+CloseApplicationsFilter={{EXECUTABLE_NAME}},concord.exe
 RestartApplications=no
 
 [Languages]
