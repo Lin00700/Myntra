@@ -476,12 +476,18 @@ class ProfilesAction extends _$ProfilesAction {
   }) async {
     if (navigate) _showProfiles();
     final current = ref.read(currentProfileProvider);
-    final appending = current != null && _takesShareLinks(current);
+    var appending = false;
     final profile = await globalState.loadingRun(
       tag: LoadingTag.profiles,
-      () => appending
-          ? _appendShareLinks(current, links)
-          : _fromShareLinks(Profile.normal(), links),
+      () async {
+        if (current != null) {
+          if (await _shareLinkAppendBase(current) case final base?) {
+            appending = true;
+            return _fromShareLinks(current, links, base: base);
+          }
+        }
+        return _fromShareLinks(Profile.normal(), links);
+      },
       title: currentAppLocalizations.addProfile,
     );
     if (profile == null) return;
@@ -520,17 +526,13 @@ class ProfilesAction extends _$ProfilesAction {
     var imported = 0;
     if (shareLinks.isNotEmpty) {
       final current = ref.read(currentProfileProvider);
-      final target = current != null && _takesShareLinks(current)
-          ? current
-          : null;
+      final base = current == null ? null : await _shareLinkAppendBase(current);
+      final target = base == null ? null : current;
       final extraExisting = await _existingLinkProxies(exceptId: target?.id);
-      final base = target == null
-          ? const <String, Object?>{}
-          : await _readYamlMap(target);
       final result = await _fromShareLinksDeduped(
         target ?? Profile.normal(),
         shareLinks,
-        base: base,
+        base: base ?? const {},
         extraExisting: extraExisting,
       );
       if (result.profile case final saved?) {
@@ -621,9 +623,10 @@ class ProfilesAction extends _$ProfilesAction {
     return proxies;
   }
 
-  Future<Profile> _appendShareLinks(Profile profile, List<String> links) async {
+  Future<Map<String, Object?>?> _shareLinkAppendBase(Profile profile) async {
+    if (!_takesShareLinks(profile)) return null;
     final base = await _readYamlMap(profile);
-    return _fromShareLinks(profile, links, base: base);
+    return !_core.isConcord || isConcordLinkProfile(base) ? base : null;
   }
 
   Future<Profile> _download(Profile profile, {bool directOnboarding = false}) {
@@ -697,6 +700,11 @@ class ProfilesAction extends _$ProfilesAction {
         : const <Map<String, dynamic>>[];
     final taken = {
       ...reservedCustomProxyNames,
+      if (_core.isConcord && base.isEmpty) concordLinkGroup,
+      if (_core.isConcord)
+        if (base['proxy-groups'] case final List groups)
+          for (final group in groups)
+            if (group case {'name': final String name}) name,
       for (final proxy in existing) ?(proxy['name'] as String?),
     };
     final proxies = <Map<String, dynamic>>[];
@@ -733,10 +741,12 @@ class ProfilesAction extends _$ProfilesAction {
     final label = proxies.length == 1
         ? first
         : appLocalizations.proxiesProfileLabel(first, proxies.length);
-    final config = await encodeYamlTask({
-      ...base,
-      'proxies': [...existing, ...proxies],
-    });
+    final combined = [...existing, ...proxies];
+    final config = await encodeYamlTask(
+      _core.isConcord
+          ? concordLinkProfile(combined, base)
+          : {...base, 'proxies': combined},
+    );
     final saved = await profile
         .copyWith(label: profile.label.takeFirstValid([label]))
         .saveFile(

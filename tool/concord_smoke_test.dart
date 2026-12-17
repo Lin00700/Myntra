@@ -391,7 +391,16 @@ rules: ['MATCH,unsupported']
         ),
       );
       expect(await core.validateProfile(file.path), isNull);
-      expect(await file.readAsString(), contains('Local'));
+      final saved = await file.readAsString();
+      expect(saved, contains('Local'));
+      expect(saved, contains('MATCH,Myntra'));
+      const unsupportedYaml = '''
+proxies: []
+rules: ['MATCH,Missing']
+''';
+      await file.writeAsString(unsupportedYaml);
+      expect(await core.validateProfile(file.path), isNotNull);
+      expect(await file.readAsString(), unsupportedYaml);
     },
   );
   test('imports profiles for one session without writing app data', () async {

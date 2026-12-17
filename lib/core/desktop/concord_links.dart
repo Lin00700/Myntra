@@ -1,6 +1,53 @@
 import 'dart:convert';
 
+import 'package:collection/collection.dart';
+
 import 'concord_session_rpc.dart';
+
+const concordLinkGroup = 'Myntra';
+
+Map<String, Object?> concordLinkProfile(
+  List<Map<String, dynamic>> proxies, [
+  Map<String, Object?> base = const {},
+]) {
+  final usedNames = proxies.map((proxy) => proxy['name'] as String).toSet();
+  var group = concordLinkGroup;
+  for (var i = 2; usedNames.contains(group); i++) {
+    group = '$concordLinkGroup-$i';
+  }
+  final previousGroups = base['proxy-groups'] as List?;
+  if (previousGroups?.singleOrNull case {
+    'name': final String name,
+  } when !usedNames.contains(name)) {
+    group = name;
+  }
+  return {
+    'proxies': proxies,
+    'proxy-groups': [
+      {'name': group, 'type': 'select', 'proxies': usedNames.toList()},
+    ],
+    'rules': ['MATCH,$group'],
+  };
+}
+
+bool isConcordLinkProfile(Map<String, Object?> config) {
+  if (config case {
+    'proxies': final List proxies,
+    'proxy-groups': [{'name': final String group}],
+  } when group == concordLinkGroup || group.startsWith('$concordLinkGroup-')) {
+    if (proxies.isEmpty ||
+        proxies.any(
+          (proxy) => proxy is! Map<String, Object?> || proxy['name'] is! String,
+        )) {
+      return false;
+    }
+    return const DeepCollectionEquality().equals(
+      config,
+      concordLinkProfile(proxies.cast<Map<String, Object?>>(), config),
+    );
+  }
+  return false;
+}
 
 Future<List<List<Map<String, dynamic>>>> decodeConcordShareLinks(
   ConcordRpc rpc,

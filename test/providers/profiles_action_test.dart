@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/desktop/concord_links.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -158,6 +159,44 @@ void main() {
   group('addShareLinks', () {
     const naive = 'naive+https://u:p@a.example.com#A';
     const hy2 = 'hysteria2://p@a.example.com:443#A';
+
+    test(
+      'Concord appends only to a generated selector without losing YAML',
+      () {
+        final a = {'name': 'A', 'type': 'ss'};
+        final b = {'name': 'B', 'type': 'ss'};
+        final profile = concordLinkProfile([a]);
+        expect(isConcordLinkProfile(profile), isTrue);
+        expect(concordLinkProfile([a, b], profile), {
+          'proxies': [a, b],
+          'proxy-groups': [
+            {
+              'name': concordLinkGroup,
+              'type': 'select',
+              'proxies': ['A', 'B'],
+            },
+          ],
+          'rules': ['MATCH,$concordLinkGroup'],
+        });
+        expect(
+          isConcordLinkProfile({...profile, 'rule-providers': {}}),
+          isFalse,
+        );
+        expect(
+          isConcordLinkProfile({
+            ...profile,
+            'proxy-groups': [
+              {
+                'name': concordLinkGroup,
+                'type': 'select',
+                'proxies': ['DIRECT'],
+              },
+            ],
+          }),
+          isFalse,
+        );
+      },
+    );
 
     test('adds the links to the current profile made of links, so the nodes '
         'of one server stay together', () async {

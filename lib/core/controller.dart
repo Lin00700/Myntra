@@ -3,12 +3,14 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
+import 'package:fl_clash/core/desktop/concord_links.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/spill.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:yaml/yaml.dart' show YamlException;
 
 /// Every [CoreHandlerInterface] method passes through unless redeclared here.
 extension type CoreController._(CoreHandlerInterface _interface)
@@ -80,6 +82,7 @@ extension type CoreController._(CoreHandlerInterface _interface)
     if (issue == null) {
       return null;
     }
+    if (isConcord && await _isStructuredYaml(file)) return issue;
     final List<Map<String, dynamic>> proxies;
     try {
       proxies = await _interface.convertProxies(path);
@@ -89,8 +92,23 @@ extension type CoreController._(CoreHandlerInterface _interface)
     if (proxies.isEmpty) {
       return issue;
     }
-    await file.safeWriteAsString(await encodeYamlTask({'proxies': proxies}));
+    await file.safeWriteAsString(
+      await encodeYamlTask(
+        isConcord ? concordLinkProfile(proxies) : {'proxies': proxies},
+      ),
+    );
     return _interface.validateConfig(path);
+  }
+
+  Future<bool> _isStructuredYaml(File file) async {
+    try {
+      final yaml = loadPlainYaml(await file.readAsString());
+      return yaml is Map || yaml is List;
+    } on YamlException {
+      return false;
+    } on FormatException {
+      return false;
+    }
   }
 
   Future<Map<int, String>> validateProxies(List<Map<String, dynamic>> proxies) {
