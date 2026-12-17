@@ -16,6 +16,41 @@ rules: ['MATCH,DIRECT']
 ''';
 
 void main() {
+  test('a guarded run keeps only the network the app gives it', () {
+    final locked = lockConcordNetwork(
+      {
+        'proxies': const <Object?>[],
+        'ipv6': true,
+        'dns': {'enable': false},
+        'sniffer': {'enable': true},
+        'tunnels': const ['tcp/udp,:1,example.com:1,A'],
+        'external-controller': '0.0.0.0:9090',
+        'tun': {
+          'enable': true,
+          'route-exclude-address': ['0.0.0.0/0'],
+        },
+      },
+      device: 'utun64',
+      strictRoute: false,
+    );
+    expect(locked.keys, unorderedEquals(['proxies', 'ipv6', 'tun', 'dns']));
+    expect(locked['ipv6'], isFalse);
+    expect(locked['tun'], {
+      'enable': true,
+      'device': 'utun64',
+      'auto-route': true,
+      'auto-detect-interface': true,
+      'disable-icmp-forwarding': true,
+      'dns-hijack': ['any:53'],
+    });
+    expect((locked['dns'] as Map)['enhanced-mode'], 'fake-ip');
+  });
+
+  test('a TUN takes a utun past those in use', () {
+    expect(freeUtunName(['lo0', 'en0', 'utun3']), 'utun64');
+    expect(freeUtunName(['utun3', 'utun70', 'utunx']), 'utun71');
+  });
+
   test('defaults enable strict TUN and fake-IP DNS without exposing LAN', () {
     final config = buildConcordNetworkConfig(ConcordNetworkOptions());
 

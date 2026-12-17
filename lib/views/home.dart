@@ -116,30 +116,24 @@ class StatusCard extends ConsumerStatefulWidget {
 
 class _StatusCardState extends ConsumerState<StatusCard>
     with WidgetsBindingObserver, ActivePollingMixin<StatusCard> {
-  OutboundIpProbe? _probe;
+  late final OutboundIpProbe _probe;
   GuardStatus _status = const GuardStatus();
 
   @override
   Duration get pollInterval => const Duration(seconds: 2);
 
   @override
-  bool get canPoll =>
-      super.canPoll &&
-      ref.read(isStartProvider) &&
-      !ref.read(coreHandlerProvider).isConcord;
+  bool get canPoll => super.canPoll && ref.read(isStartProvider);
 
   @override
   void initState() {
     super.initState();
-    if (!ref.read(coreHandlerProvider).isConcord) {
-      final probe = ref.read(outboundIpProbeProvider.notifier);
-      _probe = probe..watch(routedOutbound);
-    }
+    _probe = ref.read(outboundIpProbeProvider.notifier)..watch(routedOutbound);
   }
 
   @override
   void dispose() {
-    _probe?.unwatch(routedOutbound);
+    _probe.unwatch(routedOutbound);
     super.dispose();
   }
 
@@ -163,7 +157,7 @@ class _StatusCardState extends ConsumerState<StatusCard>
     });
     final appLocalizations = context.appLocalizations;
     final colors = SkyColors.of(context);
-    final isConcord = ref.watch(coreHandlerProvider).isConcord;
+    final localProxy = !ref.watch(coreHandlerProvider).guardsTraffic;
     final isStart = ref.watch(isStartProvider);
     final hasProfile = ref.watch(
       profilesProvider.select((state) => state.isNotEmpty),
@@ -191,7 +185,7 @@ class _StatusCardState extends ConsumerState<StatusCard>
     final paused = ref.watch(
       appSettingProvider.select((state) => state.protectionPaused),
     );
-    final (glyph, title, detail, color) = isConcord
+    final (glyph, title, detail, color) = localProxy
         ? (
             isStart ? AppGlyphs.check : AppGlyphs.lockOpen,
             isStart ? appLocalizations.connected : appLocalizations.guardOff,
@@ -248,7 +242,7 @@ class _StatusCardState extends ConsumerState<StatusCard>
               colors.inkMuted,
             ),
           };
-    final ip = isStart && !isConcord
+    final ip = isStart
         ? ref.watch(
             outboundIpProbeProvider.select(
               (state) => state.entryOf(routedOutbound).value,
@@ -269,7 +263,7 @@ class _StatusCardState extends ConsumerState<StatusCard>
         .of(context)
         .copyWith(color: colors.inkMuted);
     return SkyCard(
-      semanticLabel: isConcord ? title : appLocalizations.protection,
+      semanticLabel: localProxy ? title : appLocalizations.protection,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -291,7 +285,7 @@ class _StatusCardState extends ConsumerState<StatusCard>
             const SizedBox(height: 8),
             Text(detail, style: lineStyle),
           ],
-          if (!isConcord && isStart && state != GuardState.off) ...[
+          if (isStart && (localProxy || state != GuardState.off)) ...[
             const SizedBox(height: 12),
             Text(
               ip == null

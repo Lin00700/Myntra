@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as p;
 
+import 'fake_concord_helper.dart';
 import 'fakes.dart';
 
 class _Lifecycle extends Mock implements DesktopCoreLifecycleController {}
@@ -138,6 +139,155 @@ void main() {
     await service.stopListener();
     expect(requests.last['method'], 'engine.stop');
   });
+
+  group('with a Helper', () {
+    late FakeConcordHelper helper;
+    late ConcordService guarded;
+    late SetupParams setup;
+    late String home;
+
+    setUp(() async {
+      helper = FakeConcordHelper();
+      guarded = ConcordService.test(lifecycle, transport, guard: helper.client);
+      final directory = await Directory.systemTemp.createTemp('concord-tun-');
+      addTearDown(() async {
+        await guarded.close();
+        await directory.delete(recursive: true);
+      });
+      home = directory.path;
+      setup = _setup.copyWith(
+        base: SetupBase(path: p.join(home, 'profile.yaml'), overlay: ''),
+      );
+      results['profile.build'] = {
+        'text':
+            'tun: {enable: true}\nrules: [MATCH,REJECT]\n'
+            'listeners: [{name: open, type: mixed, port: 1}]\n',
+      };
+      void enter(String state) => results['engine.state'] = {
+        'sub': 1,
+        'snapshot': {'state': state},
+      };
+      enter('configured');
+      final answer = transport.onSend!;
+      transport.onSend = (raw) {
+        answer(raw);
+        final method = (jsonDecode(raw) as ConcordJson)['method'];
+        if (method == 'engine.start') enter('running');
+        if (method == 'engine.stop') enter('configured');
+      };
+      await guarded.initialize(home);
+    });
+
+    Map<Object?, Object?> applied() =>
+        loadPlainYaml(File(p.join(home, 'config.yaml')).readAsStringSync())
+            as Map;
+
+    test('a run opens the locked TUN, then the block around it', () async {
+      await guarded.setLanAllowList(['192.168.1.0/24']);
+      await guarded.setupConfig(setup);
+      final config = applied();
+      final tun = config['tun'] as Map;
+      expect(config, isNot(contains('listeners')));
+      expect(config['ipv6'], isFalse);
+      expect(
+        config['rules'],
+        contains('IP-CIDR,192.168.1.0/24,DIRECT,no-resolve'),
+      );
+      expect(helper.requests, isEmpty);
+
+      await guarded.startListener();
+      expect(helper.interface, tun['device']);
+      final status = await guarded.getGuardStatus();
+      expect(status.state, GuardState.protected);
+
+      await guarded.updateConfig(_update);
+      expect(params('config.patch'), isNot(contains('tun')));
+      await guarded.stopListener();
+      expect((await guarded.getGuardStatus()).state, GuardState.off);
+    });
+
+    test('a profile that breaks a run leaves the machine blocked', () async {
+      await guarded.setupConfig(setup);
+      await guarded.startListener();
+      errors['profile.build'] = {'code': -32000, 'message': 'broken'};
+      await expectLater(guarded.setupConfig(setup), throwsA(isA<Object>()));
+      expect(guarded.readyMixedPort, isNull);
+      expect(guarded.holdsRun, isTrue);
+      expect(helper.state, 'blocked');
+
+      errors.clear();
+      await guarded.setupConfig(setup);
+      expect(helper.state, 'protected');
+      await guarded.failRun();
+      expect(helper.state, 'blocked');
+      await guarded.stopListener();
+      expect(guarded.holdsRun, isFalse);
+      expect(helper.paused, isTrue);
+    });
+
+    test('a run without the TUN is exposed', () async {
+      results['profile.build'] = {'text': 'rules: [MATCH,REJECT]\n'};
+      await guarded.setupConfig(setup);
+      expect((await guarded.getGuardStatus()).state, GuardState.off);
+      await guarded.startListener();
+      expect(helper.requests, isEmpty);
+      expect((await guarded.getGuardStatus()).state, GuardState.exposed);
+      expect(applied(), isNot(contains('tun')));
+    });
+  });
+
+  test(
+    'probes carry the route they ran under, and only while running',
+    () async {
+      results['route.watch'] = {
+        'sub': 9,
+        'snapshot': {'epoch': 3, 'version': 4, 'running': true},
+      };
+      results['probe.outboundIp'] = {
+        'url': 'https://ip.test',
+        'body': '{}',
+        'delay': 5,
+        'chains': ['one'],
+        'epoch': 3,
+        'version': 4,
+      };
+      results['probe.services'] = {
+        'items': [
+          {
+            'name': 'github',
+            'status': 'available',
+            'checkedAt': 7,
+            'epoch': 3,
+            'version': 4,
+          },
+        ],
+      };
+      const ip = OutboundIpParams(urls: ['https://ip.test'], timeout: 1000);
+      const services = ServiceCheckParams(names: ['github'], timeout: 1000);
+      await service.initialize('concord-home');
+      await service.watchRoute(true);
+      expect((await service.outboundIp(ip)).error, 'failed');
+      expect(await service.serviceCheck(services), isEmpty);
+      expect(
+        requests.map((r) => r['method']),
+        isNot(contains('probe.outboundIp')),
+      );
+
+      await service.setupConfig(_setup);
+      await service.startListener();
+      final answer = await service.outboundIp(ip);
+      expect((answer.coreEpoch, answer.routeVersion), (3, 4));
+      expect(answer.chains, ['one']);
+      expect(params('probe.outboundIp')['proxy'], '');
+      final item = (await service.serviceCheck(services)).single;
+      expect((item.checkedAt, item.coreEpoch, item.routeVersion), (7, 3, 4));
+      final check = await service.checkRoutes(
+        const CheckRoutesParams(routes: [[]]),
+      );
+      expect(check.routeVersion, 4);
+      expect(check.held, [false]);
+    },
+  );
 
   test('refuse-all apply is rejected and listeners are stopped', () async {
     await service.initialize('concord-home');

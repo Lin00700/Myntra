@@ -4,9 +4,11 @@ import 'dart:typed_data';
 
 import 'package:async/async.dart';
 
+import 'helper_client.dart';
 import 'ipc_auth.dart';
 import 'launcher.dart';
 import 'model.dart';
+import 'process_probe.dart';
 import 'transport.dart';
 
 const concordTimeout = Duration(seconds: 10);
@@ -168,11 +170,21 @@ final class ConcordLauncher
     implements CoreProcessLauncher, DesktopCoreLauncherResolver {
   final String executable;
   final ConcordTransport transport;
+  final HelperClient? helper;
 
-  const ConcordLauncher(this.executable, this.transport);
+  const ConcordLauncher(this.executable, this.transport, {this.helper});
 
   @override
-  Future<CoreProcessLauncher> resolve() async => this;
+  Future<CoreProcessLauncher> resolve() async {
+    final helper = this.helper;
+    if (helper == null || await helper.readiness() != HelperReadiness.ready) {
+      return this;
+    }
+    return FallbackCoreLauncher(
+      primary: ConcordHelperLauncher(HelperLauncher(helper), transport),
+      fallback: this,
+    );
+  }
 
   @override
   Future<CoreProcessLease> start({
@@ -220,6 +232,59 @@ final class ConcordProcessLease implements CoreProcessLease {
     } on TimeoutException {
       return _lease.stop(timeout);
     }
+  }
+}
+
+/// The Helper's copy of the Core runs as root, which its TUN takes.
+final class ConcordHelperLauncher implements CoreProcessLauncher {
+  final CoreProcessLauncher _helper;
+  final ConcordTransport _transport;
+
+  const ConcordHelperLauncher(this._helper, this._transport);
+
+  @override
+  Future<CoreProcessLease> start({
+    required String sessionId,
+    required String address,
+  }) async {
+    _transport.arm(sessionId);
+    return ConcordHelperLease(
+      await _helper.start(sessionId: sessionId, address: address),
+      _transport.dropPeer,
+    );
+  }
+}
+
+/// The Core takes its routes and DNS back once its app hangs up; the Helper
+/// would only kill it.
+final class ConcordHelperLease implements CoreProcessLease {
+  final CoreProcessLease _lease;
+  final void Function() _hangUp;
+  final ProcessLivenessProbe _isAlive;
+
+  const ConcordHelperLease(
+    this._lease,
+    this._hangUp, {
+    ProcessLivenessProbe isAlive = isProcessAlive,
+  }) : _isAlive = isAlive;
+
+  @override
+  String get sessionId => _lease.sessionId;
+
+  @override
+  int get pid => _lease.pid;
+
+  @override
+  CoreProcessOwner get owner => _lease.owner;
+
+  @override
+  Future<CoreProcessStopResult> stop(Duration timeout) async {
+    _hangUp();
+    final waited = Stopwatch()..start();
+    while (waited.elapsed < const Duration(seconds: 1) && await _isAlive(pid)) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    return _lease.stop(timeout);
   }
 }
 

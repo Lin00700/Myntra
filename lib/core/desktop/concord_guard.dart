@@ -1,9 +1,9 @@
+import 'package:fl_clash/enum/enum.dart' show GuardState;
+
 import 'helper_client.dart';
 
-enum ConcordGuardState { off, protected, blocked, exposed }
-
 final class ConcordGuardStatus {
-  final ConcordGuardState state;
+  final GuardState state;
   final String message;
   final bool paused;
   final String? wsl;
@@ -11,6 +11,9 @@ final class ConcordGuardStatus {
   final bool strict;
   final bool installed;
   final List<String> lan;
+
+  /// What strict mode left out of the LAN list this request gave.
+  final List<String> refused;
 
   const ConcordGuardStatus._({
     required this.state,
@@ -21,16 +24,11 @@ final class ConcordGuardStatus {
     required this.strict,
     required this.installed,
     required this.lan,
+    required this.refused,
   });
 
   factory ConcordGuardStatus.fromJson(Map<String, Object?> json) {
-    final state = switch (json['state']) {
-      'off' => ConcordGuardState.off,
-      'protected' => ConcordGuardState.protected,
-      'blocked' => ConcordGuardState.blocked,
-      'exposed' => ConcordGuardState.exposed,
-      _ => null,
-    };
+    final state = GuardState.values.asNameMap()[json['state']];
     final message = json['message'];
     final paused = json['paused'];
     final wsl = json['wsl'];
@@ -38,6 +36,7 @@ final class ConcordGuardStatus {
     final strict = json['strict'];
     final installed = json['installed'];
     final lan = json['lan'];
+    final refused = json['refused'] ?? const [];
     if (state == null ||
         message is! String ||
         paused is! bool ||
@@ -46,7 +45,9 @@ final class ConcordGuardStatus {
         strict is! bool ||
         installed is! bool ||
         lan is! List ||
-        !lan.every((prefix) => prefix is String)) {
+        !lan.every((prefix) => prefix is String) ||
+        refused is! List ||
+        !refused.every((prefix) => prefix is String)) {
       throw const HelperException(
         code: 'invalidResponse',
         message: 'Helper returned an invalid Concord guard status',
@@ -61,6 +62,7 @@ final class ConcordGuardStatus {
       strict: strict,
       installed: installed,
       lan: List<String>.unmodifiable(lan),
+      refused: List<String>.unmodifiable(refused),
     );
   }
 }
@@ -82,12 +84,16 @@ final class ConcordGuardClient {
     'strict': strict,
   });
 
+  Future<ConcordGuardStatus> hold(List<String> lan) =>
+      _request('hold', {'lan': lan});
+
   Future<ConcordGuardStatus> pause() => _request('pause', const {});
 
-  Future<ConcordGuardStatus> release() => _request('release', const {});
+  Future<ConcordGuardStatus> allowDirect() =>
+      _request('allow-direct', const {});
 
-  Future<ConcordGuardStatus> setStrict(bool enabled) =>
-      _request('strict', {'enabled': enabled});
+  Future<ConcordGuardStatus> strict(List<String> lan) =>
+      _request('strict', {'lan': lan});
 
   Future<ConcordGuardStatus> repair() => _request('repair', const {});
 

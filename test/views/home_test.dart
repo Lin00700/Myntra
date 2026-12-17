@@ -2,6 +2,9 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mintyx.dart';
 import 'package:fl_clash/common/service_probe.dart' show routedOutbound;
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/desktop/concord_service.dart';
+import 'package:fl_clash/core/desktop/lifecycle.dart';
+import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -21,6 +24,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../core/desktop/fake_concord_helper.dart';
+import '../core/desktop/fakes.dart';
 import '../helpers/fake_panel.dart';
 import '../helpers/glyph_finders.dart';
 import '../helpers/test_app.dart';
@@ -394,8 +399,34 @@ void main() {
     expect(find.text(l10n.connected), findsOneWidget);
     expect(find.text(l10n.guardOff), findsNothing);
     expect(find.text(l10n.guardProtected), findsNothing);
+    expect(find.text(l10n.exitAddress('203.0.113.8 · JP')), findsOneWidget);
     await tester.tap(find.text(l10n.disconnect));
     expect(common.toggles, 1);
+  });
+
+  testWidgets('Concord shows the block its Helper keeps', (tester) async {
+    _useTallView(tester);
+    final transport = FakeDesktopCoreTransport.connected();
+    final concord = ConcordService.test(
+      DesktopCoreLifecycle(
+        transport: transport,
+        launcherResolver: MutableLauncherResolver(
+          FakeLauncher(owner: CoreProcessOwner.helper, pid: 1),
+        ),
+      ),
+      transport,
+      guard: (FakeConcordHelper()..state = 'protected').client,
+    );
+    addTearDown(concord.close);
+    await tester.pumpWidget(_app(core: concord));
+    for (var frame = 0; frame < 5; frame++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.guardProtected), findsOneWidget);
+    expect(find.text(l10n.connected), findsNothing);
+    expect(find.text(l10n.exitAddress('203.0.113.8 · JP')), findsOneWidget);
   });
 
   testWidgets('Direct mode shows as Global, the way both Cores route it', (

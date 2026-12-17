@@ -194,7 +194,7 @@ class AppTray implements TrayPort {
           },
         ),
       const TrayMenuSeparator(),
-      if (!read(coreHandlerProvider).isConcord && !trayState.strict) ...[
+      if (read(coreHandlerProvider).guardsTraffic && !trayState.strict) ...[
         TrayMenuCheckbox(
           label: appLocalizations.pauseProtection,
           checked: trayState.protectionPaused,

@@ -307,7 +307,7 @@ ConcordBuiltPolicy buildConcordPolicy(
     'proxy-groups': [myntraGroup, safeguardGroup, udpGroup, ...profileGroups],
     if (mergedRuleProviders.isNotEmpty) 'rule-providers': mergedRuleProviders,
     'rules': rules,
-    if (options.enableDns) 'dns': _buildLockdownDns(),
+    if (options.enableDns) 'dns': buildLockdownDns(),
   };
 
   return ConcordBuiltPolicy(
@@ -468,7 +468,7 @@ Map<String, dynamic> _buildLockdownGroup({
   return group;
 }
 
-Map<String, dynamic> _buildLockdownDns() {
+Map<String, dynamic> buildLockdownDns() {
   const remoteNameservers = [
     'https://1.1.1.1/dns-query',
     'https://8.8.8.8/dns-query',

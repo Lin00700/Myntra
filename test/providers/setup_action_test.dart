@@ -31,6 +31,7 @@ import 'package:path/path.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:yaml/yaml.dart';
 
+import '../core/desktop/fake_concord_helper.dart';
 import '../core/desktop/fakes.dart';
 import '../helpers/app_paths.dart';
 import '../helpers/preferences.dart';
@@ -186,7 +187,10 @@ class TestSetupAction extends SetupAction {
   }
 }
 
-ProviderContainer _concordScope(Map<String, ConcordJson> results) {
+ProviderContainer _concordScope(
+  Map<String, ConcordJson> results, {
+  FakeConcordHelper? helper,
+}) {
   final transport = FakeDesktopCoreTransport.connected();
   final backend = ConcordService.test(
     DesktopCoreLifecycle(
@@ -196,6 +200,7 @@ ProviderContainer _concordScope(Map<String, ConcordJson> results) {
       ),
     ),
     transport,
+    guard: helper?.client,
   );
   addTearDown(backend.close);
   transport.onSend = (message) {
@@ -2335,6 +2340,35 @@ void main() {
         expect(loadYaml(empty.yaml), containsPair('ipv6', true));
       },
     );
+
+    test('Concord opens its TUN only behind an authorized Helper', () async {
+      Future<Object?> tun(FakeConcordHelper? helper, {bool ask = true}) async {
+        final scoped = _concordScope({
+          'profile.inspect': {
+            'config': <String, Object?>{},
+            'digest': 'saved',
+            'matchRules': [],
+            'proxyGroups': 0,
+          },
+        }, helper: helper);
+        const patch = PatchClashConfig(tun: Tun(enable: false));
+        final setup = scoped.read(setupActionProvider.notifier);
+        expect(setup.needsTun(patch), helper != null && system.isDesktop);
+        if (ask) {
+          scoped.read(authorizedTunEnableProvider.notifier).value =
+              TunAuthorizationState.authorized;
+        }
+        final profile = await setup.getProfile(
+          setupState: nullProfileSetupState.copyWith(profileId: 42),
+          patchConfig: patch,
+        );
+        return (loadYaml(profile.yaml) as Map)['tun'];
+      }
+
+      expect(await tun(FakeConcordHelper()), {'enable': true});
+      expect(await tun(FakeConcordHelper(), ask: false), {'enable': false});
+      expect(await tun(null), {'enable': false});
+    });
 
     test(
       'Concord builds a custom profile from the app data and sends custom exits '

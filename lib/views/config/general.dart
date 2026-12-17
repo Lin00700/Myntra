@@ -360,7 +360,7 @@ class GeneralView extends ConsumerWidget {
           bottom: 16 + context.bottomInset,
         ),
         children: [
-          if (system.isDesktop && !ref.watch(coreHandlerProvider).isConcord)
+          if (system.isDesktop && ref.watch(coreHandlerProvider).guardsTraffic)
             generateSection(
               title: appLocalizations.protection,
               items: [

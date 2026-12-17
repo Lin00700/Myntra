@@ -25,6 +25,12 @@ const releaseKillSwitchFlag = '--release-kill-switch';
 const allowDirectFlag = '--allow-direct';
 const strictOffFlag = '--strict-off';
 const macOSInstalledCoreDir = '/Library/Application Support/Myntra/Core';
+const concordHelperService = 'MyntraConcordHelper';
+const macOSConcordHelper =
+    '/Library/Application Support/Myntra Concord/MyntraConcordHelper';
+const macOSConcordHelperSocket = '/var/run/myntra-concord-helper.sock';
+const concordHelperPortKey =
+    'SYSTEM\\CurrentControlSet\\Services\\$concordHelperService\\Runtime';
 const helperPort = 47890;
 const helperPortKey =
     'SYSTEM\\CurrentControlSet\\Services\\$appHelperService\\Runtime';
