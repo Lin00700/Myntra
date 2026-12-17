@@ -21,7 +21,7 @@ const APP_BUNDLE: &str = "io.github.link2theworld.myntra.concord";
 const DAEMON: &str = "/Library/LaunchDaemons/io.github.link2theworld.myntra.concord.helper.plist";
 /// `macOSConcordHelper` in lib/common/constant.dart.
 const HELPER: &str = "/Library/Application Support/Myntra Concord/MyntraConcordHelper";
-pub(crate) const CORE: &str = concat!(
+const CORE: &str = concat!(
     "/Library/Application Support/Myntra Concord/",
     env!("CORE_NAME")
 );

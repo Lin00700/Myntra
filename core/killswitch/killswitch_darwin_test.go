@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/netip"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -30,8 +31,8 @@ func TestBootCoreNamesTheEditionThatWroteIt(t *testing.T) {
 	if core := bootCore(launchDaemon(bootScript(own))); core != own {
 		t.Fatalf("core %q, want %q", core, own)
 	}
-	concord := "<string>[ -e &apos;" + concordDir + "/concord&apos; ] || [ -e &apos;/strict&apos; ] || exit 0"
-	if core := bootCore(concord); core != concordDir+"/concord" {
+	concord := "<string>[ -e &apos;/Applications/Myntra Concord.app/Contents/MacOS/concord&apos; ] || [ -e &apos;/strict&apos; ] || exit 0"
+	if core := bootCore(concord); filepath.Base(core) != concordCore {
 		t.Fatalf("core %q", core)
 	}
 	if core := bootCore("<plist/>"); core != "" {

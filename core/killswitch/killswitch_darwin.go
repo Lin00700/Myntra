@@ -25,8 +25,8 @@ const (
 	tokenFile  = "/var/run/myntra-killswitch.token"
 	bootDaemon = "/Library/LaunchDaemons/io.github.link2theworld.myntra.bootguard.plist"
 	bootRules  = "/Library/Application Support/Myntra/boot-guard.conf"
-	// Where the Concord edition's Helper keeps its Core (`service/macos.rs`).
-	concordDir = "/Library/Application Support/Myntra Concord"
+	// The Concord edition's Core, wherever its app is.
+	concordCore = "concord"
 )
 
 var tokenPattern = regexp.MustCompile(`(?m)^Token\s*:\s*(\d+)`)
@@ -162,7 +162,7 @@ func foreign() (bool, error) {
 		return false, err
 	}
 	core := bootCore(string(daemon))
-	if filepath.Dir(core) != concordDir {
+	if filepath.Base(core) != concordCore {
 		return false, nil
 	}
 	_, err = os.Stat(core)

@@ -638,7 +638,8 @@ Concord has no block of its own, so on Windows and macOS its edition's Helper ke
   them again and asks for an administrator.
 - Both editions share the pf anchor, the Windows filters and the strict record. The one that wrote the block last owns
   it while it is still installed: `foreign` in the Helper's status and `killswitch.Foreign` in the Go core name the
-  other's, which a launch, a stop and a quit leave alone. Starting a run takes it over. Each Windows uninstaller leaves
+  other's, which a launch, a stop and a quit leave alone. On macOS the boot script tells whose it is by the file name of
+  the Core it waits for. Starting a run takes it over. Each Windows uninstaller leaves
   the block and strict mode while the other edition's service exists.
 - A guarded run pins the profile's rules as the standard edition does (`routeConcordProfile`), so its own `DIRECT` rules
   are dropped. Only the unguarded local proxy keeps them in rule mode.

@@ -1,6 +1,6 @@
 use ipnet::IpNet;
 use std::fmt::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const ANCHOR: &str = "com.apple/250.MyntraKillSwitch";
 const TOKEN_FILE: &str = "/var/run/myntra-killswitch.token";
@@ -80,6 +80,11 @@ fn boot_core(plist: &str) -> Option<PathBuf> {
         .replace("&#39;", "'")
         .replace("&amp;", "&");
     Some(path.strip_prefix('\'')?.strip_suffix('\'')?.into())
+}
+
+/// By name, as the script holds the Core inside the app, which can move.
+fn other_edition(core: &Path) -> bool {
+    core.file_name() != Some(env!("CORE_NAME").as_ref())
 }
 
 fn blocks(rules: &str) -> bool {
@@ -167,7 +172,6 @@ mod platform {
     use std::fs::{self, File, OpenOptions};
     use std::io::{self, Read, Write};
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-    use std::path::Path;
     use std::process::{Command, Stdio};
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -523,7 +527,7 @@ mod platform {
         Ok(read_root(BOOT_DAEMON)?
             .as_deref()
             .and_then(boot_core)
-            .is_some_and(|core| core != Path::new(crate::service::macos::CORE) && core.exists()))
+            .is_some_and(|core| other_edition(&core) && core.exists()))
     }
 
     fn installed(rules: &str) -> io::Result<bool> {
@@ -676,11 +680,14 @@ mod tests {
 
     #[test]
     fn the_boot_script_names_the_core_that_set_the_block() {
-        let ours = "/Library/Application Support/Myntra Concord/concord";
-        assert_eq!(
-            boot_core(&render_boot_daemon_plist(ours, BOOT_RULES, "/strict")),
-            Some(ours.into())
+        let ours = concat!(
+            "/Applications/R&D/Myntra.app/Contents/MacOS/",
+            env!("CORE_NAME")
         );
+        let core = boot_core(&render_boot_daemon_plist(ours, BOOT_RULES, "/strict")).unwrap();
+        assert_eq!(core, Path::new(ours));
+        assert!(!other_edition(&core));
+        assert!(other_edition(Path::new("/Applications/Other.app/other")));
         let standard = "<string>[ -e &#39;/Applications/R&amp;D/Myntra.app/Contents/MacOS/MyntraCore&#39; ] || [ -e &#39;/strict&#39; ] || exit 0&#xA;";
         assert_eq!(
             boot_core(standard),
