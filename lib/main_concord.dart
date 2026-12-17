@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:file_selector_linux/file_selector_linux.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/concord_update.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
 import 'package:fl_clash/l10n/l10n.dart';
@@ -12,6 +13,7 @@ import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/connection/concord_connection.dart';
 import 'package:fl_clash/views/connection/concord_development_data.dart';
 import 'package:fl_clash/views/connection/concord_session_links.dart';
+import 'package:fl_clash/views/connection/concord_update_panel.dart';
 import 'package:fl_clash/widgets/input.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -68,6 +70,7 @@ Future<void> main(List<String> args) async {
             pick: _pickProfile,
             addLinks: links.addLinks,
             loadLinks: links.connect,
+            updates: ConcordUpdates.forBuild(),
           ),
   );
   await desktopWindow.show();
@@ -92,6 +95,7 @@ class ConcordApp extends StatelessWidget {
   final bool fixtures;
   final DesktopWindow? window;
   final VoidCallback onExit;
+  final ConcordUpdates? updates;
 
   const ConcordApp({
     super.key,
@@ -102,6 +106,7 @@ class ConcordApp extends StatelessWidget {
     this.loadLinks,
     this.window,
     this.onExit = _exitApplication,
+    this.updates,
   }) : initialPath = null,
        fixtures = false;
 
@@ -109,7 +114,8 @@ class ConcordApp extends StatelessWidget {
     super.key,
     this.window,
     this.onExit = _exitApplication,
-  }) : check = null,
+  }) : updates = null,
+       check = null,
        pick = null,
        addLinks = null,
        loadLinks = null,
@@ -141,6 +147,7 @@ class ConcordApp extends StatelessWidget {
           fixtures: fixtures,
           window: window,
           onExit: onExit,
+          updates: updates,
         ),
       ),
     );
@@ -153,6 +160,7 @@ class _DesktopPage extends ConsumerStatefulWidget {
   final bool fixtures;
   final DesktopWindow? window;
   final VoidCallback onExit;
+  final ConcordUpdates? updates;
 
   const _DesktopPage({
     required this.source,
@@ -160,6 +168,7 @@ class _DesktopPage extends ConsumerStatefulWidget {
     required this.fixtures,
     required this.window,
     required this.onExit,
+    required this.updates,
   });
 
   @override
@@ -265,6 +274,12 @@ class _DesktopPageState extends ConsumerState<_DesktopPage>
                     style: AppTextStyle.title2.of(context, emphasized: true),
                   ),
                   const SizedBox(height: 16),
+                  if (widget.updates case final updates?)
+                    ConcordUpdatePanel(
+                      updates: updates,
+                      idle: !busy && profile == null,
+                      restart: onWindowShouldTerminate,
+                    ),
                   if (fixtures) Text(labels.concordFixtureMode),
                   if (!fixtures)
                     Text(

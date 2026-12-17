@@ -10,6 +10,7 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
     this.patch, {
     this.prerelease = const [],
     this.build = 0,
+    this.concord = false,
   });
 
   final int major;
@@ -17,13 +18,18 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
   final int patch;
   final List<String> prerelease;
   final int build;
+  final bool concord;
 
   static final _pattern = RegExp(
     r'^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+(\d+))?$',
   );
 
   static ReleaseVersion? tryParse(String tag) {
-    final match = _pattern.firstMatch(tag.trim());
+    final clean = tag.trim();
+    final concord = isConcordReleaseTag(clean);
+    final match = _pattern.firstMatch(
+      concord ? clean.substring('concord-'.length) : clean,
+    );
     if (match == null) return null;
     final major = int.tryParse(match[1]!);
     final minor = int.tryParse(match[2]!);
@@ -38,13 +44,17 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
       patch,
       prerelease: match[4]?.split('.') ?? const [],
       build: build,
+      concord: concord,
     );
   }
 
   bool get isPrerelease => prerelease.isNotEmpty;
 
-  ReleaseLine get line =>
-      prerelease.firstOrNull == 'rs' ? ReleaseLine.rs : ReleaseLine.dev;
+  ReleaseLine get line => concord
+      ? ReleaseLine.concord
+      : prerelease.firstOrNull == 'rs'
+      ? ReleaseLine.rs
+      : ReleaseLine.dev;
 
   @override
   int compareTo(ReleaseVersion other) {
@@ -78,7 +88,7 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
   String toString() {
     final pre = prerelease.isEmpty ? '' : '-${prerelease.join('.')}';
     final rebuild = build == 0 ? '' : '+$build';
-    return 'v$major.$minor.$patch$pre$rebuild';
+    return '${concord ? 'concord-' : ''}v$major.$minor.$patch$pre$rebuild';
   }
 }
 

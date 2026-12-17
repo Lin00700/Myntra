@@ -128,6 +128,7 @@ reopen
 class MacosAppUpdate {
   MacosAppUpdate(
     this.bundle, {
+    this.expectedBundleId,
     @visibleForTesting ProcessRunner? runProcess,
     @visibleForTesting String opener = '/usr/bin/open',
     @visibleForTesting Duration startTimeout = const Duration(seconds: 5),
@@ -136,6 +137,7 @@ class MacosAppUpdate {
        _startTimeout = startTimeout;
 
   final String bundle;
+  final String? expectedBundleId;
 
   final ProcessRunner _runProcess;
 
@@ -176,11 +178,7 @@ class MacosAppUpdate {
       await _runProcess('hdiutil', ['detach', mount, '-force']);
     }
     await File(dmg).delete();
-    final want = await _bundleId(bundle);
-    final got = await _bundleId(staged);
-    if (got != want) {
-      throw MacosUpdateException('the update is $got, not $want');
-    }
+    await _validateIdentity(staged);
     await _run('xattr', ['-dr', 'com.apple.quarantine', staged]);
     return staged;
   }
@@ -206,6 +204,7 @@ class MacosAppUpdate {
     if (_installing) return false;
     _installing = true;
     try {
+      if (expectedBundleId != null) await _validateIdentity(staged);
       await Directory(dirname(marker)).create(recursive: true);
       final started = File('$marker.started');
       if (await started.exists()) await started.delete();
@@ -242,6 +241,18 @@ class MacosAppUpdate {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
     return true;
+  }
+
+  Future<void> _validateIdentity(String staged) async {
+    final installed = await _bundleId(bundle);
+    final want = expectedBundleId ?? installed;
+    if (installed != want) {
+      throw MacosUpdateException('the installed app is $installed, not $want');
+    }
+    final got = await _bundleId(staged);
+    if (got != want) {
+      throw MacosUpdateException('the update is $got, not $want');
+    }
   }
 
   Future<String> _bundleId(String app) async {

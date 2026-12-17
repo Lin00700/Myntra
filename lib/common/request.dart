@@ -29,7 +29,7 @@ class Request {
   @visibleForTesting
   late final Dio releaseDio;
   @visibleForTesting
-  String updatePublicKey = updateSigningPublicKey;
+  String updatePublicKey;
   String? userAgent;
 
   ProviderReader? _read;
@@ -38,7 +38,7 @@ class Request {
     _read = read;
   }
 
-  Request() {
+  Request({this.updatePublicKey = updateSigningPublicKey}) {
     dio = Dio(BaseOptions(headers: {'User-Agent': browserUa}));
     _clashDio = _downloadDio(HttpClient.new);
     releaseDio = Dio(BaseOptions(headers: {'User-Agent': browserUa}));
@@ -148,7 +148,9 @@ class Request {
     final release = await newestRelease(channel);
     final remote = ReleaseVersion.tryParse(release['tag_name'] as String);
     final installed = installedReleaseVersion(globalState.packageInfo.version);
-    return remote != null && remote > installed ? release : null;
+    return remote != null && remote.line == appReleaseLine && remote > installed
+        ? release
+        : null;
   }
 
   Future<Map<String, dynamic>> newestRelease(UpdateChannel channel) {
@@ -268,6 +270,7 @@ class Request {
     CancelToken? cancelToken,
     Duration? timeout,
     bool keepSignedChecksums = false,
+    Uri Function(String tag, String name) assetUri = releaseAssetUri,
   }) async {
     if (timeout != null) {
       final token = cancelToken ?? CancelToken();
@@ -278,6 +281,7 @@ class Request {
         onReceiveProgress: onReceiveProgress,
         cancelToken: token,
         keepSignedChecksums: keepSignedChecksums,
+        assetUri: assetUri,
       ).timeout(
         timeout,
         onTimeout: () {
@@ -293,13 +297,18 @@ class Request {
     final sums = await _releaseFile(
       checksums,
       () => releaseDio.getUri<List<int>>(
-        releaseAssetUri(tag, checksums),
+        assetUri(tag, checksums),
         options: Options(responseType: ResponseType.bytes),
         cancelToken: cancelToken,
       ),
     );
     final sumsBytes = sums.data ?? const <int>[];
-    final signature = await _verifyChecksums(tag, sumsBytes, cancelToken);
+    final signature = await _verifyChecksums(
+      tag,
+      sumsBytes,
+      cancelToken,
+      assetUri,
+    );
     final expected = releaseChecksum(utf8.decode(sumsBytes), name);
     if (expected == null) {
       throw ReleaseFileMissingException(name);
@@ -311,7 +320,7 @@ class Request {
       ).writeAsString(signature);
     }
     final path = join(directory, name);
-    final uri = releaseAssetUri(tag, name);
+    final uri = assetUri(tag, name);
     await _releaseFile(name, () async {
       if (app case final android?) {
         await android.downloadFile(
@@ -341,12 +350,13 @@ class Request {
     String tag,
     List<int> sums,
     CancelToken? cancelToken,
+    Uri Function(String tag, String name) assetUri,
   ) async {
     final name = updateSignatureName(tag);
     final Response<String> signature;
     try {
       signature = await releaseDio.getUri<String>(
-        releaseAssetUri(tag, name),
+        assetUri(tag, name),
         options: Options(responseType: ResponseType.plain),
         cancelToken: cancelToken,
       );

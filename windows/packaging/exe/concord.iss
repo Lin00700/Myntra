@@ -29,11 +29,47 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 function SetEnvironmentVariable(Name, Value: String): BOOL;
   external 'SetEnvironmentVariableW@kernel32.dll stdcall';
 
+function OpenProcess(dwDesiredAccess: DWORD; bInheritHandle: BOOL; dwProcessId: DWORD): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(hHandle: THandle; dwMilliseconds: DWORD): DWORD;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(hObject: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function UpdatingAppPid: Integer;
+begin
+  Result := StrToIntDef(ExpandConstant('{param:updatefrom|0}'), 0);
+end;
+
+function RelaunchAfterUpdate: Boolean;
+var
+  User: String;
+begin
+  User := ExpandConstant('{param:updatefor|}');
+  Result := (UpdatingAppPid > 0) and (User <> '') and (CompareText(User, GetUserNameString) = 0);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Handle: THandle;
 begin
   Result := '';
-  if FileExists(ExpandConstant('{app}\Myntra.exe')) then
+  if FileExists(ExpandConstant('{app}\Myntra.exe')) or
+     FileExists(ExpandConstant('{app}\MyntraCore.exe')) or
+     FileExists(ExpandConstant('{app}\MyntraHelperService.exe')) then
+  begin
     Result := 'Install Myntra Concord into a different directory from Myntra.';
+    Exit;
+  end;
+  if UpdatingAppPid <= 0 then
+    Exit;
+  Handle := OpenProcess($00100000, False, UpdatingAppPid);
+  if Handle <> 0 then
+  begin
+    if WaitForSingleObject(Handle, 15000) <> 0 then
+      Result := 'Close Myntra Concord before installing the update.';
+    CloseHandle(Handle);
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -68,3 +104,4 @@ Name: "{autoprograms}\{{DISPLAY_NAME}}"; Filename: "{app}\{{EXECUTABLE_NAME}}"
 
 [Run]
 Filename: "{app}\{{EXECUTABLE_NAME}}"; Description: "{cm:LaunchProgram,{{DISPLAY_NAME}}}"; Flags: runasoriginaluser nowait postinstall skipifsilent
+Filename: "{app}\{{EXECUTABLE_NAME}}"; Flags: runasoriginaluser nowait; Check: RelaunchAfterUpdate
