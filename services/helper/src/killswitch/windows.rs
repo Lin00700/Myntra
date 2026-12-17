@@ -25,6 +25,7 @@ const SUBLAYER: GUID = GUID::from_u128(0x6d796e74_7261_0002_6b69_6c6c73776974);
 const PREFIX: &[u8] = b"Myntra Concord Guard v1:";
 const PROP_VIRTUAL: u32 = 53;
 const STRICT_KEY: &str = r"SOFTWARE\Myntra\Strict";
+const ALLOWANCE_VALUE: &str = "AllowDirectAt";
 
 fn check(code: u32) -> io::Result<()> {
     if code == 0 {
@@ -60,10 +61,12 @@ fn tun_luid(alias: &str) -> io::Result<u64> {
     // SAFETY: the alias is NUL terminated and the row owns all output storage.
     unsafe {
         let mut row: MIB_IF_ROW2 = zeroed();
-        check(ConvertInterfaceAliasToLuid(
-            wide(alias).as_ptr(),
-            &mut row.InterfaceLuid,
-        ))?;
+        if ConvertInterfaceAliasToLuid(wide(alias).as_ptr(), &mut row.InterfaceLuid) != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "no adapter has the TUN interface alias",
+            ));
+        }
         check(GetIfEntry2(&mut row))?;
         if row.Type != PROP_VIRTUAL || row.OperStatus != 1 {
             return Err(io::Error::new(
@@ -460,7 +463,7 @@ fn port_condition(field: GUID, port: u16) -> FWPM_FILTER_CONDITION0 {
     condition(field, FWP_UINT16, FWP_CONDITION_VALUE0_0 { uint16: port })
 }
 
-fn strict_lan() -> io::Result<Option<Vec<IpNet>>> {
+pub fn strict_lan() -> io::Result<Option<Vec<IpNet>>> {
     let key = match RegKey::predef(HKEY_LOCAL_MACHINE)
         .open_subkey_with_flags(STRICT_KEY, KEY_QUERY_VALUE | KEY_WOW64_64KEY)
     {
@@ -493,7 +496,7 @@ fn strict_lan() -> io::Result<Option<Vec<IpNet>>> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-fn enable_strict(lan: &[IpNet]) -> io::Result<()> {
+fn write_strict(lan: &[IpNet]) -> io::Result<()> {
     let (key, _) = RegKey::predef(HKEY_LOCAL_MACHINE)
         .create_subkey_with_flags(STRICT_KEY, KEY_SET_VALUE | KEY_WOW64_64KEY)?;
     key.set_value(
@@ -501,6 +504,31 @@ fn enable_strict(lan: &[IpNet]) -> io::Result<()> {
         &lan.iter().map(ToString::to_string).collect::<Vec<_>>(),
     )?;
     key.set_value("On", &1u32)
+}
+
+pub fn disable_strict() -> io::Result<()> {
+    match RegKey::predef(HKEY_LOCAL_MACHINE).delete_subkey_with_flags(STRICT_KEY, KEY_WOW64_64KEY) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+pub fn write_allowance(at: u64) -> io::Result<()> {
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(STRICT_KEY, KEY_SET_VALUE | KEY_WOW64_64KEY)?
+        .set_value(ALLOWANCE_VALUE, &at)
+}
+
+pub fn take_allowance() -> io::Result<Option<u64>> {
+    let key = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey_with_flags(
+        STRICT_KEY,
+        KEY_QUERY_VALUE | KEY_SET_VALUE | KEY_WOW64_64KEY,
+    )?;
+    match key.get_value(ALLOWANCE_VALUE) {
+        Ok(at) => key.delete_value(ALLOWANCE_VALUE).map(|_| Some(at)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 pub fn engage(
@@ -524,24 +552,27 @@ pub fn engage(
         engine.install(prior, &settings, mode, Some(core))
     })?;
     if strict && allowed.is_none() {
-        enable_strict(&settings.lan)?;
+        write_strict(&settings.lan)?;
     }
     wsl::protect()?;
     status()
 }
 
-pub fn hold(strict: bool) -> io::Result<GuardStatus> {
+pub fn run_left_behind() -> io::Result<bool> {
+    Ok(Engine::open()?.read()?.active.is_some())
+}
+
+pub fn hold(lan: Option<Vec<IpNet>>, _: &Path) -> io::Result<GuardStatus> {
     let allowed = strict_lan()?;
     let engine = Engine::open()?;
-    let settings = engine.transaction(|| {
+    engine.transaction(|| {
         let prior = engine.read()?;
-        let settings = prior.settings(allowed.as_deref());
-        engine.install(prior, &settings, Mode::Hold, None)?;
-        Ok(settings)
+        let settings = match lan {
+            Some(lan) => Settings { lan },
+            None => prior.settings(allowed.as_deref()),
+        };
+        engine.install(prior, &settings, Mode::Hold, None)
     })?;
-    if strict && allowed.is_none() {
-        enable_strict(&settings.lan)?;
-    }
     wsl::protect()?;
     status()
 }
@@ -550,10 +581,18 @@ pub fn open_pause() -> io::Result<GuardStatus> {
     if strict_lan()?.is_some() {
         return Err(strict_refusal());
     }
+    open(None)
+}
+
+pub fn open_strict() -> io::Result<GuardStatus> {
+    open(strict_lan()?.as_deref())
+}
+
+fn open(strict: Option<&[IpNet]>) -> io::Result<GuardStatus> {
     let engine = Engine::open()?;
     engine.transaction(|| {
         let prior = engine.read()?;
-        let settings = prior.settings(None);
+        let settings = prior.settings(strict);
         engine.install(prior, &settings, Mode::Pause, None)
     })?;
     status()
@@ -583,24 +622,20 @@ pub fn release() -> io::Result<GuardStatus> {
     status()
 }
 
-pub fn set_strict(enabled: bool, core: &Path) -> io::Result<GuardStatus> {
+pub fn enable_strict(lan: Vec<IpNet>, core: &Path) -> io::Result<GuardStatus> {
     let allowed = strict_lan()?;
-    if !enabled {
-        return if allowed.is_some() {
-            Err(strict_refusal())
-        } else {
-            status()
-        };
-    }
     let engine = Engine::open()?;
     let settings = engine.transaction(|| {
         let prior = engine.read()?;
-        let settings = prior.settings(allowed.as_deref());
+        let settings = match allowed.as_deref() {
+            Some(allowed) => prior.settings(Some(allowed)),
+            None => Settings { lan },
+        };
         reinstall(&engine, prior, &settings, core)?;
         Ok(settings)
     })?;
     if allowed.is_none() {
-        enable_strict(&settings.lan)?;
+        write_strict(&settings.lan)?;
     }
     wsl::protect()?;
     status()

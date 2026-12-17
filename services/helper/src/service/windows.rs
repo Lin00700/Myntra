@@ -1,7 +1,10 @@
+use crate::edition::SERVICE_NAME;
+#[cfg(not(concord_edition))]
 use crate::service::hub::register_update_host;
 use crate::service::image_access::{ensure_only_trusted_writers, places, Grant, Security};
 use crate::service::owner::{owner_sid_arguments, service_command, ServiceCommand};
 use crate::service::peer::{process_sid, serve_until, sid_to_string};
+#[cfg(not(concord_edition))]
 use crate::service::updater::{relaunch_after_update, WindowsUpdateHost};
 
 use anyhow::{bail, Context, Result};
@@ -39,7 +42,6 @@ use windows_sys::Win32::Security::{
 };
 use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
 
-const SERVICE_NAME: &str = "MyntraHelperService";
 const SERVICE_TYPE: ServiceType = ServiceType::OWN_PROCESS;
 const SERVICE_OPERATION_TIMEOUT: Duration = Duration::from_secs(10);
 const SERVICE_POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -67,6 +69,7 @@ pub fn main() -> Result<()> {
         ServiceCommand::Install { owner_pid } => install_service(owner_pid),
         ServiceCommand::Reinstall { owner_sid } => register_service(owner_sid),
         ServiceCommand::Uninstall => uninstall_service(),
+        ServiceCommand::Administer(action) => Ok(action.run()?),
     }
 }
 
@@ -126,7 +129,9 @@ fn run_windows_service() -> Result<()> {
         }
     };
 
+    #[cfg(not(concord_edition))]
     register_update_host(Box::new(WindowsUpdateHost::new(owner_sid.clone())));
+    #[cfg(not(concord_edition))]
     let relaunch_owner = owner_sid.clone();
     let shutdown_status_handle = status_handle;
     let running_status_handle = status_handle;
@@ -156,6 +161,7 @@ fn run_windows_service() -> Result<()> {
                 .context("report helper service running")?;
             // The installer that re-registered this Helper waits for it to
             // run, so the app is reopened only once that installer is done.
+            #[cfg(not(concord_edition))]
             std::thread::spawn(move || relaunch_after_update(&relaunch_owner));
             Ok(())
         },

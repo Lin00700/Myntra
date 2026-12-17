@@ -1,9 +1,10 @@
+use crate::edition::APP_EXECUTABLE;
 use crate::service::hub::log_message;
 use crate::service::owner::same_sid;
 use crate::service::peer::{process_sid, sid_to_string, token_sid, Handle};
 use crate::service::update::{
-    ReleaseVersion, UpdateHost, UpdateStore, VerifiedInstaller, APP_EXECUTABLE,
-    RELEASE_VERSION_KEY, RELEASE_VERSION_VALUE,
+    ReleaseVersion, UpdateHost, UpdateStore, VerifiedInstaller, RELEASE_VERSION_KEY,
+    RELEASE_VERSION_VALUE,
 };
 
 use std::ffi::c_void;

@@ -13,6 +13,8 @@ mod wsl;
 
 #[cfg(target_os = "macos")]
 use macos as platform;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::{read_root, remove_root, write_root};
 #[cfg(target_os = "windows")]
 use windows as platform;
 
@@ -30,7 +32,7 @@ mod platform {
     pub(super) fn engage(_: &str, _: Vec<IpNet>, _: bool, _: &Path) -> io::Result<GuardStatus> {
         unsupported()
     }
-    pub(super) fn hold(_: bool) -> io::Result<GuardStatus> {
+    pub(super) fn hold(_: Option<Vec<IpNet>>, _: &Path) -> io::Result<GuardStatus> {
         unsupported()
     }
     pub(super) fn open_pause() -> io::Result<GuardStatus> {
@@ -42,13 +44,34 @@ mod platform {
     pub(super) fn status() -> io::Result<GuardStatus> {
         unsupported()
     }
-    pub(super) fn set_strict(_: bool, _: &Path) -> io::Result<GuardStatus> {
+    pub(super) fn enable_strict(_: Vec<IpNet>, _: &Path) -> io::Result<GuardStatus> {
         unsupported()
     }
     pub(super) fn repair(_: &Path) -> io::Result<GuardStatus> {
         unsupported()
     }
+    pub(super) fn run_left_behind() -> io::Result<bool> {
+        unsupported().map(|_| false)
+    }
+    pub(super) fn strict_lan() -> io::Result<Option<Vec<IpNet>>> {
+        unsupported().map(|_| None)
+    }
+    pub(super) fn disable_strict() -> io::Result<()> {
+        unsupported().map(drop)
+    }
+    pub(super) fn open_strict() -> io::Result<GuardStatus> {
+        unsupported()
+    }
+    pub(super) fn write_allowance(_: u64) -> io::Result<()> {
+        unsupported().map(drop)
+    }
+    pub(super) fn take_allowance() -> io::Result<Option<u64>> {
+        unsupported().map(|_| None)
+    }
 }
+
+const ALLOWANCE_LIFETIME: u64 = 60;
+const ALLOWANCE_SKEW: u64 = 5;
 
 static GUARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -65,30 +88,153 @@ pub fn engage(
     strict: bool,
     core: &Path,
 ) -> io::Result<GuardStatus> {
-    let lan = parse_lan_prefixes(lan)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
-    dispatch(|| platform::engage(interface, lan, strict, core))
+    let lan = requested_lan(lan)?;
+    dispatch(|| {
+        let (lan, refused) = within_strict(lan, platform::strict_lan()?.as_deref());
+        let status = platform::engage(interface, lan, strict, core)?;
+        Ok(GuardStatus { refused, ..status })
+    })
 }
 
-#[allow(dead_code)]
-pub fn hold(strict: bool) -> io::Result<GuardStatus> {
-    dispatch(|| platform::hold(strict))
+pub fn hold(lan: &[String], core: &Path) -> io::Result<GuardStatus> {
+    let lan = requested_lan(lan)?;
+    dispatch(|| {
+        let (lan, refused) = within_strict(lan, platform::strict_lan()?.as_deref());
+        let status = platform::hold(Some(lan), core)?;
+        Ok(GuardStatus { refused, ..status })
+    })
+}
+
+fn requested_lan(lan: &[String]) -> io::Result<Vec<IpNet>> {
+    parse_lan_prefixes(lan).map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
+}
+
+/// A run's block outlives its Core, and on macOS what let that Core out lets
+/// every other root process out too.
+pub fn hold_without_core(core: &Path) -> io::Result<GuardStatus> {
+    dispatch(|| {
+        let status = platform::status()?;
+        if !status.installed || status.paused {
+            return Ok(status);
+        }
+        platform::hold(None, core)
+    })
 }
 
 pub fn open_pause() -> io::Result<GuardStatus> {
     dispatch(platform::open_pause)
 }
 
-pub fn release() -> io::Result<GuardStatus> {
-    dispatch(platform::release)
+/// A Helper that crashed took its Core along without closing the block.
+pub fn hold_left_behind(core: &Path) -> io::Result<()> {
+    dispatch(|| {
+        if !platform::run_left_behind()? {
+            return platform::status();
+        }
+        platform::hold(None, core)
+    })
+    .map(drop)
+}
+
+/// Takes strict mode along, so only an administrator may run it.
+pub fn release() -> io::Result<()> {
+    dispatch(|| {
+        platform::disable_strict()?;
+        platform::release()
+    })
+    .map(drop)
+}
+
+pub fn disable_strict() -> io::Result<()> {
+    dispatch(|| platform::disable_strict().map(|_| GuardStatus::default())).map(drop)
+}
+
+/// Lets the app open a strict block once within the next minute.
+pub fn allow_direct() -> io::Result<()> {
+    dispatch(|| {
+        if platform::strict_lan()?.is_none() {
+            return Err(refusal("strict mode is off"));
+        }
+        platform::write_allowance(unix_now())?;
+        Ok(GuardStatus::default())
+    })
+    .map(drop)
+}
+
+pub fn open_allowed() -> io::Result<GuardStatus> {
+    dispatch(|| {
+        if platform::strict_lan()?.is_none() {
+            return Err(refusal("strict mode is off"));
+        }
+        match platform::take_allowance()? {
+            Some(at) if allowance_fresh(at, unix_now()) => platform::open_strict(),
+            _ => Err(refusal(
+                "no administrator allowed direct access in the last minute",
+            )),
+        }
+    })
+}
+
+/// What the app runs this program for once an administrator has approved it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AdminAction {
+    Release,
+    AllowDirect,
+    StrictOff,
+}
+
+impl AdminAction {
+    pub fn parse(flag: &std::ffi::OsStr) -> Option<Self> {
+        match flag.to_str()? {
+            "--release-kill-switch" => Some(Self::Release),
+            "--allow-direct" => Some(Self::AllowDirect),
+            "--strict-off" => Some(Self::StrictOff),
+            _ => None,
+        }
+    }
+
+    pub fn run(self) -> io::Result<()> {
+        match self {
+            Self::Release => release(),
+            Self::AllowDirect => allow_direct(),
+            Self::StrictOff => disable_strict(),
+        }
+    }
+}
+
+fn refusal(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::PermissionDenied, message)
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+fn allowance_fresh(at: u64, now: u64) -> bool {
+    at <= now + ALLOWANCE_SKEW && now <= at.saturating_add(ALLOWANCE_LIFETIME)
+}
+
+/// Strict mode keeps to the local networks it was turned on with; the rest
+/// goes back to the app, which drops it.
+fn within_strict(lan: Vec<IpNet>, allowed: Option<&[IpNet]>) -> (Vec<IpNet>, Vec<IpNet>) {
+    match allowed {
+        Some(allowed) => lan
+            .into_iter()
+            .partition(|prefix| lan_within(prefix, allowed)),
+        None => (lan, Vec::new()),
+    }
 }
 
 pub fn status() -> io::Result<GuardStatus> {
     dispatch(platform::status)
 }
 
-pub fn set_strict(enabled: bool, core: &Path) -> io::Result<GuardStatus> {
-    dispatch(|| platform::set_strict(enabled, core))
+/// The list is the most this machine's strict mode may ever reach.
+pub fn enable_strict(lan: &[String], core: &Path) -> io::Result<GuardStatus> {
+    let lan = requested_lan(lan)?;
+    dispatch(|| platform::enable_strict(lan, core))
 }
 
 pub fn repair(core: &Path) -> io::Result<GuardStatus> {
@@ -158,6 +304,7 @@ pub struct GuardStatus {
     pub strict: bool,
     pub installed: bool,
     pub lan: Vec<IpNet>,
+    pub refused: Vec<IpNet>,
 }
 
 #[cfg(any(target_os = "windows", test))]
@@ -166,7 +313,6 @@ struct Settings {
     lan: Vec<IpNet>,
 }
 
-#[cfg(any(target_os = "windows", test))]
 fn lan_within(prefix: &IpNet, allowed: &[IpNet]) -> bool {
     IpNet::aggregate(&allowed.to_vec())
         .iter()
@@ -324,6 +470,31 @@ mod tests {
     }
 
     #[test]
+    fn strict_mode_hands_back_the_networks_it_does_not_cover() {
+        let allowed: IpNet = "192.168.1.0/24".parse().unwrap();
+        let inside: IpNet = "192.168.1.7/32".parse().unwrap();
+        let outside: IpNet = "10.0.0.0/8".parse().unwrap();
+
+        assert_eq!(
+            within_strict(vec![inside, outside], Some(&[allowed])),
+            (vec![inside], vec![outside])
+        );
+        assert_eq!(
+            within_strict(vec![inside, outside], None),
+            (vec![inside, outside], vec![])
+        );
+    }
+
+    #[test]
+    fn an_allowance_lasts_a_minute() {
+        assert!(allowance_fresh(1_000, 1_000));
+        assert!(allowance_fresh(1_000, 1_060));
+        assert!(allowance_fresh(1_005, 1_000));
+        assert!(!allowance_fresh(1_000, 1_061));
+        assert!(!allowance_fresh(1_006, 1_000));
+    }
+
+    #[test]
     fn lan_accepts_only_subsets_of_local_networks() {
         let entries = LOCAL_PREFIXES.map(String::from);
         assert_eq!(parse_lan_prefixes(&entries).unwrap().len(), entries.len());
@@ -406,11 +577,13 @@ mod tests {
                 strict: true,
                 installed: true,
                 lan: vec!["192.168.1.0/24".parse().unwrap()],
+                refused: vec!["10.0.0.0/8".parse().unwrap()],
             })
             .unwrap(),
             serde_json::json!({
                 "state": "blocked", "message": "", "paused": false, "wsl": "covered",
                 "wsl_pinned_at": 42, "strict": true, "installed": true, "lan": ["192.168.1.0/24"],
+                "refused": ["10.0.0.0/8"],
             })
         );
     }

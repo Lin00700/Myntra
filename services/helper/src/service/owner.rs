@@ -1,3 +1,4 @@
+use crate::killswitch::AdminAction;
 use anyhow::{anyhow, bail, Result};
 use std::ffi::{OsStr, OsString};
 use std::net::SocketAddrV4;
@@ -19,6 +20,7 @@ pub enum ServiceCommand {
         owner_sid: String,
     },
     Uninstall,
+    Administer(AdminAction),
 }
 
 /// The service is registered with its owner on the command line, which is how a
@@ -39,6 +41,9 @@ pub fn service_command(args: impl IntoIterator<Item = OsString>) -> Result<Servi
             })
         }
         [command] if *command == OsStr::new("uninstall") => Ok(ServiceCommand::Uninstall),
+        [flag] if AdminAction::parse(flag).is_some() => Ok(ServiceCommand::Administer(
+            AdminAction::parse(flag).expect("matched above"),
+        )),
         [command, flag, sid]
             if *command == OsStr::new("install") && *flag == OsStr::new(OWNER_SID_FLAG) =>
         {
