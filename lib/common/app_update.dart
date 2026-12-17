@@ -58,7 +58,8 @@ Future<String> get macosPreviousAppPath async {
   return join(await appPath.homeDirPath, 'previous-app');
 }
 
-SelfUpdateAsset? get selfUpdateAsset => resolveSelfUpdateAsset();
+SelfUpdateAsset? get selfUpdateAsset =>
+    appPath.isConcord ? null : resolveSelfUpdateAsset();
 
 @visibleForTesting
 Future<bool> Function(Uri uri) launchReleasePage = launchUrl;

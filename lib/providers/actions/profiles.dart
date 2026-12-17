@@ -384,7 +384,7 @@ class ProfilesAction extends _$ProfilesAction {
                 label: label,
                 url: link,
               ).copyWith(ageSecretKey: ageSecretKey),
-              _download,
+              _downloadForOnboarding,
             ),
       title: currentAppLocalizations.addProfile,
     );
@@ -414,7 +414,7 @@ class ProfilesAction extends _$ProfilesAction {
       ],
       (item) async => putProfile(
         await (item.shareLinks.isEmpty
-            ? _download(item.profile)
+            ? _downloadForOnboarding(item.profile)
             : _fromShareLinks(item.profile, item.shareLinks)),
       ),
       label: (item) => item.shareLinks.firstOrNull ?? item.profile.url,
@@ -581,11 +581,17 @@ class ProfilesAction extends _$ProfilesAction {
     return _fromShareLinks(profile, links, base: base);
   }
 
-  Future<Profile> _download(Profile profile) {
+  Future<Profile> _download(Profile profile, {bool directOnboarding = false}) {
     return profile.update(
       validate: (path, key) => _core.validateProfile(path, key),
+      directOnboarding: directOnboarding,
     );
   }
+
+  Future<Profile> _downloadForOnboarding(Profile profile) => _download(
+    profile,
+    directOnboarding: _core.isConcord && !ref.read(isStartProvider),
+  );
 
   Future<Profile> _withAgeSecretKey(
     Profile profile,

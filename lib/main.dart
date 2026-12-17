@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/pages/error.dart';
 import 'package:flutter/widgets.dart';
@@ -15,47 +16,55 @@ import 'common/common.dart';
 import 'common/preferences_store.dart';
 import 'common/window.dart';
 
-void main() {
-  runZonedGuarded(
-    () async {
-      WidgetsFlutterBinding.ensureInitialized();
-      if (Platform.isWindows || Platform.isLinux) {
-        SharedPreferencesStorePlatform.instance = AtomicFilePreferencesStore(
-          appPath.sharedPreferencesPath,
-        );
-      }
-      FlutterError.onError = (details) {
-        Future.microtask(() {
-          commonPrint.log(
-            'exception: ${details.exception} stack: ${details.stack}',
-            logLevel: LogLevel.warning,
+void main() => unawaited(runApplication());
+
+Future<void> runApplication({
+  ({CoreController core, Directory root})? concord,
+}) {
+  return runZonedGuarded(
+        () async {
+          WidgetsFlutterBinding.ensureInitialized();
+          FlutterError.onError = (details) {
+            Future.microtask(() {
+              commonPrint.log(
+                'exception: ${details.exception} stack: ${details.stack}',
+                logLevel: LogLevel.warning,
+              );
+            });
+          };
+          try {
+            if (concord != null) AppPath.configureConcord(concord.root);
+            if (concord != null || Platform.isWindows || Platform.isLinux) {
+              SharedPreferencesStorePlatform.instance =
+                  AtomicFilePreferencesStore(appPath.sharedPreferencesPath);
+            }
+            await RustLib.init();
+            final version = await system.init();
+            final container = await bootstrap.init(
+              version,
+              concordCore: concord?.core,
+            );
+            if (concord == null) await FlClashHttpOverrides.trustCoreRoots();
+            HttpOverrides.global = FlClashHttpOverrides(container);
+            request.attach(container.read);
+            runApp(
+              UncontrolledProviderScope(
+                container: container,
+                child: const Application(),
+              ),
+            );
+          } catch (e, s) {
+            runApp(initFailureApp(e, s));
+            unawaited(window?.showInitFailure(onExit: _exitAfterInitFailure));
+          }
+        },
+        (error, stack) {
+          FlutterError.reportError(
+            FlutterErrorDetails(exception: error, stack: stack),
           );
-        });
-      };
-      try {
-        await RustLib.init();
-        final version = await system.init();
-        final container = await bootstrap.init(version);
-        await FlClashHttpOverrides.trustCoreRoots();
-        HttpOverrides.global = FlClashHttpOverrides(container);
-        request.attach(container.read);
-        runApp(
-          UncontrolledProviderScope(
-            container: container,
-            child: const Application(),
-          ),
-        );
-      } catch (e, s) {
-        runApp(initFailureApp(e, s));
-        unawaited(window?.showInitFailure(onExit: _exitAfterInitFailure));
-      }
-    },
-    (error, stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(exception: error, stack: stack),
-      );
-    },
-  );
+        },
+      ) ??
+      Future.value();
 }
 
 @visibleForTesting

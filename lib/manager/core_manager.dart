@@ -39,7 +39,7 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     coreEventManager.addListener(this);
     ref.read(updatingActionProvider.notifier);
     ref.listenManual(coreStatusProvider, (prev, next) {
-      if (prev != next && next == CoreStatus.connected) {
+      if (!_core.isConcord && prev != next && next == CoreStatus.connected) {
         unawaited(_readGuardState());
       }
     });
@@ -48,7 +48,7 @@ class _CoreContainerState extends ConsumerState<CoreManager>
       final engaged =
           next == GuardState.protected ||
           next == GuardState.blocked && ref.read(isStartProvider);
-      if (prev != next && engaged) {
+      if (!_core.isConcord && prev != next && engaged) {
         unawaited(ref.read(systemActionProvider.notifier).offerWslRestart());
       }
     });
@@ -89,13 +89,14 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     ref.listenManual(
       patchClashConfigProvider.select((state) => state.mitm.enable),
       (prev, next) {
-        if (prev == false && next) {
+        if (!_core.isConcord && prev == false && next) {
           unawaited(ref.read(mitmModulesActionProvider.notifier).autoUpdate());
         }
       },
     );
     ref.listenManual(mitmModulesProvider, (prev, next) {
       if (rsFeature &&
+          !_core.isConcord &&
           prev?.value != null &&
           next.hasValue &&
           ref.read(patchClashConfigProvider).mitm.enable) {
@@ -124,7 +125,8 @@ class _CoreContainerState extends ConsumerState<CoreManager>
   }
 
   void _syncLogStream() {
-    if (ref.read(coreStatusProvider) != CoreStatus.connected) {
+    if (_core.isConcord ||
+        ref.read(coreStatusProvider) != CoreStatus.connected) {
       return;
     }
     if (ref.read(appSettingProvider).openLogs) {

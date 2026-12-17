@@ -126,7 +126,10 @@ class _StatusCardState extends ConsumerState<StatusCard>
   Duration get pollInterval => const Duration(seconds: 2);
 
   @override
-  bool get canPoll => super.canPoll && ref.read(isStartProvider);
+  bool get canPoll =>
+      super.canPoll &&
+      ref.read(isStartProvider) &&
+      !ref.read(coreHandlerProvider).isConcord;
 
   @override
   void initState() {
