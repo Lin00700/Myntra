@@ -17,7 +17,7 @@ class CoreAction extends _$CoreAction {
     final version = ref.read(versionProvider);
     if (!isInit) {
       await _core.init(version);
-    } else if (!_core.isConcord) {
+    } else {
       await ref.read(proxiesActionProvider.notifier).updateGroups();
       await ref.read(providersProvider.notifier).syncProviders();
     }
@@ -166,10 +166,7 @@ class CoreAction extends _$CoreAction {
   }
 
   Future<void> reportNetworkChange() async {
-    if (_core.isConcord ||
-        ref.read(coreStatusProvider) != CoreStatus.connected) {
-      return;
-    }
+    if (ref.read(coreStatusProvider) != CoreStatus.connected) return;
     try {
       await _core.reportNetworkChange();
     } catch (error) {

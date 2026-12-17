@@ -110,6 +110,20 @@ final class SocketConcordTransport implements ConcordFrameTransport {
   }
 }
 
+abstract interface class ConcordStreamRpc {
+  Future<Map<String, Object?>> call(
+    String method, [
+    Map<String, Object?> params,
+    Duration timeout,
+  ]);
+
+  Future<ConcordSubscription> subscribe(
+    String method, {
+    Map<String, Object?> params,
+    int credit,
+  });
+}
+
 final class ConcordSubscription {
   final int requestId;
   final int sub;
@@ -120,11 +134,11 @@ final class ConcordSubscription {
   final Future<void> Function(int requestId, int sub) _sendCancel;
   bool _closed = false;
 
-  ConcordSubscription._({
+  ConcordSubscription({
     required this.requestId,
     required this.sub,
     required this.snapshot,
-    required bool autoCredit,
+    bool autoCredit = true,
     required Future<void> Function(int sub, int n) sendCredit,
     required Future<void> Function(int requestId, int sub) sendCancel,
   }) : _autoCredit = autoCredit,
@@ -156,7 +170,7 @@ final class ConcordSubscription {
     }
   }
 
-  void _deliver(ConcordStreamBatch batch) {
+  void deliver(ConcordStreamBatch batch) {
     if (_closed) {
       return;
     }
@@ -171,7 +185,7 @@ final class ConcordSubscription {
     }
   }
 
-  void _closeRemote() {
+  void closeRemote() {
     if (_closed) {
       return;
     }
@@ -180,7 +194,7 @@ final class ConcordSubscription {
   }
 }
 
-final class ConcordRpcClient {
+final class ConcordRpcClient implements ConcordStreamRpc {
   final ConcordFrameTransport _transport;
   final int maxFrameBytes;
   final void Function(Object? error)? onDisconnect;
@@ -229,6 +243,7 @@ final class ConcordRpcClient {
     unawaited(_readLoop());
   }
 
+  @override
   Future<Map<String, Object?>> call(
     String method, [
     Map<String, Object?> params = const {},
@@ -268,6 +283,7 @@ final class ConcordRpcClient {
     }
   }
 
+  @override
   Future<ConcordSubscription> subscribe(
     String method, {
     Map<String, Object?> params = const {},
@@ -312,7 +328,7 @@ final class ConcordRpcClient {
       if (sub == null) {
         throw const FormatException('Concord stream reply missing sub');
       }
-      final subscription = ConcordSubscription._(
+      final subscription = ConcordSubscription(
         requestId: id,
         sub: sub,
         snapshot: result['snapshot'],
@@ -455,7 +471,7 @@ final class ConcordRpcClient {
     if (resync) {
       _subscriptions.remove(sub);
     }
-    subscription._deliver(
+    subscription.deliver(
       ConcordStreamBatch(
         sub: sub,
         seq: seq,
@@ -478,7 +494,7 @@ final class ConcordRpcClient {
     final subs = Map<int, ConcordSubscription>.of(_subscriptions);
     _subscriptions.clear();
     for (final sub in subs.values) {
-      sub._closeRemote();
+      sub.closeRemote();
     }
   }
 

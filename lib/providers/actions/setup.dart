@@ -474,7 +474,6 @@ class SetupAction extends _$SetupAction {
 
   @protected
   void resetCoreTraffic() {
-    if (_core.isConcord) return;
     _core.resetTraffic();
   }
 
@@ -617,9 +616,7 @@ class SetupAction extends _$SetupAction {
         preloadInvoke: preloadInvoke,
         onUpdated: () async {
           await ref.read(proxiesActionProvider.notifier).updateGroups();
-          if (!_core.isConcord) {
-            await ref.read(providersProvider.notifier).syncProviders();
-          }
+          await ref.read(providersProvider.notifier).syncProviders();
         },
       );
     });

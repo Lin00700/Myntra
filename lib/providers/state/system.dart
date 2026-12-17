@@ -42,9 +42,15 @@ CoreOptions coreOptions(Ref ref) {
 @riverpod
 ({PatchClashConfig patchConfig, bool appendSystemDns, bool bypassPrivateRoute})
 setupPatch(Ref ref) {
+  final isConcord = ref.watch(coreHandlerProvider).isConcord;
   return (
     patchConfig: ref.watch(
-      patchClashConfigProvider.select((state) => state.setupOnly),
+      patchClashConfigProvider.select(
+        // Concord takes a routing change as new rules, not as a live patch.
+        (state) => isConcord && state.mode == Mode.rule
+            ? state.setupOnly.copyWith(mode: Mode.rule)
+            : state.setupOnly,
+      ),
     ),
     appendSystemDns: ref.watch(
       networkSettingProvider.select((state) => state.appendSystemDns),
