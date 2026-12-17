@@ -146,6 +146,26 @@ extension type CoreController._(CoreHandlerInterface _interface)
     await (_interface.setupConfig(params), preloadInvoke()).wait;
   }
 
+  Stream<Object?>? concordProxyChanges() => switch (_interface) {
+    final ConcordService concord => concord.proxyChanges(),
+    _ => null,
+  };
+
+  Future<Map<String, String>?> concordProfileSelections(int id) async {
+    if (_interface case final ConcordService concord) {
+      return concord.profileSelections(await appPath.getProfilePath('$id'));
+    }
+    return null;
+  }
+
+  Future<ChangeProxyResult> selectConcordProfileProxy(
+    int id,
+    ChangeProxyParams params,
+  ) async => (_interface as ConcordService).selectProfileProxy(
+    await appPath.getProfilePath('$id'),
+    params,
+  );
+
   Future<List<Group>> getProxiesGroups({
     required ProxiesSortType sortType,
     required DelayMap delayMap,
@@ -167,7 +187,7 @@ extension type CoreController._(CoreHandlerInterface _interface)
   Future<Map<String, dynamic>> readConfig(int id) async {
     final path = await appPath.getProfilePath(id.toString());
     final data = await _interface.readConfig(path);
-    data['rules'] = data['rule'];
+    if (!isConcord) data['rules'] = data['rule'];
     data.remove('rule');
     return data;
   }
@@ -179,7 +199,8 @@ extension type CoreController._(CoreHandlerInterface _interface)
   }
 
   Future<String> buildProfile(SetupBase base) async {
-    return readSpilledText(await _interface.buildProfile(base));
+    final result = await _interface.buildProfile(base);
+    return isConcord ? result : readSpilledText(result);
   }
 
   Future<String?> getProfileMatchTarget(int id) async {
