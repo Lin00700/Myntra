@@ -1,0 +1,193 @@
+name: Concord
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - .github/workflows/concord.yaml
+      - concord
+      - lib/common/path.dart
+      - lib/core/**
+      - lib/main_concord.dart
+      - macos/**
+      - services/helper/**
+      - tool/concord*
+      - tool/e2e/**
+      - tool/src/package/**
+      - windows/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+  GO_VERSION: '1.27.1'
+
+jobs:
+  linux:
+    name: Live Core on Linux
+    if: &checks github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev
+          rustup toolchain install 1.100.0 --profile minimal
+      - run: flutter pub get
+      - run: make concord-test
+
+  macos:
+    name: End to end on macOS
+    if: *checks
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app || sudo xcode-select -s /Applications/Xcode_26.2.app
+          rustup toolchain install 1.100.0 --profile minimal
+      - run: flutter pub get
+      - run: make concord-macos-test
+      - run: make concord-test
+      - name: Build the end-to-end app
+        run: make concord-macos CONCORD_TARGET=tool/e2e/main_concord.dart
+      - name: Guard real runs
+        timeout-minutes: 12
+        env:
+          CONCORD_E2E_LOG: ${{ runner.temp }}/concord-e2e.log
+        run: |
+          cat > "$RUNNER_TEMP/open-network.sh" <<'EOF'
+          helper='/Library/Application Support/Myntra Concord/MyntraConcordHelper'
+          sudo pkill -9 -x concord
+          sudo "$helper" --strict-off
+          sudo "$helper" --release-kill-switch
+          sudo "$helper" uninstall
+          EOF
+          nohup sh -c "sleep 600; sh '$RUNNER_TEMP/open-network.sh'" > /dev/null 2>&1 &
+          app='build/macos/Build/Products/Debug/Myntra Concord Dev.app/Contents/MacOS'
+          sudo "$app/MyntraConcordHelper" install --owner-uid "$(id -u)"
+          "$app/Myntra Concord Dev"
+      - name: Open the network and show the log
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/open-network.sh" ] || exit 0
+          sh "$RUNNER_TEMP/open-network.sh" || true
+          cat "$RUNNER_TEMP/concord-e2e.log"
+
+  windows:
+    name: End to end on Windows
+    if: *checks
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+      - name: Install build tools
+        run: |
+          choco install nasm unzip --yes --no-progress
+          Add-Content $env:GITHUB_PATH 'C:\Program Files\NASM'
+          Add-Content $env:GITHUB_PATH 'C:\ProgramData\chocolatey\bin'
+          rustup toolchain install 1.100.0 --profile minimal
+          git config --global core.longpaths true
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: flutter pub get
+      - name: Fetch crates
+        run: |
+          cargo fetch --locked --manifest-path concord/Cargo.toml
+          cargo fetch --locked --manifest-path services/helper/Cargo.toml
+          cargo fetch --locked --manifest-path plugins/rust_api/rust/Cargo.toml
+      - name: Build the app and exercise its Core
+        run: .\tool\concord_windows.ps1 -SmokeTest
+      - name: Build the end-to-end app
+        run: .\tool\concord_windows.ps1 -Target tool/e2e/main_concord.dart
+      - name: Guard real runs
+        timeout-minutes: 12
+        env:
+          CONCORD_E2E_LOG: ${{ runner.temp }}\concord-e2e.log
+        run: |
+          $app = "$env:ProgramFiles\Myntra Concord"
+          Copy-Item build/concord-dev/windows/x64/concord/runner/Debug $app -Recurse
+          Rename-Item "$app\Myntra.exe" 'Myntra Concord.exe'
+          @'
+          $helper = "$env:ProgramFiles\Myntra Concord\MyntraConcordHelper.exe"
+          taskkill.exe /F /IM concord.exe
+          & $helper --strict-off
+          & $helper --release-kill-switch
+          & $helper uninstall
+          exit 0
+          '@ | Set-Content "$env:RUNNER_TEMP\open-network.ps1"
+          Start-Process pwsh -WindowStyle Hidden -ArgumentList '-Command',
+            "Start-Sleep 600; & '$env:RUNNER_TEMP\open-network.ps1'"
+          $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          & "$app\MyntraConcordHelper.exe" install --owner-sid $sid
+          if ($LASTEXITCODE -ne 0) { throw 'The Helper was not installed.' }
+          $run = Start-Process "$app\Myntra Concord.exe" -PassThru
+          $null = $run.Handle
+          if (-not $run.WaitForExit(600000)) { $run.Kill(); throw 'The run did not end.' }
+          if ($run.ExitCode -ne 0) { throw "The run exited with $($run.ExitCode)." }
+      - name: Open the network and show the log
+        if: always()
+        run: |
+          if (-not (Test-Path "$env:RUNNER_TEMP\open-network.ps1")) { exit 0 }
+          & "$env:RUNNER_TEMP\open-network.ps1"
+          Get-Content "$env:RUNNER_TEMP\concord-e2e.log"
+
+  windows-installer:
+    name: Windows installer
+    if: *checks
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+      - name: Install build tools
+        run: |
+          choco install innosetup nasm unzip --yes --no-progress
+          printf '%s\n' 'C:/ProgramData/chocolatey/bin' 'C:\Program Files\NASM' >> "$GITHUB_PATH"
+          rustup toolchain install 1.100.0 --profile minimal
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: flutter pub get
+      - name: Build the packages
+        run: dart tool/package.dart windows --concord --arch amd64 --tag concord-v0.0.1-pre.1 --env pre
+      - name: Install, update and remove
+        run: |
+          setup=(dist/*-setup.exe)
+          dart tool/package.dart verify-concord-installer "${setup[0]}"

@@ -170,6 +170,8 @@ run: ## Run a safe mode debug build, the only kind allowed on a shared host; DEV
 CONCORD_MACOS_NAME := Myntra Concord Dev
 CONCORD_MACOS_APP := build/macos/Build/Products/Debug/$(CONCORD_MACOS_NAME).app
 
+CONCORD_TARGET ?= lib/main_concord.dart
+
 concord-core: ## Build the pinned Concord desktop core for local validation
 	cd concord && CARGO_PROFILE_DEV_DEBUG=0 cargo +1.100.0 build --locked -p concord-desktop
 
@@ -184,7 +186,7 @@ concord-linux: concord-core ## Build the standalone Linux debug bundle
 
 concord-macos: concord-core concord-helper ## Build the standalone macOS debug app
 	XCODE_XCCONFIG_FILE="$(CURDIR)/macos/Runner/Configs/Concord.xcconfig" \
-		flutter build macos --debug --dart-define=SAFE_MODE=true -t lib/main_concord.dart
+		flutter build macos --debug --dart-define=SAFE_MODE=true -t $(CONCORD_TARGET)
 
 concord-macos-test: concord-macos ## Verify the macOS app bundle and run its loopback check
 	test "$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$(CONCORD_MACOS_APP)/Contents/Info.plist")" = io.github.link2theworld.myntra.concord.dev

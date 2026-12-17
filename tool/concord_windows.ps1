@@ -9,6 +9,8 @@ cached, with Visual Studio C++ tools, CMake and LLVM on the host. Upstream
 also requires NASM on x64, or clang-cl and Ninja on ARM64.
 .PARAMETER SmokeTest
 Exercise the packaged Concord executable against loopback-only fixtures.
+.PARAMETER Target
+The Dart entry point, which CMake takes only under the name main_concord.dart.
 .EXAMPLE
 .\tool\concord_windows.ps1 -SmokeTest
 #>
@@ -16,6 +18,7 @@ Exercise the packaged Concord executable against loopback-only fixtures.
 param(
     [switch]$SmokeTest,
     [switch]$Release,
+    [string]$Target = 'lib/main_concord.dart',
     [string]$BuildName,
     [string]$BuildNumber
 )
@@ -43,10 +46,10 @@ foreach ($program in @('git', 'rustup', 'flutter')) {
 
 $root = Split-Path -Parent $PSScriptRoot
 $concord = Join-Path $root 'concord'
-$target = Join-Path $concord 'target'
+$concordTarget = Join-Path $concord 'target'
 $buildDir = if ($Release) { 'build/concord-release' } else { 'build/concord-dev' }
 $configuration = if ($Release) { 'Release' } else { 'Debug' }
-$exe = Join-Path $target "$triple/$($configuration.ToLowerInvariant())/concord.exe"
+$exe = Join-Path $concordTarget "$triple/$($configuration.ToLowerInvariant())/concord.exe"
 $helperTarget = Join-Path $root 'build/concord-helper'
 $helper = Join-Path $helperTarget "$triple/$($configuration.ToLowerInvariant())/helper.exe"
 $bundle = Join-Path $root "$buildDir/windows/$arch/concord/runner/$configuration"
@@ -70,7 +73,7 @@ try {
     Push-Location $concord
     try {
         $cargoArgs = @('run', '1.100.0', 'cargo', 'build', '--locked',
-            '-p', 'concord-desktop', '--target', $triple, '--target-dir', $target)
+            '-p', 'concord-desktop', '--target', $triple, '--target-dir', $concordTarget)
         if ($Release) { $cargoArgs += '--release' }
         Invoke-Checked rustup $cargoArgs
     } finally {
@@ -106,7 +109,7 @@ try {
         $env:MYNTRA_CONCORD_EXE = $exe
         $env:MYNTRA_CONCORD_HELPER = $helper
         $flutterArgs = @('--suppress-analytics', '--no-version-check', 'build', 'windows',
-            '--no-pub', '--flavor=concord', '--target=lib/main_concord.dart')
+            '--no-pub', '--flavor=concord', "--target=$Target")
         if ($Release) {
             $flutterArgs += @('--release', '--dart-define-from-file=env.json',
                 "--build-name=$BuildName", "--build-number=$BuildNumber")

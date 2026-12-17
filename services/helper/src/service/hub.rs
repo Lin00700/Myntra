@@ -687,7 +687,10 @@ fn stop_core(stop_params: StopParams) -> warp::reply::Response {
 
 /// Only the Windows service updates; elsewhere `/update` answers as an
 /// endpoint this Helper does not have.
-#[cfg_attr(not(feature = "windows-service"), allow(dead_code))]
+#[cfg_attr(
+    any(not(feature = "windows-service"), concord_edition),
+    allow(dead_code)
+)]
 pub(super) fn register_update_host(host: Box<dyn UpdateHost>) {
     let _ = UPDATE_HOST.set(host);
 }
