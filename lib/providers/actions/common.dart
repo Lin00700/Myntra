@@ -290,6 +290,7 @@ class CommonAction extends _$CommonAction {
   }
 
   Future<void> setProtectionPaused(bool paused) async {
+    if (_core.isConcord) return;
     if (!paused) {
       await ref.read(setupActionProvider.notifier).resumeProtection();
       if (!ref.read(isStartProvider)) toggleRunning();
