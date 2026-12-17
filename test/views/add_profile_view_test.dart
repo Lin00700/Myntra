@@ -140,6 +140,19 @@ void main() {
     expect(tester.takeException(), null);
   });
 
+  testWidgets('Concord shows when the QR image reader is unavailable', (
+    tester,
+  ) async {
+    final container = _containerFor(tester, concord: true);
+    await _openMenu(tester, container);
+    expect(
+      find.text(currentAppLocalizations.serviceUnavailable),
+      Platform.isWindows || Platform.isLinux ? findsOneWidget : findsNothing,
+    );
+    expect(find.text(currentAppLocalizations.file), findsOneWidget);
+    expect(find.text(currentAppLocalizations.link), findsOneWidget);
+  });
+
   testWidgets('the link entry opens the add-server sheet', (tester) async {
     final container = _containerFor(tester);
 

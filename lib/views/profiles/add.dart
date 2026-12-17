@@ -73,6 +73,9 @@ class AddProfileMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
+    final qrUnsupported =
+        ref.watch(coreHandlerProvider).isConcord &&
+        (system.isWindows || system.isLinux);
     return PopupAnchor(
       targetBuilder: builder,
       popupBuilder: (_) => PopupMenu(
@@ -80,7 +83,10 @@ class AddProfileMenu extends ConsumerWidget {
           PopupMenuItem(
             glyph: AppGlyphs.qrCode,
             label: appLocalizations.qrcode,
-            onPressed: () => _toScan(context, ref),
+            subtitle: qrUnsupported
+                ? appLocalizations.serviceUnavailable
+                : null,
+            onPressed: qrUnsupported ? null : () => _toScan(context, ref),
           ),
           PopupMenuItem(
             glyph: AppGlyphs.importFile,

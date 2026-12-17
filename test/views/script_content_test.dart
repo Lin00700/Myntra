@@ -1,4 +1,5 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -31,6 +32,7 @@ void main() {
   ProviderContainer buildContainer({
     required List<Script> scripts,
     int? selectedScriptId,
+    bool concord = false,
   }) {
     final profile = Profile.normal(
       label: 'p',
@@ -40,6 +42,10 @@ void main() {
         profilesProvider.overrideWith(() => TestProfiles([profile])),
         currentProfileIdProvider.overrideWithBuild((_, _) => _profileId),
         scriptsProvider.overrideWith(() => TestScripts(scripts)),
+        if (concord)
+          coreHandlerProvider.overrideWithValue(
+            CoreController.concord('concord'),
+          ),
       ],
     );
     addTearDown(built.dispose);
@@ -85,6 +91,24 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Concord can remove but cannot attach or edit scripts', (
+    tester,
+  ) async {
+    container = buildContainer(
+      scripts: [_script(10, 'alpha')],
+      selectedScriptId: 10,
+      concord: true,
+    );
+    await pumpScriptContent(tester);
+    final l = currentAppLocalizations;
+    expect(find.text(l.editorUnavailable), findsOneWidget);
+    expect(find.text(l.extendScript), findsNothing);
+    expect(find.text(l.goToConfigureScript), findsNothing);
+    await tester.tap(find.text(l.none));
+    await tester.pumpAndSettle();
+    expect(selectedScriptId(), isNull);
   });
 
   testWidgets('the configure row opens the scripts', (tester) async {

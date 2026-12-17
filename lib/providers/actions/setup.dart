@@ -793,8 +793,7 @@ class SetupAction extends _$SetupAction {
     SetupState state,
     PatchClashConfig patchConfig,
   ) async {
-    if (state.profileType == ProfileType.custom ||
-        (await state.script?.content)?.isNotEmpty == true) {
+    if (state.profileType == ProfileType.custom || state.script != null) {
       throw const CoreMethodException(
         code: 'unsupported_profile',
         message: 'Concord requires a saved YAML profile without an app script',
