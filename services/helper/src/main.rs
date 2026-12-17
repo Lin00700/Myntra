@@ -9,6 +9,7 @@ use crate::service::hub::run_service;
 )))]
 use tokio::runtime::Runtime;
 
+mod killswitch;
 mod service;
 
 #[cfg(all(feature = "windows-service", target_os = "windows"))]
