@@ -519,7 +519,7 @@ void main() {
       await bridge.invokeMethod(CoreMethod.routeWatch, true);
       await bridge.invokeMethod(CoreMethod.routeCheck, {
         'routes': [
-          {'host': 'example.com', 'port': 443},
+          ['Proxy', 'NodeA'],
         ],
       });
       await bridge.invokeMethod(CoreMethod.probeOutboundIp, {
