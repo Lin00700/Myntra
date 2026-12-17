@@ -21,11 +21,17 @@ const ACCEPT_RETRY_DELAY: Duration = Duration::from_secs(1);
 pub(super) struct AuthorizedIncoming {
     listener: UnixListener,
     owner_uid: u32,
+    admit: fn(&UnixStream) -> bool,
     retry: Option<Pin<Box<Sleep>>>,
 }
 
 impl AuthorizedIncoming {
-    pub(super) fn bind(path: &Path, mode: u32, owner_uid: u32) -> Result<Self> {
+    pub(super) fn bind(
+        path: &Path,
+        mode: u32,
+        owner_uid: u32,
+        admit: fn(&UnixStream) -> bool,
+    ) -> Result<Self> {
         if path.exists() {
             fs::remove_file(path).with_context(|| format!("remove stale {}", path.display()))?;
         }
@@ -36,13 +42,14 @@ impl AuthorizedIncoming {
         Ok(Self {
             listener,
             owner_uid,
+            admit,
             retry: None,
         })
     }
 }
 
-fn is_authorized_peer(stream: &UnixStream, owner_uid: u32) -> bool {
-    matches!(stream.peer_cred(), Ok(credentials) if credentials.uid() == owner_uid)
+fn is_authorized_peer(stream: &UnixStream, owner_uid: u32, admit: fn(&UnixStream) -> bool) -> bool {
+    matches!(stream.peer_cred(), Ok(credentials) if credentials.uid() == owner_uid) && admit(stream)
 }
 
 impl Stream for AuthorizedIncoming {
@@ -63,7 +70,7 @@ impl Stream for AuthorizedIncoming {
             }
             match self.listener.poll_accept(context) {
                 Poll::Ready(Ok((stream, _))) => {
-                    if is_authorized_peer(&stream, self.owner_uid) {
+                    if is_authorized_peer(&stream, self.owner_uid, self.admit) {
                         return Poll::Ready(Some(Ok(stream)));
                     }
                 }
@@ -86,7 +93,8 @@ mod tests {
         let (stream, _other) = UnixStream::pair().unwrap();
         let uid = stream.peer_cred().unwrap().uid();
 
-        assert!(is_authorized_peer(&stream, uid));
-        assert!(!is_authorized_peer(&stream, uid.wrapping_add(1)));
+        assert!(is_authorized_peer(&stream, uid, |_| true));
+        assert!(!is_authorized_peer(&stream, uid.wrapping_add(1), |_| true));
+        assert!(!is_authorized_peer(&stream, uid, |_| false));
     }
 }

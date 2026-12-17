@@ -646,9 +646,10 @@ Concord has no block of its own, so on Windows and macOS its edition's Helper ke
 - `lockConcordNetwork` is `lockdownRaw` for Concord: it overrides the profile's TUN and DNS, turns IPv6 off and drops
   the keys that open another way in or out.
 - Without a ready Helper the edition stays a local proxy and Home does not claim protection.
-- Known gap: the macOS Helper admits any process of the account that installed it. Such a process can open a block that
-  is not strict, or start the Core with a config of its own, which leaves as root even in strict mode. Windows checks
-  the caller's program as well. Closing it on macOS takes a Developer ID signature the Helper can check the app by.
+- The macOS Helper answers only the app it was installed from, by the program the kernel names for the caller, as the
+  standard edition's Core does; the Windows Helper checks the caller's image the same way. Known gap: a program of that
+  account that can rewrite the app or load code into it still gets in. Closing that takes a Developer ID signature the
+  Helper can check the app by.
 
 ## Core Protocol And Event Delivery
 

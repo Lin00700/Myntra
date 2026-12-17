@@ -296,7 +296,8 @@ fn run_service() -> Result<()> {
                 _ = interrupt.recv() => {}
             }
         };
-        let incoming = AuthorizedIncoming::bind(Path::new(SOCKET_PATH), SOCKET_MODE, owner.uid)?;
+        let incoming =
+            AuthorizedIncoming::bind(Path::new(SOCKET_PATH), SOCKET_MODE, owner.uid, |_| true)?;
         warp::serve(routes())
             .serve_incoming_with_graceful_shutdown(incoming, shutdown)
             .await;
