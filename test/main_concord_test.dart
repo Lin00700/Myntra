@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/core/desktop/concord.dart';
+import 'package:fl_clash/core/desktop/concord_diagnostics.dart';
 import 'package:fl_clash/main_concord.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/connection/concord_connection.dart';
@@ -22,6 +23,8 @@ class _Profile implements ConcordProfile {
   Completer<void>? closeGate;
   @override
   Future<int> get exitCode => exit.future;
+  @override
+  ConcordTelemetryBridge? get telemetry => null;
 
   @override
   Future<void> select(String name) async {
