@@ -45,6 +45,10 @@ windows-sys = { version = "0.52.0", features = [
 libc = "0.2"
 tokio-stream = { version = "0.1", default-features = false }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+tokio-stream = { version = "0.1", default-features = false, features = ["net"] }
+
 [profile.release]
 panic = "abort"
 codegen-units = 1

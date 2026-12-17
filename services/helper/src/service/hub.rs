@@ -893,12 +893,11 @@ enum GuardRequest {
 }
 
 impl GuardRequest {
-    fn execute(self) -> io::Result<killswitch::GuardStatus> {
-        // Only the peer-authenticated Windows service may touch machine policy.
-        if !cfg!(all(target_os = "windows", feature = "windows-service")) {
+    fn execute(self, authorized_transport: bool) -> io::Result<killswitch::GuardStatus> {
+        if !authorized_transport {
             return Err(Error::new(
                 io::ErrorKind::Unsupported,
-                "the guard requires the Windows helper service",
+                "the guard requires an authenticated desktop helper service",
             ));
         }
         match self {
@@ -920,8 +919,11 @@ impl GuardRequest {
     }
 }
 
-async fn guard_request(request: GuardRequest) -> Result<warp::reply::Response, Infallible> {
-    let result = tokio::task::spawn_blocking(|| request.execute())
+async fn guard_request(
+    request: GuardRequest,
+    authorized_transport: bool,
+) -> Result<warp::reply::Response, Infallible> {
+    let result = tokio::task::spawn_blocking(move || request.execute(authorized_transport))
         .await
         .map_err(Error::other)
         .and_then(|result| result);
@@ -939,7 +941,9 @@ async fn guard_request(request: GuardRequest) -> Result<warp::reply::Response, I
     })
 }
 
-fn guard_routes() -> impl Filter<Extract = (warp::reply::Response,), Error = Rejection> + Clone {
+fn guard_routes(
+    authorized_transport: bool,
+) -> impl Filter<Extract = (warp::reply::Response,), Error = Rejection> + Clone {
     let status = warp::path!("status")
         .and(warp::get())
         .map(|| GuardRequest::Status);
@@ -979,11 +983,11 @@ fn guard_routes() -> impl Filter<Extract = (warp::reply::Response,), Error = Rej
                 .or(repair)
                 .unify(),
         )
-        .and_then(guard_request)
+        .and_then(move |request| guard_request(request, authorized_transport))
 }
 
-pub(super) fn routes() -> impl Filter<Extract = (impl Reply,), Error = Infallible> + Clone {
-    let native_client = warp::header::optional::<String>("origin")
+fn native_client() -> impl Filter<Extract = (), Error = Rejection> + Clone {
+    warp::header::optional::<String>("origin")
         .and(warp::header::optional::<String>("host"))
         .and_then(|origin: Option<String>, host: Option<String>| async move {
             let local_host = host.is_none_or(|host| {
@@ -999,7 +1003,10 @@ pub(super) fn routes() -> impl Filter<Extract = (impl Reply,), Error = Infallibl
             }
             Ok(())
         })
-        .untuple_one();
+        .untuple_one()
+}
+
+pub(super) fn routes() -> impl Filter<Extract = (impl Reply,), Error = Infallible> + Clone {
     // Matching the path before the method keeps an unknown path rejecting as
     // "not found" instead of the method mismatch another endpoint reports.
     let api_ping = warp::path("ping")
@@ -1039,7 +1046,7 @@ pub(super) fn routes() -> impl Filter<Extract = (impl Reply,), Error = Infallibl
         .and(warp::body::json())
         .and_then(update_request);
 
-    native_client
+    native_client()
         .and(
             api_ping
                 .or(api_start)
@@ -1047,7 +1054,10 @@ pub(super) fn routes() -> impl Filter<Extract = (impl Reply,), Error = Infallibl
                 .or(api_logs)
                 .or(api_update_status)
                 .or(api_update)
-                .or(guard_routes()),
+                .or(guard_routes(cfg!(all(
+                    target_os = "windows",
+                    feature = "windows-service"
+                )))),
         )
         .recover(handle_rejection)
 }
@@ -1074,6 +1084,53 @@ pub(super) fn release_managed_core_on_shutdown() {
 ))]
 pub async fn run_service() -> anyhow::Result<()> {
     run_service_until(pending(), || Ok(())).await
+}
+
+#[cfg(target_os = "macos")]
+pub async fn run_macos_guard_service() -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    use tokio::net::UnixListener;
+    use tokio::signal::unix::{signal, SignalKind};
+    use tokio_stream::{wrappers::UnixListenerStream, StreamExt};
+
+    const SOCKET: &str = "/var/run/myntra-guard.sock";
+    if unsafe { libc::getuid() } != 0 || unsafe { libc::geteuid() } != 0 {
+        anyhow::bail!("the macOS guard service must be started by root");
+    }
+    ensure_core_sha256_configured()?;
+    let mut terminate = signal(SignalKind::terminate())?;
+    let listener = UnixListener::bind(SOCKET)?;
+    struct BoundSocket;
+    impl Drop for BoundSocket {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(SOCKET);
+        }
+    }
+    let _socket = BoundSocket;
+    std::fs::set_permissions(SOCKET, std::fs::Permissions::from_mode(0o600))?;
+    let incoming = UnixListenerStream::new(listener).filter_map(|stream| match stream {
+        Ok(stream)
+            if stream
+                .peer_cred()
+                .is_ok_and(|credentials| credentials.uid() == 0) =>
+        {
+            Some(Ok(stream))
+        }
+        Ok(_) => None,
+        Err(error) => Some(Err(error)),
+    });
+    let routes = native_client()
+        .and(guard_routes(true))
+        .recover(handle_rejection);
+    warp::serve(routes)
+        .serve_incoming_with_graceful_shutdown(incoming, async move {
+            tokio::select! {
+                _ = terminate.recv() => {},
+                _ = tokio::signal::ctrl_c() => {},
+            }
+        })
+        .await;
+    Ok(())
 }
 
 #[cfg(not(any(
