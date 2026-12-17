@@ -441,7 +441,7 @@ class RoutingSwitch extends ConsumerWidget {
       label: appLocalizations.routing,
       child: SkySegmented<Mode>(
         values: _modes,
-        selected: mode == Mode.rule ? Mode.rule : Mode.global,
+        selected: mode,
         labelOf: (mode) => routingLabel(appLocalizations, mode),
         onChanged: (mode) =>
             ref.read(setupActionProvider.notifier).changeMode(mode),

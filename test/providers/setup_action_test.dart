@@ -2666,6 +2666,39 @@ void main() {
     });
 
     test(
+      'Concord clears previous groups when a saved profile cannot build',
+      () async {
+        final core = CoreController.concord('concord');
+        addTearDown(core.close);
+        final scoped = ProviderContainer(
+          overrides: [
+            coreHandlerProvider.overrideWithValue(core),
+            setupStateProvider.overrideWith(
+              (_, _) => throw StateError('broken'),
+            ),
+            setupActionProvider.overrideWith(_RealSetupAction.new),
+          ],
+        );
+        addTearDown(scoped.dispose);
+        scoped.read(groupsProvider.notifier).value = [
+          const Group(
+            name: 'Myntra',
+            type: GroupType.Selector,
+            all: [],
+            now: '',
+          ),
+        ];
+        expect(
+          await scoped
+              .read(setupActionProvider.notifier)
+              .applyProfile(force: true),
+          isFalse,
+        );
+        expect(scoped.read(groupsProvider), isEmpty);
+      },
+    );
+
+    test(
       'a rejected setupConfig without a handoff reports failure, not success',
       () async {
         final core = _MockCoreHandlerInterface();

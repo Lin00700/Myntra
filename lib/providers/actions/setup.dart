@@ -1263,6 +1263,7 @@ class SetupAction extends _$SetupAction {
               await _core.stopListener();
             } finally {
               _setLocalRunning(false);
+              ref.read(groupsProvider.notifier).value = [];
             }
             setupFailed = true;
             return;
@@ -1300,6 +1301,7 @@ class SetupAction extends _$SetupAction {
         } catch (e, s) {
           if (_core.isConcord && _core.concordMixedPort == null) {
             _setLocalRunning(false);
+            ref.read(groupsProvider.notifier).value = [];
           }
           setupFailed = true;
           if (preloadInvoke != null) {
