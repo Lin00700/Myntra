@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:fl_clash/core/desktop/concord_rpc.dart';
+import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
 import 'package:fl_clash/core/desktop/lifecycle.dart';
 import 'package:fl_clash/core/desktop/model.dart';
