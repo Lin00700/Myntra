@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:async/async.dart';
 import 'package:fl_clash/core/desktop/ipc_auth.dart';
 import 'package:fl_clash/core/desktop/launcher.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:flutter/foundation.dart';
 
 import 'china_geodata.dart';
 import 'models_adapter.dart';
@@ -83,6 +83,12 @@ final class ConcordPolicySession {
     Directory? geodataSourceDir,
     Map<String, String> selectedGroups = const {},
     bool enableDns = false,
+    @visibleForTesting
+    Future<({CoreProcessLease lease, Future<int> exitCode})> Function(
+      int port,
+      String token,
+    )?
+    processLauncher,
   }) async {
     final home = await Directory.systemTemp.createTemp('myntra-concord-');
     CoreProcessLease? lease;
@@ -123,19 +129,27 @@ final class ConcordPolicySession {
       final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       try {
         final token = createCoreSessionId();
-        final process = await Process.start(executable, ['${listener.port}']);
-        lease = DirectCoreLease(sessionId: token, process: process);
-        unawaited(process.stdout.drain<void>());
-        unawaited(process.stderr.drain<void>());
-        process.stdin.writeln(token);
-        await process.stdin.close().timeout(_rpcTimeout);
+        final Future<int> exitCodeFuture;
+        if (processLauncher != null) {
+          final launched = await processLauncher(listener.port, token);
+          lease = launched.lease;
+          exitCodeFuture = launched.exitCode;
+        } else {
+          final process = await Process.start(executable, ['${listener.port}']);
+          lease = DirectCoreLease(sessionId: token, process: process);
+          unawaited(process.stdout.drain<void>());
+          unawaited(process.stderr.drain<void>());
+          process.stdin.writeln(token);
+          await process.stdin.close().timeout(_rpcTimeout);
+          exitCodeFuture = process.exitCode;
+        }
         socket = await listener.first.timeout(_rpcTimeout);
 
         final session = ConcordPolicySession._(
           socket: socket,
           home: home,
           lease: lease,
-          exitCode: process.exitCode,
+          exitCode: exitCodeFuture,
           mixedPort: port,
           sourceYaml: sourceYaml,
           baseOptions: baseOptions,
