@@ -2,16 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
-import 'package:async/async.dart';
 import 'package:fl_clash/common/yaml.dart';
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' show YamlException;
 
+import 'concord_diagnostics.dart';
 import 'concord_network.dart';
-import 'ipc_auth.dart';
+import 'concord_rpc.dart';
 import 'launcher.dart';
 import 'model.dart';
 
@@ -93,7 +92,9 @@ final class ConcordDesktop {
           (engine['faults'] as List?)?.isNotEmpty == true) {
         throw StateError('Concord could not start its listener');
       }
-      return _Profile(rpc, port, group.nodes, group.selected);
+      final telemetry = ConcordTelemetryBridge(rpc.client);
+      await telemetry.start().timeout(_timeout);
+      return _Profile(rpc, telemetry, port, group.nodes, group.selected);
     } catch (_) {
       await rpc.close();
       rethrow;
@@ -321,12 +322,15 @@ abstract interface class ConcordProfile {
   List<String> get nodes;
   String get selected;
   Future<int> get exitCode;
+  ConcordTelemetryBridge? get telemetry;
   Future<void> select(String name);
   Future<void> close();
 }
 
 final class _Profile implements ConcordProfile {
   final _Session _rpc;
+  @override
+  final ConcordTelemetryBridge telemetry;
   @override
   final int port;
   @override
@@ -337,7 +341,7 @@ final class _Profile implements ConcordProfile {
   Future<int> get exitCode => _rpc.exitCode;
   bool _selecting = false;
 
-  _Profile(this._rpc, this.port, this.nodes, this.selected);
+  _Profile(this._rpc, this.telemetry, this.port, this.nodes, this.selected);
 
   @override
   Future<void> select(String name) async {
@@ -363,43 +367,41 @@ final class _Profile implements ConcordProfile {
   }
 
   @override
-  Future<void> close() => _rpc.close();
+  Future<void> close() async {
+    await telemetry.close();
+    await _rpc.close();
+  }
 }
 
 final class _Session {
-  final Socket socket;
+  final ConcordRpcClient client;
   final Directory home;
   final CoreProcessLease lease;
   final Future<int> exitCode;
-  final ChunkedStreamReader<int> input;
-  int _id = 0;
   Future<void>? _closing;
 
-  _Session(this.socket, this.home, this.lease, this.exitCode)
-    : input = ChunkedStreamReader<int>(socket);
+  _Session(Socket socket, this.home, this.lease, this.exitCode)
+    : client = ConcordRpcClient.socket(socket);
 
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
-    socket.destroy();
     try {
-      await input.cancel();
+      await client.close();
     } finally {
       await _release(home, lease);
     }
   }
 
   Future<void> connect(String token) async {
-    final auth = IpcHandshake(token);
-    await _send(auth.receive(await _read(16))!);
-    auth.receive(await _read(32));
+    await client.authenticate(token);
     if ((await hello())['protocol'] != 1) {
       throw const FormatException('Unsupported Concord protocol');
     }
     await _call('core.init', {'home': home.path});
   }
 
-  Future<Map<String, dynamic>> hello() => _call('core.hello', {
+  Future<Map<String, Object?>> hello() => _call('core.hello', {
     'protocol': {'min': 1, 'max': 1},
     'client': {'name': 'Myntra', 'version': 'developer'},
   }).timeout(_timeout);
@@ -438,51 +440,8 @@ final class _Session {
     await _call(method, {}).timeout(_timeout);
   }
 
-  Future<Map<String, dynamic>> _call(
+  Future<Map<String, Object?>> _call(
     String method,
-    Map<String, Object> params,
-  ) async {
-    final id = ++_id;
-    await _send(
-      utf8.encode(
-        jsonEncode({
-          'jsonrpc': '2.0',
-          'id': id,
-          'method': method,
-          'params': params,
-        }),
-      ),
-    );
-    final reply = jsonDecode(utf8.decode(await _read(1 << 20))) as Map;
-    if (reply['jsonrpc'] != '2.0' || reply['id'] != id) {
-      throw const FormatException('Unexpected Concord response');
-    }
-    if (reply.containsKey('error')) {
-      throw StateError('Concord rejected $method');
-    }
-    return reply['result'] as Map<String, dynamic>;
-  }
-
-  Future<void> _send(List<int> body) {
-    final header = ByteData(4)..setUint32(0, body.length, Endian.little);
-    socket.add(header.buffer.asUint8List());
-    socket.add(body);
-    return socket.flush();
-  }
-
-  Future<Uint8List> _read(int limit) async {
-    final header = await input.readBytes(4);
-    if (header.length != 4) {
-      throw const FormatException('Missing Concord frame header');
-    }
-    final length = ByteData.sublistView(header).getUint32(0, Endian.little);
-    if (length == 0 || length > limit) {
-      throw const FormatException('Invalid Concord frame length');
-    }
-    final body = await input.readBytes(length);
-    if (body.length != length) {
-      throw const FormatException('Truncated Concord frame');
-    }
-    return body;
-  }
+    Map<String, Object?> params,
+  ) => client.call(method, params, _timeout);
 }
