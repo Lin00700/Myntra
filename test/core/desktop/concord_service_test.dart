@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
@@ -9,6 +10,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:path/path.dart' as p;
 
 import 'fakes.dart';
 
@@ -77,6 +79,7 @@ void main() {
         'snapshot': {'state': 'running'},
       },
       'config.validate': {'issues': []},
+      'config.apply': {'warnings': []},
     };
     transport.onSend = (raw) {
       final request = jsonDecode(raw) as ConcordJson;
@@ -140,6 +143,30 @@ void main() {
       service.startEngine(),
       throwsA(_failure('config_not_applied')),
     );
+  });
+
+  test('only a saved profile can switch out of rule mode', () async {
+    final home = await Directory.systemTemp.createTemp('concord-mode-');
+    addTearDown(() => home.delete(recursive: true));
+    await service.initialize(home.path);
+    await service.setupConfig(_setup);
+    await service.updateConfig(_update.copyWith(mode: Mode.direct));
+    expect(params('config.patch')['mode'], 'rule');
+
+    results['profile.build'] = {
+      'text': 'mode: global\nrules: [MATCH,REJECT]\n',
+    };
+    await service.setupConfig(
+      _setup.copyWith(
+        base: SetupBase(
+          path: p.join(home.path, 'profile.yaml'),
+          overlay: 'mode: global',
+        ),
+      ),
+    );
+    expect(params('profile.build')['overlay'], {'mode': 'global'});
+    await service.updateConfig(_update.copyWith(mode: Mode.direct));
+    expect(params('config.patch')['mode'], 'direct');
   });
 
   test('start and live patch surface typed service faults', () async {

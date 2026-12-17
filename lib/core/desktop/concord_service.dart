@@ -361,7 +361,7 @@ final class ConcordService extends CoreHandlerInterface {
         'mixedPort': params.mixedPort,
         'allowLan': params.allowLan,
         'findProcessMode': params.findProcessMode.name,
-        'mode': params.mode.name,
+        'mode': (_profilePath == null ? Mode.rule : params.mode).name,
         'logLevel': params.logLevel.name,
         if (params.ipv6 != null) 'ipv6': params.ipv6,
         if (params.tcpConcurrent != null) 'tcpConcurrent': params.tcpConcurrent,

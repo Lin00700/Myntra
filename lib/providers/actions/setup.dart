@@ -335,7 +335,6 @@ class SetupAction extends _$SetupAction {
 
     try {
       await _startCoreRunning(request);
-      if (_core.isConcord && _isCurrent(request)) _setLocalRunning(true);
     } catch (_) {
       _rollbackRunning(request);
       rethrow;
@@ -828,7 +827,7 @@ class SetupAction extends _$SetupAction {
     overlay.addAll({
       ...inboundConfigOf(patchConfig, authentication: authentication),
       'bind-address': '127.0.0.1',
-      'mode': 'rule',
+      'mode': patchConfig.mode.name,
       'tun': {'enable': false},
       'external-controller': '',
       'external-controller-tls': '',
@@ -1033,7 +1032,6 @@ class SetupAction extends _$SetupAction {
         socksPort: 0,
         redirPort: 0,
         tproxyPort: 0,
-        mode: Mode.rule,
         externalController: ExternalControllerStatus.close,
       );
     }
