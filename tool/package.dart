@@ -3,12 +3,13 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:fl_clash/common/release_asset.dart';
+import 'package:fl_clash/common/release_signature.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import 'src/package/android.dart';
-import 'src/package/context.dart';
 import 'src/package/concord.dart';
+import 'src/package/context.dart';
 import 'src/package/linux.dart';
 import 'src/package/macos.dart';
 import 'src/package/macos_signing.dart';
@@ -388,14 +389,17 @@ Future<int> _merge(List<String> arguments) async {
 }
 
 Future<int> _sign(List<String> arguments) async {
-  if (arguments.length != 1) {
+  final results = _signingArgs.parse(arguments);
+  if (results.rest.length != 1) {
     throw const PackageError('sign takes one merged directory');
   }
   final key = Platform.environment[signingKeyVariable] ?? '';
   if (key.trim().isEmpty) {
     throw const PackageError('$signingKeyVariable is not set');
   }
-  stdout.writeln('wrote ${await signRelease(arguments.single, key)}');
+  stdout.writeln(
+    'wrote ${await signRelease(results.rest.single, key, publicKey: _publicKey(results))}',
+  );
   return 0;
 }
 
@@ -413,25 +417,31 @@ Future<int> _keygen(List<String> arguments) async {
 }
 
 Future<int> _check(List<String> arguments) async {
-  if (arguments.length != 1) {
+  final results = _signingArgs.parse(arguments);
+  if (results.rest.length != 1) {
     throw const PackageError('check takes one merged directory');
   }
   final failures = await releaseContractFailures(
     Directory.current.path,
-    arguments.single,
+    results.rest.single,
+    publicKey: _publicKey(results),
   );
   for (final failure in failures) {
     stderr.writeln(failure);
   }
   if (failures.isNotEmpty) {
     throw PackageError(
-      '${arguments.single} lacks ${failures.length} file(s) the site, '
-      'release notes or in-app updater look up by name',
+      '${results.rest.single} has ${failures.length} release contract failure(s)',
     );
   }
-  stdout.writeln('${arguments.single} serves every name it is looked up by');
+  stdout.writeln('${results.rest.single} serves every name it is looked up by');
   return 0;
 }
+
+final _signingArgs = ArgParser()..addOption('test-public-key');
+
+String _publicKey(ArgResults results) =>
+    results['test-public-key'] as String? ?? updateSigningPublicKey;
 
 Future<void> main(List<String> arguments) async {
   final parser = createPackageArgParser();

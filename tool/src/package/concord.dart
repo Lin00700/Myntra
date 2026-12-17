@@ -123,8 +123,9 @@ void verifyConcordZip(String path) {
       archive.files.map((entry) => entry.name),
       ReleaseOs.windows,
     );
-    if (failures.isNotEmpty)
+    if (failures.isNotEmpty) {
       throw PackageError('$path: ${failures.join('; ')}');
+    }
   } finally {
     input.closeSync();
   }

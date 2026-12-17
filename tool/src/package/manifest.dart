@@ -123,6 +123,14 @@ String releaseVersionIn(String directory) {
   return versions.single;
 }
 
+ReleaseLine releaseLineIn(String directory) {
+  final lines = {for (final entry in readManifest(directory)) entry.line};
+  if (lines.length != 1) {
+    throw PackageError('$directory holds editions $lines, not one');
+  }
+  return lines.single;
+}
+
 List<ManifestEntry> readManifest(String directory) {
   final json = jsonDecode(
     File(p.join(directory, manifestName)).readAsStringSync(),
