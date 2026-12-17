@@ -133,6 +133,8 @@ mod platform {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     const STRICT: &str = "/Library/Application Support/Myntra/strict";
+    const RUNTIME_DIR: &str = "/private/var/run";
+    const DAEMON_GID: u32 = 1;
     static FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
     fn pfctl(input: &str, args: &[&str]) -> io::Result<String> {
@@ -168,11 +170,16 @@ mod platform {
         ))
     }
 
+    fn trusted_directory_mode(path: &Path, uid: u32, gid: u32, mode: u32) -> bool {
+        let system_runtime = path == Path::new(RUNTIME_DIR) && gid == DAEMON_GID;
+        uid == 0 && mode & 0o002 == 0 && (mode & 0o020 == 0 || system_runtime)
+    }
+
     fn root_directory(path: &Path) -> io::Result<PathBuf> {
         let resolved = path.canonicalize()?;
         for dir in resolved.ancestors() {
             let meta = fs::symlink_metadata(dir)?;
-            if !meta.is_dir() || meta.uid() != 0 || meta.mode() & 0o022 != 0 {
+            if !meta.is_dir() || !trusted_directory_mode(dir, meta.uid(), meta.gid(), meta.mode()) {
                 return Err(io::Error::new(
                     io::ErrorKind::PermissionDenied,
                     format!("{} is not a root-only directory", dir.display()),
@@ -197,7 +204,9 @@ mod platform {
             }
             result => result?,
         };
-        if directory != parent && parent != Path::new("/var/run") {
+        if directory != parent
+            && !(parent == Path::new("/var/run") && directory == Path::new(RUNTIME_DIR))
+        {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "guard directory is not at its installed path",
@@ -518,6 +527,19 @@ mod platform {
         apply(&render_pf_rules(interface, &lan, interface.is_some()))?;
         install_boot(core, &lan, interface.is_some() && strict.is_none())?;
         status()
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn only_the_system_runtime_directory_may_be_group_writable() {
+        let runtime = Path::new(RUNTIME_DIR);
+        let other = Path::new("/Library/LaunchDaemons");
+        assert!(trusted_directory_mode(runtime, 0, DAEMON_GID, 0o775));
+        assert!(trusted_directory_mode(other, 0, 0, 0o755));
+        assert!(!trusted_directory_mode(runtime, 0, DAEMON_GID, 0o777));
+        assert!(!trusted_directory_mode(runtime, 0, 20, 0o775));
+        assert!(!trusted_directory_mode(runtime, 501, DAEMON_GID, 0o775));
+        assert!(!trusted_directory_mode(other, 0, DAEMON_GID, 0o775));
     }
 }
 
