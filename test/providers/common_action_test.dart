@@ -429,6 +429,28 @@ void main() {
       verifyNever(() => core.pauseGuard(any()));
     });
 
+    test('Concord pause does not change protection or connection', () async {
+      final container = ProviderContainer(
+        overrides: [
+          coreHandlerProvider.overrideWithValue(
+            CoreController.concord('unused'),
+          ),
+          setupActionProvider.overrideWith(() => _RecordingSetupAction()),
+          isStartProvider.overrideWithValue(true),
+        ],
+      );
+      addTearDown(container.dispose);
+      final action = container.read(commonActionProvider.notifier);
+      await action.setProtectionPaused(true);
+      await action.setProtectionPaused(false);
+      expect(container.read(appSettingProvider).protectionPaused, isFalse);
+      expect(
+        (container.read(setupActionProvider.notifier) as _RecordingSetupAction)
+            .runs,
+        isEmpty,
+      );
+    });
+
     test('strict mode turns off only through an administrator', () async {
       final common = _StrictCommonAction();
       final container = strictContainer(running: false, common: common);

@@ -23,13 +23,17 @@ class _AddedRulesContentState extends ConsumerState<AddedRulesContent> {
   late int _profileId;
 
   Future<void> _handleAddOrUpdate([Rule? rule]) async {
-    final exits = customExitsOf([
-      ...?ref.read(profileRulesProvider(_profileId)).value,
-      ...?ref.read(globalRulesProvider).value,
-    ]);
+    final concord = ref.read(coreHandlerProvider).isConcord;
+    final exits = concord
+        ? const <String>[]
+        : customExitsOf([
+            ...?ref.read(profileRulesProvider(_profileId)).value,
+            ...?ref.read(globalRulesProvider).value,
+          ]);
     final res = await showFormSheet<Rule>(
       context: context,
-      builder: (_) => RuleForm(rule: rule, exits: exits),
+      builder: (_) =>
+          RuleForm(rule: rule, exits: exits, allowCustomExits: !concord),
     );
     if (res == null) {
       return;
@@ -421,6 +425,13 @@ class ExitsSection extends ConsumerWidget {
     final exits = _watchExits(ref, modules);
     if (exits.isEmpty) {
       return const SizedBox.shrink();
+    }
+    if (ref.watch(coreHandlerProvider).isConcord) {
+      final l = context.appLocalizations;
+      return generateSection(
+        title: l.outboundExit,
+        items: [ListItem(title: Text(l.editorUnavailable))],
+      );
     }
     final exitTargets = ref.watch(
       profileProvider(profileId).select((state) => state?.exitTargets),

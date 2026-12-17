@@ -3,9 +3,11 @@ import 'dart:typed_data';
 
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/http.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
 
@@ -56,6 +58,24 @@ void main() {
   }
 
   final remote = Uri.parse('https://example.com/path');
+
+  test('a Concord backend with no ready session refuses the route', () async {
+    final core = CoreController.concord('not-launched');
+    addTearDown(core.close);
+    final container = ProviderContainer(
+      overrides: [coreHandlerProvider.overrideWithValue(core)],
+    );
+    addTearDown(container.dispose);
+    for (final running in [false, true]) {
+      container.read(runTimeProvider.notifier).value = running ? 1 : null;
+      for (final target in [remote, Uri.parse('http://localhost:8080/')]) {
+        expect(
+          () => FlClashHttpOverrides.findProxyFor(container, target),
+          throwsA(isA<HttpException>()),
+        );
+      }
+    }
+  });
 
   test('loopback traffic always bypasses the proxy', () {
     final container = buildContainer();

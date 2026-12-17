@@ -192,6 +192,10 @@ class RouteTracker extends _$RouteTracker {
       _watchers > 0 &&
       ref.read(appVisibleProvider) &&
       ref.read(initProvider) &&
+      _canWatchRoute;
+
+  bool get _canWatchRoute =>
+      !ref.read(coreHandlerProvider).isConcord &&
       ref.read(coreStatusProvider) == CoreStatus.connected;
 
   void attach() {
@@ -313,7 +317,7 @@ class RouteTracker extends _$RouteTracker {
         state = state.copyWith(live: false);
       }
     });
-    if (ref.read(coreStatusProvider) != CoreStatus.connected) {
+    if (!_canWatchRoute) {
       return;
     }
     unawaited(

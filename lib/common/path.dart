@@ -7,13 +7,16 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'concord_home.dart';
+
 class AppPath {
   static AppPath? _instance;
+  final Directory? _concordRoot;
   late ResolveOnce<Directory> _dataDir;
   late ResolveOnce<Directory> _privateDir;
   late ResolveOnce<Directory?> _downloadDir;
   late ResolveOnce<Directory> _tempDir;
-  Completer<Directory> cacheDir = Completer();
+  late ResolveOnce<Directory> _cacheDir;
 
   @visibleForTesting
   static Future<Directory> Function() supportDirectory = _supportDirectory;
@@ -34,23 +37,54 @@ class AppPath {
   static Future<Directory?> Function() downloadDirectory =
       getDownloadsDirectory;
 
-  AppPath._internal() {
+  AppPath._internal([this._concordRoot]) {
     _bind();
   }
 
+  static void configureConcord(Directory root) {
+    if (_instance != null) {
+      throw StateError('Configure Concord before opening application paths');
+    }
+    _instance = AppPath._internal(root);
+  }
+
+  @visibleForTesting
+  AppPath.concord(Directory root) : this._internal(root);
+
+  bool get isConcord => _concordRoot != null;
+  Future<Directory> get cacheDir => _cacheDir.value;
+
   @visibleForTesting
   Future<void> rebind() async {
-    cacheDir = Completer();
     _bind();
     await Future.wait([_dataDir.value, _downloadDir.value, _tempDir.value]);
   }
 
   void _bind() {
+    final root = _concordRoot;
+    if (root != null) {
+      _dataDir = ResolveOnce(() async {
+        await root.create(recursive: true);
+        await protectConcordHome(root);
+        return root;
+      });
+      _privateDir = _dataDir;
+      _tempDir = ResolveOnce(
+        () async =>
+            Directory(join((await _dataDir.value).path, 'tmp')).create(),
+      );
+      _downloadDir = ResolveOnce(() async => null);
+      _cacheDir = ResolveOnce(
+        () async =>
+            Directory(join((await _dataDir.value).path, 'cache')).create(),
+      );
+      return;
+    }
     _dataDir = ResolveOnce(supportDirectory);
     _privateDir = ResolveOnce(privateDirectory);
     _downloadDir = ResolveOnce(downloadDirectory);
     _tempDir = ResolveOnce(temporaryDirectory);
-    cacheDirectory().then(cacheDir.complete);
+    _cacheDir = ResolveOnce(cacheDirectory);
   }
 
   factory AppPath() {
@@ -104,13 +138,12 @@ class AppPath {
   Future<String> get updateDirPath async {
     final directory = system.isAndroid
         ? await downloadDirPath
-        : (await cacheDir.future).path;
+        : (await cacheDir).path;
     return join(directory, 'update');
   }
 
   Future<String> get lockFilePath async {
-    final homeDirPath = await appPath.homeDirPath;
-    return join(homeDirPath, 'Myntra.lock');
+    return join(await homeDirPath, 'Myntra.lock');
   }
 
   Future<String> get configFilePath async {
@@ -199,7 +232,7 @@ class AppPath {
   }
 }
 
-final appPath = AppPath();
+AppPath get appPath => AppPath();
 
 const _appGroupChannel = MethodChannel('$packageName/app_group');
 

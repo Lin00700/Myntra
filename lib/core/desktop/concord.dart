@@ -3,12 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:fl_clash/common/concord_home.dart';
 import 'package:fl_clash/common/yaml.dart';
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
-import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart' show YamlException;
 
 import 'concord_diagnostics.dart';
+import 'concord_links.dart';
 import 'concord_network.dart';
 import 'concord_rpc.dart';
 import 'launcher.dart';
@@ -72,7 +73,6 @@ final class ConcordDesktop {
     final config = await Isolate.run(() => buildConcordProfile(source, port));
     final rpc = await _open();
     try {
-      await _protectProfileHome(rpc.home);
       final file = File('${rpc.home.path}/config.yaml');
       await file.writeAsString(config.content);
       final issue = await rpc.validate(file.path).timeout(_timeout);
@@ -115,6 +115,7 @@ final class ConcordDesktop {
     CoreProcessLease? lease;
     Socket? socket;
     try {
+      await protectConcordHome(home);
       final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       try {
         final token = createCoreSessionId();
@@ -136,108 +137,6 @@ final class ConcordDesktop {
       await _release(home, lease);
       rethrow;
     }
-  }
-}
-
-@visibleForTesting
-List<List<Map<String, dynamic>>> normalizeConcordLinks(
-  List<String> links,
-  List<dynamic> results,
-) {
-  if (results.length != links.length) {
-    throw const FormatException('Unexpected Concord link results');
-  }
-  return [
-    for (final (index, line) in results.indexed)
-      [
-        for (final proxy in line as List)
-          _normalizeProxyLink(links[index], proxy as Map<String, dynamic>),
-      ],
-  ];
-}
-
-Map<String, dynamic> _normalizeProxyLink(
-  String link,
-  Map<String, dynamic> proxy,
-) {
-  if (proxy['type'] == 'http' && proxy['tls'] == true) {
-    return {...proxy, 'skip-cert-verify': false};
-  }
-  return _restoreSocksPassword(link, proxy);
-}
-
-Map<String, dynamic> _restoreSocksPassword(
-  String link,
-  Map<String, dynamic> proxy,
-) {
-  if (proxy['type'] != 'socks5' || proxy['password'] != '') return proxy;
-  final uri = Uri.tryParse(link);
-  if (uri == null ||
-      !const {'socks', 'socks5', 'socks5h'}.contains(uri.scheme)) {
-    return proxy;
-  }
-  final userInfo = uri.userInfo;
-  final String username;
-  final String password;
-  try {
-    final separator = userInfo.indexOf(':');
-    if (separator >= 0) {
-      username = Uri.decodeComponent(userInfo.substring(0, separator));
-      password = Uri.decodeComponent(userInfo.substring(separator + 1));
-    } else {
-      final encoded = Uri.decodeComponent(userInfo);
-      final decoded = base64.decode(base64.normalize(encoded));
-      final canonical = base64.encode(decoded);
-      if (encoded != canonical && encoded != canonical.split('=').first) {
-        return proxy;
-      }
-      final credentials = utf8.decode(decoded);
-      final split = credentials.indexOf(':');
-      if (split < 0) return proxy;
-      username = credentials.substring(0, split);
-      password = credentials.substring(split + 1);
-    }
-  } on FormatException {
-    return proxy;
-  }
-  if (username != proxy['username'] || !password.contains(':')) return proxy;
-  return {...proxy, 'password': password};
-}
-
-@visibleForTesting
-String concordPowerShellPath(String? systemRoot) => p.windows.join(
-  systemRoot != null && RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(systemRoot)
-      ? systemRoot
-      : r'C:\Windows',
-  'System32',
-  'WindowsPowerShell',
-  'v1.0',
-  'powershell.exe',
-);
-
-Future<void> _protectProfileHome(Directory home) async {
-  final result = Platform.isWindows
-      ? await Process.run(
-          concordPowerShellPath(Platform.environment['SystemRoot']),
-          [
-            '-NoProfile',
-            '-NonInteractive',
-            '-Command',
-            r'''
-$ErrorActionPreference = 'Stop'
-$acl = [System.Security.AccessControl.DirectorySecurity]::new()
-$acl.SetAccessRuleProtection($true, $false)
-$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-$acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
-  $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
-Set-Acl -LiteralPath $env:MYNTRA_CONCORD_SESSION_HOME -AclObject $acl
-''',
-          ],
-          environment: {'MYNTRA_CONCORD_SESSION_HOME': home.path},
-        )
-      : await Process.run('/bin/chmod', ['700', home.path]);
-  if (result.exitCode != 0) {
-    throw const FileSystemException('Could not protect Concord session home');
   }
 }
 

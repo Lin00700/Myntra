@@ -243,6 +243,12 @@ class _CustomProfileViewState extends ConsumerState<CustomProfileView> {
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    if (ref.watch(coreHandlerProvider).isConcord) {
+      return Scaffold(
+        title: appLocalizations.custom,
+        body: Center(child: Text(appLocalizations.editorUnavailable)),
+      );
+    }
     final profileId = widget.profileId;
     final label = ref.watch(
       profileProvider(

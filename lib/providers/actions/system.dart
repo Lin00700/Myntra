@@ -44,7 +44,7 @@ class SystemAction extends _$SystemAction {
   }
 
   Future<void> _runExit() async {
-    if (!_exitingForUpdate) {
+    if (!_exitingForUpdate && !_core.isConcord) {
       await ref.read(commonActionProvider.notifier).startDeferredUpdate();
     }
     final coordinator = SystemExitCoordinator(
@@ -70,7 +70,9 @@ class SystemAction extends _$SystemAction {
   bool get quitOpensTheBlock => system.isWindows || system.isMacOS;
 
   Future<bool> _confirmExit() async {
-    if (!quitOpensTheBlock || system.isUnattended) return true;
+    if (_core.isConcord || !quitOpensTheBlock || system.isUnattended) {
+      return true;
+    }
     if (ref.read(strictHoldsProvider)) {
       if (ref.read(strictOpenedProvider)) return true;
       return switch (await showStrictQuitChoice()) {
@@ -335,7 +337,7 @@ class SystemAction extends _$SystemAction {
   Future<void> closeCore() async {
     final strictAndStopped =
         ref.read(strictHoldsProvider) && !ref.read(isStartProvider);
-    if (!_holdKillSwitch && !strictAndStopped) {
+    if (!_core.isConcord && !_holdKillSwitch && !strictAndStopped) {
       await releaseKillSwitch();
     }
     await _core.close();
