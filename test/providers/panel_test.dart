@@ -1255,6 +1255,7 @@ class _CapturingProfilesAction extends ProfilesAction {
     String? label,
     String ageSecretKey = '',
     bool navigate = true,
+    bool? directOnboarding,
   }) async {
     links.add(link);
   }

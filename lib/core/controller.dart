@@ -25,6 +25,13 @@ extension type CoreController._(CoreHandlerInterface _interface)
     return CoreController._(ConcordService(executable));
   }
 
+  bool get isConcord => _interface is ConcordService;
+
+  int? get concordMixedPort => switch (_interface) {
+    ConcordService(:final readyMixedPort) => readyMixedPort,
+    _ => null,
+  };
+
   @visibleForTesting
   factory CoreController.test(CoreHandlerInterface interface) {
     return _instance = CoreController._(interface);
@@ -49,7 +56,7 @@ extension type CoreController._(CoreHandlerInterface _interface)
   }
 
   Future<void> init(int version) async {
-    await ensureHomeDir();
+    if (!isConcord) await ensureHomeDir();
     final homeDirPath = await appPath.homeDirPath;
     await _interface.init(InitParams(homeDir: homeDirPath, version: version));
   }
@@ -131,8 +138,10 @@ extension type CoreController._(CoreHandlerInterface _interface)
     required SetupParams params,
     Future<void> Function()? preloadInvoke,
   }) async {
-    if (preloadInvoke == null) {
-      return _interface.setupConfig(params);
+    if (preloadInvoke == null || isConcord) {
+      await _interface.setupConfig(params);
+      await preloadInvoke?.call();
+      return;
     }
     await (_interface.setupConfig(params), preloadInvoke()).wait;
   }

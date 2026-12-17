@@ -32,6 +32,48 @@ void main() {
     expect(await const ConcordCheck(core).run(), isPositive);
   });
   test('SOCKS5 UDP does not go direct with an HTTP outbound', _rejectUdp);
+  test('shared Concord controller decodes a node share link', () async {
+    final home = await Directory.systemTemp.createTemp('concord-links-');
+    addTearDown(() => home.delete(recursive: true));
+    final backend = ConcordService(
+      const String.fromEnvironment('CONCORD_CORE'),
+    );
+    addTearDown(backend.close);
+    await backend.start();
+    await backend.initialize(home.path);
+    final decoded = await backend.decodeShareLinks([
+      'socks5://127.0.0.1:1080#Local',
+    ]);
+    expect(decoded.single.single, containsPair('type', 'socks5'));
+    expect(decoded.single.single, containsPair('name', 'Local'));
+  });
+  test('the shell can apply its working config without a profile', () async {
+    final home = await Directory.systemTemp.createTemp('concord-shell-');
+    addTearDown(() => home.delete(recursive: true));
+    final backend = ConcordService(
+      const String.fromEnvironment('CONCORD_CORE'),
+    );
+    addTearDown(backend.close);
+    await backend.start();
+    await backend.initialize(home.path);
+    final port = await reserveLoopbackPort();
+    await File(p.join(home.path, 'config.yaml')).writeAsString('''
+mixed-port: $port
+allow-lan: false
+rules:
+  - MATCH,REJECT
+''');
+    await backend.setupConfig(
+      const SetupParams(
+        selectedMap: {},
+        options: CoreOptions(testUrl: 'http://127.0.0.1/'),
+      ),
+    );
+    await backend.startListener();
+    expect(backend.readyMixedPort, port);
+    await backend.stop();
+    expect(backend.readyMixedPort, isNull);
+  });
   test(
     'Concord lifecycle negotiates, applies, patches and rejects invalid profiles',
     () async {
@@ -45,6 +87,7 @@ void main() {
       expect(await backend.isInit, isFalse);
       await backend.initialize(home.path);
       expect(await backend.isInit, isTrue);
+      expect(backend.readyMixedPort, isNull);
       expect(backend.capabilities!.methods, contains('config.patch'));
       expect(backend.capabilities!.proxyTypes, contains('socks5'));
       await expectLater(
@@ -82,6 +125,11 @@ void main() {
       expect((await backend.call('config.general'))['mixedPort'], port);
       await backend.startListener();
       expect((await backend.engineStates().first).isReady, isTrue);
+      expect(backend.readyMixedPort, port);
+      await backend.stopListener();
+      expect(backend.readyMixedPort, isNull);
+      await backend.startListener();
+      expect(backend.readyMixedPort, port);
       await base.writeAsString('rules: [');
       await expectLater(
         backend.setupConfig(
@@ -100,6 +148,7 @@ void main() {
         ),
       );
       expect((await backend.engineStates().first).isReady, isFalse);
+      expect(backend.readyMixedPort, isNull);
       await expectLater(
         Socket.connect(InternetAddress.loopbackIPv4, port),
         throwsA(isA<SocketException>()),

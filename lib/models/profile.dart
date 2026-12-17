@@ -185,8 +185,14 @@ extension ProfileExtension on Profile {
     return _getFile();
   }
 
-  Future<Profile> update({required ValidateConfig validate}) async {
-    final response = await request.getFileResponseForUrl(url);
+  Future<Profile> update({
+    required ValidateConfig validate,
+    bool directOnboarding = false,
+  }) async {
+    final response = await request.getFileResponseForUrl(
+      url,
+      directOnboarding: directOnboarding,
+    );
     final disposition = response.headers.value('content-disposition');
     final userinfo = response.headers.value('subscription-userinfo');
     return copyWith(

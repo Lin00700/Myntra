@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/app_localizations.dart';
+import 'package:fl_clash/common/function.dart';
 import 'package:fl_clash/common/yaml.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -10,6 +11,7 @@ import '../event.dart';
 import '../interface.dart';
 import '../method.dart';
 import '../spill.dart';
+import 'concord_links.dart';
 import 'concord_session_rpc.dart';
 import 'concord_transport.dart';
 import 'lifecycle.dart';
@@ -24,6 +26,8 @@ final class ConcordService extends CoreHandlerInterface {
   Future<CoreLifecycleResult>? _closing;
   int? _initialized;
   bool _configured = false;
+  int? _readyMixedPort;
+  final _engineCommands = SerialTaskScheduler();
   ConcordCapabilities? _capabilities;
 
   factory ConcordService(String executable) {
@@ -54,6 +58,18 @@ final class ConcordService extends CoreHandlerInterface {
 
   int? get _generation => _transport.connection?.generation;
 
+  int? get readyMixedPort => _generation != null && _generation == _initialized
+      ? _readyMixedPort
+      : null;
+
+  Future<void> _engineCommand(Future<void> Function(int generation) command) {
+    final generation = _generation;
+    return _engineCommands.run(() {
+      _requireGeneration(generation);
+      return command(generation!);
+    });
+  }
+
   ConcordCapabilities? get capabilities =>
       _generation != null && _generation == _initialized ? _capabilities : null;
 
@@ -81,6 +97,11 @@ final class ConcordService extends CoreHandlerInterface {
   Future<ConcordJson> call(String method, [ConcordJson params = const {}]) =>
       _rpc.call(method, params);
 
+  @override
+  Future<List<List<Map<String, dynamic>>>> decodeShareLinks(
+    List<String> lines,
+  ) => decodeConcordShareLinks(_rpc, lines);
+
   Stream<ConcordEngineStatus> engineStates() => _rpc
       .watch('engine.state')
       .map((data) => ConcordEngineStatus.fromJson(data as ConcordJson));
@@ -95,34 +116,37 @@ final class ConcordService extends CoreHandlerInterface {
     await call('core.init', {'home': home});
     _requireGeneration(generation);
     _configured = false;
+    _readyMixedPort = null;
     _initialized = generation;
     _capabilities = capabilities;
   }
 
-  Future<void> apply([ConcordJson params = const {}]) async {
-    final generation = _generation;
-    _configured = false;
-    try {
-      await call('config.apply', params);
-      _requireGeneration(generation);
-      final general = await call('config.general');
-      _requireGeneration(generation);
-      if (general['fellBack'] == true) {
-        throw const CoreMethodException(
-          code: 'config_rejected',
-          message: 'Concord installed its refuse-all configuration',
-        );
-      }
-      _configured = true;
-    } catch (_) {
-      await _stopAfterFailure(generation);
-      rethrow;
-    }
-  }
+  Future<void> apply([ConcordJson params = const {}]) =>
+      _engineCommand((generation) async {
+        final wasRunning = _readyMixedPort != null;
+        _readyMixedPort = null;
+        _configured = false;
+        try {
+          await call('config.apply', params);
+          _requireGeneration(generation);
+          final general = await call('config.general');
+          _requireGeneration(generation);
+          if (general['fellBack'] == true) {
+            throw const CoreMethodException(
+              code: 'config_rejected',
+              message: 'Concord installed its refuse-all configuration',
+            );
+          }
+          if (wasRunning) await _publishReadyPort(generation, general);
+          _configured = true;
+        } catch (_) {
+          await _stopAfterFailure(generation);
+          rethrow;
+        }
+      });
 
-  Future<void> startEngine() async {
-    final generation = _generation;
-    if (!_configured || generation == null || generation != _initialized) {
+  Future<void> startEngine() => _engineCommand((generation) async {
+    if (!_configured || generation != _initialized) {
       throw const CoreMethodException(
         code: 'config_not_applied',
         message: 'Apply a valid Concord configuration before starting',
@@ -131,30 +155,55 @@ final class ConcordService extends CoreHandlerInterface {
     try {
       await call('engine.start');
       _requireGeneration(generation);
-      final status = await engineStates()
-          .timeout(concordTimeout)
-          .firstWhere(
-            (status) =>
-                status.phase == ConcordEnginePhase.running ||
-                status.phase == ConcordEnginePhase.failed ||
-                status.faults.isNotEmpty,
-          );
-      _requireGeneration(generation);
-      _requireReady(status);
+      await _publishReadyPort(generation, await call('config.general'));
     } catch (_) {
       await _stopAfterFailure(generation);
       rethrow;
     }
+  });
+
+  Future<void> _publishReadyPort(int generation, ConcordJson general) async {
+    _requireGeneration(generation);
+    final status = await engineStates()
+        .timeout(concordTimeout)
+        .firstWhere(
+          (status) =>
+              status.phase == ConcordEnginePhase.running ||
+              status.phase == ConcordEnginePhase.failed ||
+              status.faults.isNotEmpty,
+        );
+    _requireGeneration(generation);
+    _requireReady(status);
+    if (general['fellBack'] == true) {
+      throw const CoreMethodException(
+        code: 'config_rejected',
+        message: 'Concord installed its refuse-all configuration',
+      );
+    }
+    final port = general['mixedPort'] as int;
+    _readyMixedPort = port > 0 ? port : null;
   }
 
   Future<void> _stopAfterFailure(int? generation) async {
     if (generation == null || generation != _generation) return;
+    _readyMixedPort = null;
     try {
       await call('engine.stop');
     } catch (_) {
       if (generation == _generation) await stop();
     }
   }
+
+  @override
+  Future<void> stopListener() => _engineCommand((generation) async {
+    _readyMixedPort = null;
+    try {
+      await call('engine.stop');
+    } catch (_) {
+      if (generation == _generation) await stop();
+      rethrow;
+    }
+  });
 
   void _requireGeneration(int? generation) {
     if (generation == null || generation != _generation) {
@@ -198,8 +247,11 @@ final class ConcordService extends CoreHandlerInterface {
   }
 
   @override
-  Future<void> updateConfig(UpdateParams params) async {
-    final generation = _generation;
+  Future<void> updateConfig(UpdateParams params) => _engineCommand((
+    generation,
+  ) async {
+    final wasRunning = _readyMixedPort != null;
+    _readyMixedPort = null;
     try {
       await call('config.patch', {
         'tun': {
@@ -228,12 +280,15 @@ final class ConcordService extends CoreHandlerInterface {
           status.phase == ConcordEnginePhase.failed) {
         _requireReady(status);
       }
+      if (wasRunning) {
+        await _publishReadyPort(generation, await call('config.general'));
+      }
     } catch (_) {
       if (generation == _generation) _configured = false;
       await _stopAfterFailure(generation);
       rethrow;
     }
-  }
+  });
 
   ConcordJson _options(CoreOptions options) => {
     'testUrl': options.testUrl,
@@ -269,7 +324,7 @@ final class ConcordService extends CoreHandlerInterface {
         await startEngine();
         return null;
       case CoreMethod.listenerStop:
-        await call('engine.stop');
+        await stopListener();
         return null;
       default:
         throw CoreMethodException(

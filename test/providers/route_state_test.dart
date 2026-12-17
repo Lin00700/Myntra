@@ -106,6 +106,7 @@ void main() {
       bool running = true,
       bool watched = true,
       bool safeMode = false,
+      CoreHandlerInterface? backend,
     }) {
       final container = ProviderContainer(
         overrides: [
@@ -114,7 +115,9 @@ void main() {
           coreStatusProvider.overrideWithBuild((_, _) => status),
           runTimeProvider.overrideWithBuild((_, _) => running ? 1 : null),
           suspendProvider.overrideWithValue(false),
-          coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+          coreHandlerProvider.overrideWithValue(
+            CoreController.scoped(backend ?? core),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -129,6 +132,24 @@ void main() {
 
     RouteState stateOf(ProviderContainer container) =>
         container.read(routeTrackerProvider);
+
+    test('Concord never subscribes to or releases route.watch', () async {
+      final logs = <String?>[];
+      final original = debugPrint;
+      debugPrint = (message, {wrapWidth}) => logs.add(message);
+      addTearDown(() => debugPrint = original);
+      final concord = CoreController.concord('concord');
+      addTearDown(concord.close);
+      final tracker = trackerOf(build(backend: concord))..attach();
+      tracker.resync();
+      await pumpEventQueue();
+      tracker.detach();
+      await pumpEventQueue();
+      expect(
+        logs.where((line) => line?.contains('watchRoute') ?? false),
+        isEmpty,
+      );
+    });
 
     test('proxied is what the Core reports with its counters', () async {
       final container = build(running: false);

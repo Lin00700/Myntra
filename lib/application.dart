@@ -81,7 +81,7 @@ class ApplicationState extends ConsumerState<Application> {
       }
       _autoUpdateProfilesTask();
       _initPairingInbox();
-      _initLink();
+      if (!ref.read(coreHandlerProvider).isConcord) _initLink();
       if (!safeModeBuild) {
         unawaited(app?.initShortcuts());
       }
@@ -179,8 +179,10 @@ class ApplicationState extends ConsumerState<Application> {
   void _autoUpdateProfilesTask() {
     _autoUpdateProfilesTaskTimer = Timer(const Duration(minutes: 20), () async {
       await ref.read(profilesActionProvider.notifier).autoUpdateProfiles();
-      await ref.read(resourcesActionProvider.notifier).autoUpdate();
-      await ref.read(mitmModulesActionProvider.notifier).autoUpdate();
+      if (!ref.read(coreHandlerProvider).isConcord) {
+        await ref.read(resourcesActionProvider.notifier).autoUpdate();
+        await ref.read(mitmModulesActionProvider.notifier).autoUpdate();
+      }
       if (!mounted) {
         return;
       }
@@ -234,7 +236,9 @@ class ApplicationState extends ConsumerState<Application> {
               child: child!,
             );
           },
-          title: appName,
+          title: ref.watch(coreHandlerProvider).isConcord
+              ? 'Myntra Concord'
+              : appName,
           locale: getLocaleForString(locale),
           supportedLocales: AppLocalizations.supportedLocales,
           themeMode: themeProps.themeMode,

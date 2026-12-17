@@ -17,7 +17,7 @@ class CoreAction extends _$CoreAction {
     final version = ref.read(versionProvider);
     if (!isInit) {
       await _core.init(version);
-    } else {
+    } else if (!_core.isConcord) {
       await ref.read(proxiesActionProvider.notifier).updateGroups();
       await ref.read(providersProvider.notifier).syncProviders();
     }
@@ -26,7 +26,7 @@ class CoreAction extends _$CoreAction {
   }
 
   Future<void> syncLanAllowList() async {
-    if (!system.isDesktop) return;
+    if (!system.isDesktop || _core.isConcord) return;
     final cidrs = ref
         .read(networkSettingProvider)
         .lanAllowList
@@ -72,6 +72,7 @@ class CoreAction extends _$CoreAction {
 
   /// A stop releases the block outright only while protection is paused.
   Future<void> syncProtectionPaused() async {
+    if (_core.isConcord) return;
     final paused = ref.read(appSettingProvider).protectionPaused;
     try {
       await _core.pauseGuard(paused);
@@ -145,7 +146,9 @@ class CoreAction extends _$CoreAction {
       await initCore();
       ref.read(coreStatusProvider.notifier).value = CoreStatus.connected;
     }
-    if (rsFeature && ref.read(patchClashConfigProvider).mitm.enable) {
+    if (rsFeature &&
+        !_core.isConcord &&
+        ref.read(patchClashConfigProvider).mitm.enable) {
       unawaited(ref.read(mitmTrustStateProvider.notifier).refresh());
     }
     return true;
@@ -160,7 +163,8 @@ class CoreAction extends _$CoreAction {
   }
 
   Future<void> reportNetworkChange() async {
-    if (ref.read(coreStatusProvider) != CoreStatus.connected) {
+    if (_core.isConcord ||
+        ref.read(coreStatusProvider) != CoreStatus.connected) {
       return;
     }
     try {

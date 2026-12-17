@@ -206,7 +206,19 @@ class ProfilesAction extends _$ProfilesAction {
   Future<void> addProfileFormFile() async {
     final platformFile = await globalState.safeRun(picker.pickerFile);
     if (platformFile == null) return;
-    final bytes = await globalState.safeRun(platformFile.readBytes);
+    final bytes = await globalState.safeRun(() async {
+      if (_core.isConcord) {
+        final path = platformFile.path;
+        if (path != null &&
+            await FileSystemEntity.identical(
+              path,
+              await appPath.lockFilePath,
+            )) {
+          throw MessageException(currentAppLocalizations.importConfigInvalid);
+        }
+      }
+      return platformFile.readBytes();
+    });
     if (bytes == null) return;
     globalState.navigatorKey.currentState?.popUntil((route) => route.isFirst);
     ref.read(currentPageLabelProvider.notifier).toProfiles();
@@ -368,11 +380,36 @@ class ProfilesAction extends _$ProfilesAction {
     ref.read(currentPageLabelProvider.notifier).value = PageLabel.profiles;
   }
 
+  Future<void> addServerSubmission(
+    List<String> shareLinks,
+    List<String> subscriptions,
+  ) async {
+    final directOnboarding = _canDownloadForOnboarding;
+    if (shareLinks.isNotEmpty) await addShareLinks(shareLinks);
+    switch (subscriptions) {
+      case []:
+        break;
+      case [final single]:
+        await addProfileFromLink(
+          single,
+          navigate: false,
+          directOnboarding: directOnboarding,
+        );
+      default:
+        await addProfilesFromLinks(
+          subscriptions,
+          navigate: false,
+          directOnboarding: directOnboarding,
+        );
+    }
+  }
+
   Future<void> addProfileFromLink(
     String link, {
     String? label,
     String ageSecretKey = '',
     bool navigate = true,
+    bool? directOnboarding,
   }) async {
     if (navigate) _showProfiles();
     final profile = await globalState.loadingRun(
@@ -384,7 +421,10 @@ class ProfilesAction extends _$ProfilesAction {
                 label: label,
                 url: link,
               ).copyWith(ageSecretKey: ageSecretKey),
-              _download,
+              (profile) => _download(
+                profile,
+                directOnboarding: directOnboarding ?? _canDownloadForOnboarding,
+              ),
             ),
       title: currentAppLocalizations.addProfile,
     );
@@ -398,8 +438,10 @@ class ProfilesAction extends _$ProfilesAction {
   Future<void> addProfilesFromLinks(
     List<String> links, {
     bool navigate = true,
+    bool? directOnboarding,
   }) async {
     if (navigate) _showProfiles();
+    final downloadDirect = directOnboarding ?? _canDownloadForOnboarding;
     final shareLinks = [
       for (final link in links)
         if (link.isShareLink) link,
@@ -414,7 +456,7 @@ class ProfilesAction extends _$ProfilesAction {
       ],
       (item) async => putProfile(
         await (item.shareLinks.isEmpty
-            ? _download(item.profile)
+            ? _download(item.profile, directOnboarding: downloadDirect)
             : _fromShareLinks(item.profile, item.shareLinks)),
       ),
       label: (item) => item.shareLinks.firstOrNull ?? item.profile.url,
@@ -581,11 +623,16 @@ class ProfilesAction extends _$ProfilesAction {
     return _fromShareLinks(profile, links, base: base);
   }
 
-  Future<Profile> _download(Profile profile) {
+  Future<Profile> _download(Profile profile, {bool directOnboarding = false}) {
     return profile.update(
       validate: (path, key) => _core.validateProfile(path, key),
+      directOnboarding: directOnboarding,
     );
   }
+
+  bool get _canDownloadForOnboarding =>
+      _core.isConcord &&
+      (!ref.read(isStartProvider) || ref.read(currentProfileProvider) == null);
 
   Future<Profile> _withAgeSecretKey(
     Profile profile,

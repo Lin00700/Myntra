@@ -40,6 +40,24 @@ class _Profile implements ConcordProfile {
 }
 
 void main() {
+  test('Concord uses its own Windows and macOS application data directory', () {
+    expect(
+      concordDataRoot({
+        'APPDATA': r'C:\Users\test\AppData\Roaming',
+      }, operatingSystem: 'windows'),
+      r'C:\Users\test\AppData\Roaming\io.github.link2theworld.myntra.concord',
+    );
+    expect(
+      concordDataRoot({'HOME': '/Users/test'}, operatingSystem: 'macos'),
+      '/Users/test/Library/Application Support/io.github.link2theworld.myntra.concord',
+    );
+    expect(
+      () =>
+          concordDataRoot({'APPDATA': 'relative'}, operatingSystem: 'windows'),
+      throwsStateError,
+    );
+  });
+
   testWidgets('paste a share link and connect to the imported node', (
     tester,
   ) async {
