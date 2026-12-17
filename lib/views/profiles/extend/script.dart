@@ -21,6 +21,24 @@ class ScriptContent extends ConsumerWidget {
     final scriptId = ref.watch(
       profileProvider(profileId).select((state) => state?.scriptId),
     );
+    if (ref.watch(coreHandlerProvider).isConcord) {
+      return SliverPadding(
+        padding: context.listInsets.page(),
+        sliver: SliverToBoxAdapter(
+          child: generateSection(
+            title: appLocalizations.script,
+            items: [
+              ListItem(title: Text(appLocalizations.editorUnavailable)),
+              if (scriptId != null)
+                ListItem(
+                  title: Text(appLocalizations.none),
+                  onTap: () => _handleChange(ref, profileId, null),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     final labels = {
       for (final script in ref.watch(scriptsProvider).value ?? const [])
         script.id: script.label,

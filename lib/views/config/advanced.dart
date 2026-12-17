@@ -1,6 +1,7 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/config/filters.dart';
@@ -24,6 +25,10 @@ class AdvancedConfigView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     final isAndroid = this.isAndroid ?? system.isAndroid;
+    final concord = ref.watch(coreHandlerProvider).isConcord;
+    final unsupported = concord
+        ? Text(appLocalizations.editorUnavailable)
+        : null;
     final items = [
       ListItem.open(
         title: Text(appLocalizations.addedRules),
@@ -32,6 +37,8 @@ class AdvancedConfigView extends ConsumerWidget {
       ),
       ListItem.open(
         title: Text(appLocalizations.script),
+        subtitle: unsupported,
+        enabled: !concord,
         leading: const GlyphIcon(AppGlyphs.code),
         widget: const ScriptsView(),
       ),
@@ -39,11 +46,15 @@ class AdvancedConfigView extends ConsumerWidget {
     final customItems = [
       ListItem.open(
         title: Text(appLocalizations.proxies),
+        subtitle: unsupported,
+        enabled: !concord,
         leading: const GlyphIcon(AppGlyphs.proxies),
         widget: const CustomProxiesView(),
       ),
       ListItem.open(
         title: Text(appLocalizations.ruleProviders),
+        subtitle: unsupported,
+        enabled: !concord,
         leading: const GlyphIcon(AppGlyphs.resources),
         widget: const ClashProvidersView(),
       ),

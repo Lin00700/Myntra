@@ -200,9 +200,13 @@ class ProxiesAction extends _$ProxiesAction {
         return;
       }
       ref.read(groupsProvider.notifier).value =
-          profileId != null && selections == null ? [] : groups;
+          globalState.lastConfigMd5 == null ||
+              (profileId != null && selections == null)
+          ? []
+          : groups;
       final profile = ref.read(currentProfileProvider);
       if (profile != null &&
+          globalState.lastConfigMd5 != null &&
           selections != null &&
           !const MapEquality<String, String>().equals(
             profile.selectedMap,

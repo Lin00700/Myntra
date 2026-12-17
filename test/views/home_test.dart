@@ -398,6 +398,28 @@ void main() {
     expect(common.toggles, 1);
   });
 
+  testWidgets('Direct mode does not select either Home routing option', (
+    tester,
+  ) async {
+    final concord = CoreController.concord('concord');
+    addTearDown(concord.close);
+    await tester.pumpWidget(
+      _app(
+        core: concord,
+        extra: [
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => defaultClashConfig.copyWith(mode: Mode.direct),
+          ),
+        ],
+      ),
+    );
+    final control = tester.widget<SkySegmented<Mode>>(
+      find.byType(SkySegmented<Mode>),
+    );
+    expect(control.selected, Mode.direct);
+    expect(control.values, [Mode.global, Mode.rule]);
+  });
+
   group('stopped once started up', () {
     Future<_RecordingCommonAction> pumpStopped(
       WidgetTester tester, {

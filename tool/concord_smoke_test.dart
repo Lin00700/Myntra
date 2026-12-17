@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:async/async.dart';
+import 'package:fl_clash/common/path.dart';
+import 'package:fl_clash/common/yaml.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
@@ -248,6 +250,24 @@ ${overlay.substring(overlay.indexOf('proxy-providers:'), overlay.indexOf('sub-ru
       ).readAsString();
       expect(working, contains('sub-rules:'));
       expect(working, contains('rule-providers:'));
+      final other = p.join(home.path, 'other.yaml');
+      await File(other).writeAsString('''
+proxy-groups:
+  - {name: Pick, type: select, proxies: [DIRECT, REJECT]}
+rules: ['MATCH,Pick']
+''');
+      await backend.setupConfig(
+        params.copyWith(
+          base: SetupBase(path: other, overlay: 'mixed-port: $port'),
+          selectedMap: {'Pick': 'DIRECT'},
+        ),
+      );
+      expect(await backend.profileSelections(other), {'Pick': 'DIRECT'});
+      expect(await backend.profileSelections(path), isNull);
+      await backend.setupConfig(
+        params.copyWith(selectedMap: {'Pick': 'inline'}),
+      );
+      expect(await backend.profileSelections(path), {'Pick': 'inline'});
       await File(path).writeAsString('''
 proxies:
   - {name: unsupported, type: unimplemented-protocol}
@@ -353,6 +373,58 @@ rules: ['MATCH,unsupported']
     expect(await service.validate(profile.path), isNotEmpty);
     expect(await profile.readAsString(), broken);
   });
+  test(
+    'shared profile validation converts raw subscriptions with Concord',
+    () async {
+      final home = await Directory.systemTemp.createTemp('subscription-');
+      addTearDown(() => home.delete(recursive: true));
+      AppPath.configureConcord(home);
+      final core = CoreController.concord(
+        const String.fromEnvironment('CONCORD_CORE'),
+      );
+      addTearDown(core.close);
+      await core.start();
+      await core.init(0);
+      final file = File(p.join(home.path, 'subscription.yaml'));
+      const original = 'ss://YWVzLTEyOC1nY206cGFzcw@127.0.0.1:1080#Myntra';
+      Future<Map<String, Object?>> convert(String links) async {
+        await file.writeAsString(base64.encode(utf8.encode(links)));
+        expect(await core.validateProfile(file.path), isNull);
+        return loadPlainYaml(await file.readAsString()) as Map<String, Object?>;
+      }
+
+      final saved = await convert(original);
+      final savedNode = (saved['proxies'] as List).single as Map;
+      final savedPick = savedNode['name'] as String;
+      expect(savedPick, isNot('Myntra'));
+      expect(saved['rules'], ['MATCH,Myntra']);
+
+      final refreshed = await convert(
+        'ss://YWVzLTEyOC1nY206cGFzcw@127.0.0.1:1081#'
+        '${Uri.encodeComponent(savedPick)}\n$original',
+      );
+      final nodes = (refreshed['proxies'] as List).cast<Map>();
+      expect(
+        nodes.singleWhere((node) => node['name'] == savedPick)['port'],
+        savedNode['port'],
+      );
+      expect(nodes.map((node) => node['name']).toSet(), hasLength(2));
+      expect(refreshed['proxy-groups'], [
+        {
+          'name': 'Myntra',
+          'type': 'select',
+          'proxies': nodes.map((node) => node['name']).toList(),
+        },
+      ]);
+      const unsupportedYaml = '''
+proxies: []
+rules: ['MATCH,Missing']
+''';
+      await file.writeAsString(unsupportedYaml);
+      expect(await core.validateProfile(file.path), isNotNull);
+      expect(await file.readAsString(), unsupportedYaml);
+    },
+  );
   test('imports profiles for one session without writing app data', () async {
     final home = await Directory.systemTemp.createTemp('profiles-');
     addTearDown(() => home.delete(recursive: true));

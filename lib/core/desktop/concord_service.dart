@@ -406,6 +406,11 @@ final class ConcordService extends CoreHandlerInterface {
         return null;
       case CoreMethod.configValidate:
         return validate((arguments! as ConcordJson)['path'] as String);
+      case CoreMethod.proxyConvert:
+        final params = arguments! as ConcordJson;
+        return (await call('convert.subscription', {
+          'profile': {'path': params['path']},
+        }))['proxies'];
       case CoreMethod.configDecrypt:
         final params = arguments! as ConcordJson;
         return (await call('config.decrypt', {

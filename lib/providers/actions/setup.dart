@@ -793,8 +793,7 @@ class SetupAction extends _$SetupAction {
     SetupState state,
     PatchClashConfig patchConfig,
   ) async {
-    if (state.profileType == ProfileType.custom ||
-        (await state.script?.content)?.isNotEmpty == true) {
+    if (state.profileType == ProfileType.custom || state.script != null) {
       throw const CoreMethodException(
         code: 'unsupported_profile',
         message: 'Concord requires a saved YAML profile without an app script',
@@ -1264,6 +1263,7 @@ class SetupAction extends _$SetupAction {
               await _core.stopListener();
             } finally {
               _setLocalRunning(false);
+              ref.read(groupsProvider.notifier).value = [];
             }
             setupFailed = true;
             return;
@@ -1301,6 +1301,7 @@ class SetupAction extends _$SetupAction {
         } catch (e, s) {
           if (_core.isConcord && _core.concordMixedPort == null) {
             _setLocalRunning(false);
+            ref.read(groupsProvider.notifier).value = [];
           }
           setupFailed = true;
           if (preloadInvoke != null) {
