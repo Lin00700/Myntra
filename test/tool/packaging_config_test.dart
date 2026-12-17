@@ -96,6 +96,14 @@ void main() {
     expect(uninstall, contains("''{{EXECUTABLE_NAME}}'', ''concord.exe''"));
     expect(uninstall, contains(r'::Combine($dir, $file)'));
     expect(uninstall, contains(r'::Equals($_.Path, $path,'));
+    expect(
+      uninstall,
+      contains(r"if Exec(ExpandConstant('{sys}\WindowsPowerShell"),
+    );
+    expect(
+      uninstall,
+      contains('ResultCode) then\n  begin\n    if ResultCode <> 0 then'),
+    );
     expect(uninstall, contains('; exit 0'));
   });
 
