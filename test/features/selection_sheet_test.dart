@@ -18,6 +18,7 @@ final _proxyTypes = {
 Future<List<String>> _pumpSheet(
   WidgetTester tester, {
   required List<String> proxies,
+  bool Function(String)? enabledOf,
 }) async {
   final picked = <String>[];
   await tester.pumpWidget(
@@ -40,6 +41,7 @@ Future<List<String>> _pumpSheet(
           ],
           labelBuilder: (item) => item,
           selectedOf: (_) => null,
+          enabledOf: enabledOf,
           onSelected: picked.add,
         ),
       ),
@@ -50,6 +52,18 @@ Future<List<String>> _pumpSheet(
 }
 
 void main() {
+  testWidgets('shows disabled choices without selecting them', (tester) async {
+    final picked = await _pumpSheet(
+      tester,
+      proxies: const ['sudoku', 'socks5'],
+      enabledOf: (item) => item != 'sudoku',
+    );
+    await tester.tap(find.text('sudoku'));
+    expect(picked, isEmpty);
+    await tester.tap(find.text('socks5'));
+    expect(picked, ['socks5']);
+  });
+
   testWidgets('a list that loads late still opens on the selected item', (
     tester,
   ) async {

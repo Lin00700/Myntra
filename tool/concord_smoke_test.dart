@@ -14,6 +14,7 @@ import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/views/connection/concord_connection.dart';
 import 'package:fl_clash/views/connection/concord_session_links.dart';
@@ -21,10 +22,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:riverpod/riverpod.dart';
 
+import '../test/plugins/code_forge/support.dart' show initEditorNative;
+
 void main() {
   if (const String.fromEnvironment('CONCORD_CORE').isEmpty) {
     throw StateError('Run make concord-test');
   }
+  late Directory appHome;
+  setUpAll(() async {
+    appHome = await Directory.systemTemp.createTemp('concord-shell-');
+    AppPath.configureConcord(appHome);
+  });
+  tearDownAll(() => appHome.delete(recursive: true));
   test(
     'switches A → B, fails closed, recovers only on explicit selection',
     _selection,
@@ -359,6 +368,144 @@ rules: ['MATCH,unsupported']
     expect(links[1].single['password'], 'example');
     expect(links[2].single['password'], 'example:only');
   });
+  test('applies editor data and profile scripts through Concord', () async {
+    final core = CoreController.concord(
+      const String.fromEnvironment('CONCORD_CORE'),
+    );
+    addTearDown(core.close);
+    await core.start();
+    await core.init(0);
+    final scope = ProviderContainer(
+      overrides: [coreHandlerProvider.overrideWithValue(core)],
+    );
+    addTearDown(scope.dispose);
+
+    const dialer = {'name': 'Relay hop', 'type': 'direct'};
+    const node = {
+      'name': 'Editor node',
+      'type': 'socks5',
+      'server': '127.0.0.1',
+      'port': 1080,
+    };
+    expect(await core.validateProxies([node, dialer]), isEmpty);
+    final issues = await core.validateProxies([
+      node,
+      {'name': 'Unsupported', 'type': 'sudoku'},
+      {'name': 'Unsupported', 'type': 'trusttunnel'},
+    ]);
+    expect(issues[1], contains("proxy type 'sudoku' is not supported"));
+    expect(issues[2], contains("proxy type 'trusttunnel' is not supported"));
+
+    const provider = ClashProvider(
+      id: 44,
+      label: 'app-rules',
+      behavior: RuleProviderBehavior.domain,
+      format: RuleProviderFormat.yaml,
+    );
+    final source = File(await provider.path);
+    await source.create(recursive: true);
+    await source.writeAsString('payload: [smoke.example]\n');
+    final prepared = provider.withInfo(
+      await core.compileRuleSet(provider.fileName),
+    );
+    expect(prepared.isCompiled, isTrue);
+    expect(
+      await core.dumpRuleSet(await prepared.corePath),
+      contains('smoke.example'),
+    );
+
+    final setup = scope.read(setupActionProvider.notifier);
+    const state = SetupState(
+      profileId: null,
+      profileLastUpdateDate: null,
+      profileType: ProfileType.file,
+      rules: [],
+      proxyGroups: [],
+      addedRules: [],
+      script: null,
+      overrides: ProfileOverrides(),
+    );
+    const options = CoreOptions(testUrl: 'https://example.test/204');
+    final custom = await setup.getProfile(
+      setupState: state.copyWith(
+        profileId: 42,
+        profileType: ProfileType.custom,
+        proxyGroups: const [
+          ProxyGroup(
+            id: 1,
+            name: 'Editor group',
+            type: GroupType.Selector,
+            proxies: ['Editor node', 'Relay hop'],
+          ),
+        ],
+        appProxies: const [
+          CustomProxy(id: 1, definition: node),
+          CustomProxy(id: 2, definition: dialer),
+        ],
+        proxyDialers: const {1: 'Relay hop'},
+        clashProviders: [prepared],
+        rules: [
+          Rule.parse('RULE-SET,app-rules,Editor group', id: 1),
+          Rule.parse('MATCH,REJECT', id: 2),
+        ],
+      ),
+      patchConfig: const PatchClashConfig(),
+    );
+    final customYaml = await core.buildProfile(custom.base!);
+    expect(customYaml, contains('dialer-proxy: Relay hop'));
+    expect(await File(custom.base!.path).exists(), isFalse);
+    await core.setupConfig(
+      params: SetupParams(
+        base: custom.base,
+        selectedMap: const {'Editor group': 'Relay hop'},
+        options: options,
+      ),
+    );
+    expect(await core.concordProfileSelections(42), {
+      'Editor group': 'Relay hop',
+    });
+    expect(
+      (await core.getExternalProviders()).map((entry) => entry.name),
+      contains('app-rules'),
+    );
+
+    await initEditorNative();
+    final file = File(await appPath.getProfilePath('43'));
+    await file.create(recursive: true);
+    const original = 'rules: ["MATCH,DIRECT"]\n';
+    await file.writeAsString(original);
+    final script = await Script.create(label: 'script').save('''
+function main(config) {
+  config.rules = ['MATCH,REJECT'];
+  return config;
+}
+''');
+    final scripted = await setup.getProfile(
+      setupState: state.copyWith(
+        profileId: 43,
+        script: script,
+        exitTargets: const {'My exit': 'DIRECT'},
+        addedRules: [
+          Rule.parse(
+            'DOMAIN,script.example,My exit',
+            id: 1,
+          ).copyWith(customExit: true),
+        ],
+      ),
+      patchConfig: const PatchClashConfig(),
+    );
+    final built = loadPlainYaml(await core.buildProfile(scripted.base!)) as Map;
+    expect(built['rules'], ['DOMAIN,script.example,DIRECT', 'MATCH,REJECT']);
+    await core.setupConfig(
+      params: SetupParams(
+        base: scripted.base,
+        selectedMap: const {},
+        options: options,
+      ),
+    );
+    expect(await file.readAsString(), original);
+  });
+
   test('desktop service validates with real Concord and no Go RPC', () async {
     const service = ConcordDesktop(String.fromEnvironment('CONCORD_CORE'));
     final home = await Directory.systemTemp.createTemp('profile-');
@@ -376,16 +523,13 @@ rules: ['MATCH,unsupported']
   test(
     'shared profile validation converts raw subscriptions with Concord',
     () async {
-      final home = await Directory.systemTemp.createTemp('subscription-');
-      addTearDown(() => home.delete(recursive: true));
-      AppPath.configureConcord(home);
       final core = CoreController.concord(
         const String.fromEnvironment('CONCORD_CORE'),
       );
       addTearDown(core.close);
       await core.start();
       await core.init(0);
-      final file = File(p.join(home.path, 'subscription.yaml'));
+      final file = File(p.join(appHome.path, 'subscription.yaml'));
       const original = 'ss://YWVzLTEyOC1nY206cGFzcw@127.0.0.1:1080#Myntra';
       Future<Map<String, Object?>> convert(String links) async {
         await file.writeAsString(base64.encode(utf8.encode(links)));

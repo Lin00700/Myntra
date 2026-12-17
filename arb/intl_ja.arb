@@ -818,6 +818,7 @@
   "ipSourceRateLimited": "レート制限",
   "ipSourceIpMismatch": "アウトバウンド IP が不一致",
   "hideIp": "IP を隠す",
+  "unsupportedByConcordCore": "Concord コアではサポートされていません",
   "editorUnavailable": "エディターを利用できません",
   "replace": "置換",
   "replaceAll": "すべて置換",

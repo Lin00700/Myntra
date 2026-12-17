@@ -2685,6 +2685,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get hideIp => 'IP 숨기기';
 
   @override
+  String get unsupportedByConcordCore => 'Concord 코어에서 지원하지 않음';
+
+  @override
   String get editorUnavailable => '편집기를 사용할 수 없음';
 
   @override

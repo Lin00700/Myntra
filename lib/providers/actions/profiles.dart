@@ -239,9 +239,6 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   int addCustomProfile(String label) {
-    if (_core.isConcord) {
-      throw MessageException(currentAppLocalizations.editorUnavailable);
-    }
     final profile = Profile.custom(label: label);
     putProfile(profile);
     return profile.id;

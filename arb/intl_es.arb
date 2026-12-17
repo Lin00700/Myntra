@@ -818,6 +818,7 @@
   "ipSourceRateLimited": "Límite de solicitudes",
   "ipSourceIpMismatch": "IP de salida distinta",
   "hideIp": "Ocultar IP",
+  "unsupportedByConcordCore": "No compatible con el núcleo de Concord",
   "editorUnavailable": "Editor no disponible",
   "replace": "Reemplazar",
   "replaceAll": "Reemplazar todo",

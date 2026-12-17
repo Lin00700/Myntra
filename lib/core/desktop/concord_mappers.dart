@@ -282,13 +282,37 @@ ExternalProvider concordProviderInfoToExternal(Map<String, Object?> json) {
   final path = _asString(json['path']);
   return ExternalProvider(
     name: _asString(json['name']),
-    type: _asString(json['type']),
+    type: switch (json['type']) {
+      'proxy' => 'Proxy',
+      'rule' => 'Rule',
+      _ => _asString(json['type']),
+    },
     path: path.isEmpty ? null : path,
     count: _asInt(json['count']),
     subscriptionInfo: subscriptionInfo,
     vehicleType: _asString(json['vehicleType']),
     updateAt: _fromUnixMillis(json['updatedAt']),
   );
+}
+
+Map<String, Object?> concordProviderToCoreJson(ExternalProvider provider) {
+  final sub = provider.subscriptionInfo;
+  return {
+    'name': provider.name,
+    'type': provider.type,
+    'path': provider.path,
+    'count': provider.count,
+    'subscription-info': sub == null
+        ? null
+        : {
+            'Upload': sub.upload,
+            'Download': sub.download,
+            'Total': sub.total,
+            'Expire': sub.expire,
+          },
+    'vehicle-type': provider.vehicleType,
+    'update-at': provider.updateAt.toIso8601String(),
+  };
 }
 
 List<ExternalProvider> concordProviderListToExternal(

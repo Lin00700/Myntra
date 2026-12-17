@@ -2769,6 +2769,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get hideIp => 'Скрыть IP';
 
   @override
+  String get unsupportedByConcordCore => 'Не поддерживается ядром Concord';
+
+  @override
   String get editorUnavailable => 'Редактор недоступен';
 
   @override

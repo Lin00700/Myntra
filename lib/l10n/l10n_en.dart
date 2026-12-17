@@ -2757,6 +2757,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hideIp => 'Hide IP';
 
   @override
+  String get unsupportedByConcordCore => 'Not supported by Concord core';
+
+  @override
   String get editorUnavailable => 'Editor unavailable';
 
   @override

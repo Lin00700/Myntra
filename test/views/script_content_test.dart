@@ -93,19 +93,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Concord can remove but cannot attach or edit scripts', (
+  testWidgets('Concord can attach, remove and configure a profile script', (
     tester,
   ) async {
-    container = buildContainer(
-      scripts: [_script(10, 'alpha')],
-      selectedScriptId: 10,
-      concord: true,
-    );
+    container = buildContainer(scripts: [_script(10, 'alpha')], concord: true);
     await pumpScriptContent(tester);
     final l = currentAppLocalizations;
-    expect(find.text(l.editorUnavailable), findsOneWidget);
-    expect(find.text(l.extendScript), findsNothing);
-    expect(find.text(l.goToConfigureScript), findsNothing);
+    expect(find.text(l.goToConfigureScript), findsOneWidget);
+    await openMenu(tester);
+    await tester.tap(find.text('alpha'));
+    await tester.pumpAndSettle();
+    expect(selectedScriptId(), 10);
+    await openMenu(tester);
     await tester.tap(find.text(l.none));
     await tester.pumpAndSettle();
     expect(selectedScriptId(), isNull);
