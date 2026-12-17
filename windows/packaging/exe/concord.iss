@@ -26,11 +26,35 @@ Name: "chineseSimplified"; MessagesFile: "{{CHINESE_SIMPLIFIED_MESSAGES}}"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Code]
+function SetEnvironmentVariable(Name, Value: String): BOOL;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
   if FileExists(ExpandConstant('{app}\Myntra.exe')) then
     Result := 'Install Myntra Concord into a different directory from Myntra.';
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
+begin
+  if CurUninstallStep <> usUninstall then
+    Exit;
+  if not SetEnvironmentVariable('MYNTRA_CONCORD_UNINSTALL_DIR', ExpandConstant('{app}')) then
+    RaiseException('Could not locate this Myntra Concord installation.');
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -Command "' +
+    '$dir = $env:MYNTRA_CONCORD_UNINSTALL_DIR; ' +
+    'foreach ($file in @(''{{EXECUTABLE_NAME}}'', ''concord.exe'')) { ' +
+    '$path = [IO.Path]::Combine($dir, $file); ' +
+    'Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($file)) -ErrorAction SilentlyContinue | ' +
+    'Where-Object { [string]::Equals($_.Path, $path, [StringComparison]::OrdinalIgnoreCase) } | ' +
+    'ForEach-Object { try { if (-not $_.HasExited) { $_.Kill() }; ' +
+    'if (-not $_.WaitForExit(10000)) { exit 1 } } catch { if (-not $_.HasExited) { exit 1 } } } }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+    RaiseException('Close Myntra Concord before uninstalling.');
 end;
 
 [Files]

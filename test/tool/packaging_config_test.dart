@@ -76,6 +76,16 @@ void main() {
     },
   );
 
+  test('Concord uninstall only closes executables in its own install', () {
+    final script = File('windows/packaging/exe/concord.iss').readAsStringSync();
+    final uninstall = script.split('procedure CurUninstallStepChanged').last;
+    expect(uninstall, contains('CurUninstallStep <> usUninstall'));
+    expect(uninstall, contains("ExpandConstant('{app}')"));
+    expect(uninstall, contains("''{{EXECUTABLE_NAME}}'', ''concord.exe''"));
+    expect(uninstall, contains(r'::Combine($dir, $file)'));
+    expect(uninstall, contains(r'::Equals($_.Path, $path,'));
+  });
+
   group('Linux packaging teardown', () {
     for (final format in ['deb', 'rpm']) {
       test('$format removes the Helper unit only on a real uninstall', () {
