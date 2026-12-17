@@ -458,6 +458,19 @@ void main() {
         arguments: false,
       );
       expect((speedMap as Map)['up'], 30);
+      final providerList =
+          await dispatchConcordTelemetryMethod(
+                bridge,
+                method: CoreMethod.providerList,
+              )
+              as List;
+      final decodedProvider = ExternalProvider.fromJson(
+        Map<String, Object?>.from(providerList.single as Map),
+      );
+      expect(decodedProvider.subscriptionInfo?.upload, 10);
+      expect(decodedProvider.subscriptionInfo?.download, 20);
+      expect(decodedProvider.subscriptionInfo?.total, 100);
+      expect(decodedProvider.subscriptionInfo?.expire, 1800000000);
     },
   );
 
