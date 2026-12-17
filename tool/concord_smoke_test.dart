@@ -6,7 +6,7 @@ import 'package:async/async.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
-import 'package:fl_clash/core/desktop/concord_rpc.dart';
+import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/method.dart';
