@@ -566,9 +566,7 @@ pub fn release() -> io::Result<GuardStatus> {
     let engine = Engine::open()?;
     engine.transaction(|| {
         let prior = engine.read()?;
-        if prior.settings.is_some() {
-            wsl::release()?;
-        }
+        wsl::release()?;
         if prior.ids.is_empty() {
             return Ok(());
         }
