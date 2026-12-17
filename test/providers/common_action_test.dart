@@ -633,6 +633,19 @@ void main() {
       expect(action.installs, isEmpty);
     });
 
+    test('only an update that was installed moves the rollback on', () async {
+      await mockPreferences();
+      for (final (installed, previous) in [
+        ('concord-v0.1.0', null),
+        ('concord-v0.2.0', 'concord-v0.1.0'),
+        ('concord-v0.2.0', 'concord-v0.1.0'),
+        ('concord-v0.3.0', 'concord-v0.2.0'),
+      ]) {
+        await action.noteReplacedRelease(installed);
+        expect(await preferences.getPreviousRelease(), previous);
+      }
+    });
+
     test('an installer changed since it was verified is thrown away', () async {
       final directory = await Directory.systemTemp.createTemp('update-');
       addTearDown(() => directory.delete(recursive: true));

@@ -679,8 +679,10 @@ class CommonAction extends _$CommonAction {
     );
   }
 
+  /// The next start of an updated macOS Concord edition asks an administrator to
+  /// install its Helper again, with the block up until one does.
   Future<bool> _installsUnattended() async {
-    if (macosAppUpdate != null) return true;
+    if (macosAppUpdate != null) return !appPath.isConcord;
     return system.isWindows && await helperClient.updateStatus() != null;
   }
 
@@ -836,11 +838,6 @@ class CommonAction extends _$CommonAction {
       await _showUpdateFailure(
         download.tag,
         currentAppLocalizations.updateInstallFailed,
-      );
-    }
-    if (started == true && appPath.isConcord) {
-      await preferences.savePreviousRelease(
-        installedVersionLabel(globalState.packageInfo.version),
       );
     }
     return started == true;
@@ -1037,9 +1034,24 @@ class CommonAction extends _$CommonAction {
         false;
   }
 
+  /// Noted at the launch after an update, so one that was cancelled keeps the
+  /// release there was to go back to.
+  @visibleForTesting
+  Future<void> noteReplacedRelease(String installed) async {
+    final last = await preferences.getInstalledRelease();
+    if (last == installed) return;
+    await preferences.saveInstalledRelease(installed);
+    if (last != null) await preferences.savePreviousRelease(last);
+  }
+
   /// Clears what an earlier update left behind and reports a macOS install
   /// that could not finish after the app quit.
   Future<void> settleUpdateDownloads() async {
+    if (system.isWindows && appPath.isConcord) {
+      await noteReplacedRelease(
+        installedVersionLabel(globalState.packageInfo.version),
+      );
+    }
     final failure = system.isMacOS
         ? await takeMacosInstallFailure(await macosInstallFailurePath)
         : null;

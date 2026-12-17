@@ -180,6 +180,7 @@ const resumeAfterUpdateKey = 'resume_after_update';
 const relaunchHiddenKey = 'relaunch_hidden';
 const skippedUpdateKey = 'skipped_update';
 const previousReleaseKey = 'previous_release';
+const installedReleaseKey = 'installed_release';
 const concordBundleId = 'io.github.link2theworld.myntra.concord';
 const nodeUsageKey = 'node_usage';
 const serverQuotasKey = 'server_quotas';

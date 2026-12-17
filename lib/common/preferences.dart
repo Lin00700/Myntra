@@ -319,6 +319,17 @@ class Preferences {
     await preferences?.setString(previousReleaseKey, tag);
   }
 
+  /// The release the Windows Concord edition last ran as.
+  Future<String?> getInstalledRelease() async {
+    final preferences = await _store.value;
+    return preferences?.getString(installedReleaseKey);
+  }
+
+  Future<void> saveInstalledRelease(String tag) async {
+    final preferences = await _store.value;
+    await preferences?.setString(installedReleaseKey, tag);
+  }
+
   Future<Map<String, Object?>?> getConfigMap() async {
     try {
       final preferences = await _store.value;
