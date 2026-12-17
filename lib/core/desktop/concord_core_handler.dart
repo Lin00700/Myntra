@@ -51,15 +51,11 @@ Future<Object?> dispatchConcordTelemetryMethod(
       return jsonDecode(jsonEncode((await bridge.getProxies()).toJson()));
     case CoreMethod.providerList:
       final providers = await bridge.getExternalProviders();
-      return jsonDecode(
-        jsonEncode([for (final provider in providers) provider.toJson()]),
-      );
+      return [for (final provider in providers) _providerToCoreJson(provider)];
     case CoreMethod.providerGet:
       final name = _argString(arguments, 'name') ?? arguments as String? ?? '';
       final provider = await bridge.getExternalProvider(name);
-      return provider == null
-          ? null
-          : jsonDecode(jsonEncode(provider.toJson()));
+      return provider == null ? null : _providerToCoreJson(provider);
     case CoreMethod.providerUpdate:
       final name = _argString(arguments, 'name') ?? arguments as String? ?? '';
       await bridge.updateExternalProvider(name);
@@ -156,6 +152,26 @@ Future<Object?> dispatchConcordTelemetryMethod(
         '${method.wireName} is not a Concord telemetry/diagnostics method',
       );
   }
+}
+
+Map<String, Object?> _providerToCoreJson(ExternalProvider provider) {
+  final sub = provider.subscriptionInfo;
+  return {
+    'name': provider.name,
+    'type': provider.type,
+    'path': provider.path,
+    'count': provider.count,
+    'subscription-info': sub == null
+        ? null
+        : {
+            'Upload': sub.upload,
+            'Download': sub.download,
+            'Total': sub.total,
+            'Expire': sub.expire,
+          },
+    'vehicle-type': provider.vehicleType,
+    'update-at': provider.updateAt.toIso8601String(),
+  };
 }
 
 String? _argString(Object? arguments, String key) {
