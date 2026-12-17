@@ -8,6 +8,15 @@ import 'print.dart';
 const protocolSchemes = ['clash', 'clashmeta', 'myntra'];
 const concordProtocolSchemes = ['myntra-concord'];
 
+List<String> desktopProtocolSchemes({
+  required bool isConcord,
+  required bool safeMode,
+}) => isConcord
+    ? concordProtocolSchemes
+    : safeMode
+    ? const []
+    : protocolSchemes;
+
 /// A user-level desktop entry that claims the schemes for the running binary,
 /// so an AppImage or a development build is reachable without a packaged
 /// .desktop file. Rewritten on every launch, like the Windows registry keys.

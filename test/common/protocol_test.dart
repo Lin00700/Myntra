@@ -3,6 +3,17 @@ import 'package:fl_clash/common/protocol.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('safe-mode Concord registers only its own scheme', () {
+    expect(desktopProtocolSchemes(isConcord: true, safeMode: true), [
+      'myntra-concord',
+    ]);
+    expect(desktopProtocolSchemes(isConcord: false, safeMode: true), isEmpty);
+    expect(
+      desktopProtocolSchemes(isConcord: false, safeMode: false),
+      protocolSchemes,
+    );
+  });
+
   group('LinuxProtocolRegistrationPlan', () {
     const plan = LinuxProtocolRegistrationPlan(
       schemes: protocolSchemes,
