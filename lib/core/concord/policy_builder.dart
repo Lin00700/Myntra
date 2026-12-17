@@ -451,13 +451,11 @@ _PinResult _pinProfileRules({
         !_keepsTarget(parsed.target, catchAll, nodes, groupsByName)) {
       continue;
     }
-    if (parsed.type == 'RULE-SET') {
-      final providerName = parsed.payload;
-      if (!ruleProviders.containsKey(providerName)) {
-        continue;
-      }
-      usedProviders.add(providerName);
+    final referencedSets = _extractRuleSetRefs(parsed.type, parsed.payload);
+    if (referencedSets.any((name) => !ruleProviders.containsKey(name))) {
+      continue;
     }
+    usedProviders.addAll(referencedSets);
     _collectGroups(parsed.target, groupsByName, reachedGroups);
     pinned.add(line);
   }
@@ -619,13 +617,42 @@ bool _usesExternalGeoRule(String type, String payload) {
     case 'OR':
     case 'NOT':
       final upper = payload.toUpperCase();
-      return upper.contains('GEOSITE,') ||
+      if (upper.contains('GEOSITE,') ||
           upper.contains('IP-ASN,') ||
-          upper.contains('SRC-IP-ASN,') ||
-          (upper.contains('GEOIP,') && !upper.contains('GEOIP,LAN'));
+          upper.contains('SRC-IP-ASN,')) {
+        return true;
+      }
+      final geoMatches = RegExp(
+        r'(?:^|[(,])\s*(?:SRC-)?GEOIP\s*,\s*([^,)]+)',
+      ).allMatches(upper);
+      for (final match in geoMatches) {
+        final code = (match.group(1) ?? '').trim();
+        if (code.isNotEmpty && code != 'LAN') {
+          return true;
+        }
+      }
+      return false;
     default:
       return false;
   }
+}
+
+List<String> _extractRuleSetRefs(String type, String payload) {
+  if (type == 'RULE-SET') {
+    final name = payload.trim();
+    return name.isEmpty ? const [] : [name];
+  }
+  if (type != 'AND' && type != 'OR' && type != 'NOT') {
+    return const [];
+  }
+  final matches = RegExp(
+    r'\(\s*RULE-SET\s*,\s*([^,)]+)',
+    caseSensitive: false,
+  ).allMatches(payload);
+  return [
+    for (final match in matches)
+      if ((match.group(1) ?? '').trim().isNotEmpty) match.group(1)!.trim(),
+  ];
 }
 
 ({String type, String payload, String target}) _parseRule(String line) {

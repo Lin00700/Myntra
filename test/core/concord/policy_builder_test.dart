@@ -136,6 +136,41 @@ rules:
     );
 
     test(
+      'keeps rule-providers referenced inside compound rules and drops compound external GEOIP even with LAN',
+      () {
+        const yaml = '''
+proxies:
+  - {name: NodeA, type: http, server: a.example.com, port: 8080}
+  - {name: NodeB, type: http, server: b.example.com, port: 8080}
+proxy-groups:
+  - {name: Main, type: select, proxies: [NodeA]}
+  - {name: Stream, type: select, proxies: [NodeB]}
+rule-providers:
+  nested-set: {type: http, behavior: domain, url: https://example.com/nested.yaml, path: ./nested.yaml}
+  unused-set: {type: http, behavior: domain, url: https://example.com/unused.yaml, path: ./unused.yaml}
+rules:
+  - AND,((RULE-SET,nested-set),(NETWORK,TCP)),Stream
+  - AND,((GEOIP,LAN),(GEOIP,US)),Stream
+  - AND,((GEOIP,LAN),(NETWORK,TCP)),Stream
+  - MATCH,Main
+''';
+
+        final built = buildConcordPolicy(
+          yaml,
+          const ConcordPolicyOptions(mixedPort: 7890),
+        );
+
+        expect(built.pinnedRules, [
+          'AND,((RULE-SET,nested-set),(NETWORK,TCP)),Stream',
+          'AND,((GEOIP,LAN),(NETWORK,TCP)),Stream',
+        ]);
+        final ruleProviders =
+            built.config['rule-providers'] as Map<String, dynamic>;
+        expect(ruleProviders.keys, ['nested-set']);
+      },
+    );
+
+    test(
       'enables China-direct MRS and AS132203 rules without generic DIRECT catch-all',
       () {
         const yaml = '''
