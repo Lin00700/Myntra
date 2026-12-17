@@ -69,6 +69,7 @@ endif()
 add_subdirectory("runner")
 if(FLUTTER_APP_FLAVOR STREQUAL "concord")
   target_compile_definitions(${BINARY_NAME} PRIVATE MYNTRA_CONCORD_DESKTOP)
+  set_target_properties(${BINARY_NAME} PROPERTIES OUTPUT_NAME_RELEASE "Myntra Concord")
 endif()
 
 
@@ -132,7 +133,7 @@ if(FLUTTER_APP_FLAVOR STREQUAL "concord")
   install(PROGRAMS "${CONCORD_EXE}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     RENAME "concord.exe"
-    CONFIGURATIONS Debug
+    CONFIGURATIONS Debug Release
     COMPONENT Runtime)
 else()
   install(FILES "EnableLoopback.exe" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"

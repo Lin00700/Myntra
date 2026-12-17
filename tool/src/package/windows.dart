@@ -6,10 +6,16 @@ import 'package:fl_clash/common/release_asset.dart';
 import 'package:path/path.dart' as p;
 
 import 'context.dart';
+import 'concord.dart';
 import 'steps.dart';
 
 String windowsBundlePath(PackageContext context) {
   final flutterArch = context.arch == ReleaseArch.arm64 ? 'arm64' : 'x64';
+  if (context.concord) {
+    return context.path(
+      'build/concord-release/windows/$flutterArch/concord/runner/Release',
+    );
+  }
   return context.path('build/windows/$flutterArch/runner/Release');
 }
 
@@ -92,6 +98,15 @@ String _exePackagingPaths(PackageContext context, Object? names) {
 
 TargetPlan planExe(PackageContext context) {
   final config = context.makeConfig('exe');
+  if (context.concord) {
+    config.addAll({
+      'app_id': 'B001F88C-3CAB-4C9B-A344-3ECFA54F73D8',
+      'display_name': 'Myntra Concord',
+      'app_name': 'Myntra Concord',
+      'executable_name': concordWindowsRunner,
+      'script_template': 'concord.iss',
+    });
+  }
   final name = context.assetName(context.arch, 'exe', form: ReleaseForm.setup);
   final baseName = p.basenameWithoutExtension(name);
   final stage = context.outputPath('${baseName}_exe');
@@ -107,6 +122,7 @@ TargetPlan planExe(PackageContext context) {
         () async {
           await recreateDirectory(stage);
           await _copyTree(windowsBundlePath(context), stage);
+          if (context.concord) verifyConcordBundle(stage, context.os);
           final content = renderInnoScript(
             File(template).readAsStringSync(),
             innoVariables(
@@ -143,11 +159,13 @@ TargetPlan planZip(PackageContext context) {
       Task(
         'zip the contents of $bundle into ${context.outputPath(name)}',
         () async {
+          if (context.concord) verifyConcordBundle(bundle, context.os);
           final encoder = ZipFileEncoder();
           await encoder.zipDirectory(
             Directory(bundle),
             filename: context.outputPath(name),
           );
+          if (context.concord) verifyConcordZip(context.outputPath(name));
         },
       ),
     ],

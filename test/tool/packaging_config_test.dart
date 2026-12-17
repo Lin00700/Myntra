@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaml/yaml.dart';
+import 'package:fl_clash/common/release_asset.dart';
+
+import '../../tool/src/package/concord.dart';
 
 void main() {
   test('Windows Concord uses a separate debug bundle without the Go core', () {
@@ -19,6 +22,7 @@ void main() {
     expect(runtime, isNotNull);
     expect(runtime![1], contains('RENAME "concord.exe"'));
     expect(runtime[1], contains('CONFIGURATIONS Debug'));
+    expect(runtime[1], contains('CONFIGURATIONS Debug Release'));
     for (final legacy in [
       'MyntraCore.exe',
       'MyntraHelperService.exe',
@@ -30,6 +34,43 @@ void main() {
       expect(runtime[2], contains(legacy));
     }
   });
+
+  test('Concord payload check rejects nested, mixed-case legacy binaries', () {
+    const payload = ['Myntra Concord.exe', 'concord.exe'];
+    expect(concordPayloadFailures(payload, ReleaseOs.windows), isEmpty);
+    expect(
+      concordPayloadFailures([
+        ...payload,
+        r'data\nested\LIBCRONET.DLL',
+        'data/MyntraCore.exe',
+        'MyntraHelperService.exe',
+        'manifest.json',
+      ], ReleaseOs.windows),
+      unorderedEquals([
+        'legacy payload libcronet.dll',
+        'legacy payload myntracore.exe',
+        'legacy payload myntrahelperservice.exe',
+        'legacy payload manifest.json',
+      ]),
+    );
+  });
+
+  test(
+    'Concord has an independent Inno installation and no legacy cleanup',
+    () {
+      final script = File(
+        'windows/packaging/exe/concord.iss',
+      ).readAsStringSync();
+      expect(script, contains('AppId={{APP_ID}}'));
+      expect(script, contains('CloseApplications=yes'));
+      expect(
+        script,
+        contains('CloseApplicationsFilter={{EXECUTABLE_NAME}},concord.exe'),
+      );
+      expect(script, isNot(contains('sc.exe')));
+      expect(script, isNot(contains('ClearStaleProxy')));
+    },
+  );
 
   group('Linux packaging teardown', () {
     for (final format in ['deb', 'rpm']) {

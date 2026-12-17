@@ -22,10 +22,13 @@ import 'package:rust_api/rust_api.dart';
 import 'package:rust_api/window.dart';
 
 Future<void> main(List<String> args) async {
+  const release = bool.fromEnvironment('CONCORD_RELEASE');
   if (!(Platform.isLinux || Platform.isWindows || Platform.isMacOS) ||
-      !kDebugMode ||
-      !safeModeBuild) {
-    throw UnsupportedError('Concord desktop requires a safe mode debug build');
+      !(kDebugMode && safeModeBuild ||
+          kReleaseMode &&
+              release &&
+              (Platform.isWindows || Platform.isMacOS))) {
+    throw UnsupportedError('Use a Concord desktop build target');
   }
   const fixtures = bool.fromEnvironment('CONCORD_FIXTURES');
   const executable = String.fromEnvironment('CONCORD_CORE');

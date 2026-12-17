@@ -100,7 +100,10 @@ String writeManifest(String directory, List<ManifestEntry> entries) {
       'one manifest holds one line and version, these artifacts have $lines',
     );
   }
-  final checksums = releaseChecksumsName(lines.single.$2);
+  final checksums = releaseChecksumsName(
+    lines.single.$2,
+    line: lines.single.$1,
+  );
   final sorted = [...entries]..sort((a, b) => a.name.compareTo(b.name));
   File(p.join(directory, checksums)).writeAsStringSync(checksumsText(sorted));
   File(p.join(directory, manifestName)).writeAsStringSync(

@@ -8,6 +8,7 @@ import 'package:yaml/yaml.dart';
 
 import 'src/package/android.dart';
 import 'src/package/context.dart';
+import 'src/package/concord.dart';
 import 'src/package/linux.dart';
 import 'src/package/macos.dart';
 import 'src/package/macos_signing.dart';
@@ -28,6 +29,11 @@ const defaultTargets = <ReleaseOs, List<String>>{
 
 ArgParser createPackageArgParser() {
   return ArgParser()
+    ..addFlag(
+      'concord',
+      negatable: false,
+      help: 'Package the Concord desktop edition.',
+    )
     ..addOption(
       'env',
       defaultsTo: 'pre',
@@ -69,6 +75,9 @@ void _usage(ArgParser parser) {
     ..writeln('       dart tool/package.dart merge <dir>... [--out dist]')
     ..writeln('       dart tool/package.dart sign <dir>')
     ..writeln('       dart tool/package.dart check <dir>')
+    ..writeln(
+      '       dart tool/package.dart verify-concord-installer <setup.exe>',
+    )
     ..writeln('       dart tool/package.dart keygen --out <file>')
     ..writeln()
     ..writeln('Platform: the host platform (default) or android.')
@@ -170,6 +179,7 @@ List<Step> planBuild(
   required bool verbose,
 }) {
   final defines = buildDefines(env: env, tag: tag);
+  if (context.concord) defines['CONCORD_RELEASE'] = 'true';
   final steps = <Step>[
     Task('write env.json with ${jsonEncode(defines)}', () async {
       File(context.path('env.json')).writeAsStringSync(jsonEncode(defines));
@@ -182,6 +192,10 @@ List<Step> planBuild(
     }),
   ];
   final hasUniversal = androidArches.contains(ReleaseArch.universal);
+  if (context.concord) {
+    steps.addAll(planConcordBuild(context, verbose: verbose));
+    return steps;
+  }
   final splitArches = androidArches
       .where((arch) => arch != ReleaseArch.universal)
       .toList();
@@ -243,6 +257,12 @@ Future<int> _package(ArgResults results) async {
     );
   }
   final root = Directory.current.path;
+  final concord = results['concord'] as bool;
+  if (concord && os != ReleaseOs.windows && os != ReleaseOs.macos) {
+    throw const PackageError(
+      'Concord release packaging supports Windows and macOS',
+    );
+  }
   final skipped = packagesNotBuildingAssets(
     File(p.join(root, 'pubspec.yaml')).readAsStringSync(),
   );
@@ -273,16 +293,24 @@ Future<int> _package(ArgResults results) async {
           host: os == host ? hostArch() : null,
           dryRun: dryRun,
         );
-  final resolved = await resolveVersion(root, tag: results['tag'] as String?);
+  final line = concord ? ReleaseLine.concord : detectReleaseLine(root);
+  final resolved = await resolveVersion(
+    root,
+    tag: results['tag'] as String?,
+    releaseLine: line,
+  );
+  final pubspecVersion = pubspecVersionOf(root);
   final context = PackageContext(
     root: root,
     os: os,
     arch: arch,
-    line: detectReleaseLine(root),
+    line: line,
     version: resolved.version,
     channel: env,
     commit: resolved.commit,
-    pubspecVersion: pubspecVersionOf(root),
+    pubspecVersion: concord && resolved.tag != null
+        ? '${resolved.version.split('-').first}+${pubspecVersion.split('+').last}'
+        : pubspecVersion,
     description: pubspecDescriptionOf(root),
     outputDirectory: p.absolute(results['out'] as String),
     macosSigning: os == ReleaseOs.macos
@@ -305,7 +333,7 @@ Future<int> _package(ArgResults results) async {
     for (final plan in plans) ...plan.steps,
   ];
   final artifacts = [for (final plan in plans) ...plan.artifacts];
-  final checksums = releaseChecksumsName(context.version);
+  final checksums = releaseChecksumsName(context.version, line: context.line);
 
   if (dryRun) {
     stdout
@@ -416,6 +444,15 @@ Future<void> main(List<String> arguments) async {
     }
     if (arguments.firstOrNull == 'check') {
       exit(await _check(arguments.skip(1).toList()));
+    }
+    if (arguments.firstOrNull == 'verify-concord-installer') {
+      if (!Platform.isWindows || arguments.length != 2) {
+        throw const PackageError(
+          'Pass one installer on a disposable Windows host',
+        );
+      }
+      await verifyConcordInstaller(p.absolute(arguments[1]));
+      return;
     }
     if (arguments.firstOrNull == 'keygen') {
       exit(await _keygen(arguments.skip(1).toList()));
