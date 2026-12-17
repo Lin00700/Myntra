@@ -113,7 +113,6 @@ install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
 # these the app cannot start at all.
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
 if(FLUTTER_APP_FLAVOR STREQUAL "concord")
-  set(CMAKE_INSTALL_DEBUG_LIBRARIES TRUE)
   set(CMAKE_INSTALL_UCRT_LIBRARIES TRUE)
 endif()
 include(InstallRequiredSystemLibraries)
@@ -121,6 +120,23 @@ if(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
   install(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
+endif()
+
+function(install_concord_debug_runtime)
+  set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS "")
+  set(CMAKE_INSTALL_DEBUG_LIBRARIES TRUE)
+  set(CMAKE_INSTALL_DEBUG_LIBRARIES_ONLY TRUE)
+  include(InstallRequiredSystemLibraries)
+  if(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+    install(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
+      DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+      CONFIGURATIONS Debug
+      COMPONENT Runtime)
+  endif()
+endfunction()
+
+if(FLUTTER_APP_FLAVOR STREQUAL "concord")
+  install_concord_debug_runtime()
 endif()
 
 if(PLUGIN_BUNDLED_LIBRARIES)

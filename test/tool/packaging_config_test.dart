@@ -76,6 +76,18 @@ void main() {
     },
   );
 
+  test('Concord installs MSVC debug runtime only in Debug', () {
+    final cmake = File('windows/CMakeLists.txt').readAsStringSync();
+    final before = cmake.indexOf('function(install_concord_debug_runtime)');
+    expect(cmake.substring(0, before), isNot(contains('DEBUG_LIBRARIES')));
+    final debug = cmake.substring(
+      before,
+      cmake.indexOf('endfunction()', before),
+    );
+    expect(debug, contains('set(CMAKE_INSTALL_DEBUG_LIBRARIES_ONLY TRUE)'));
+    expect(debug, contains('CONFIGURATIONS Debug\n'));
+  });
+
   test('Concord uninstall only closes executables in its own install', () {
     final script = File('windows/packaging/exe/concord.iss').readAsStringSync();
     final uninstall = script.split('procedure CurUninstallStepChanged').last;
