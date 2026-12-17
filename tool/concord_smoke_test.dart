@@ -32,6 +32,21 @@ void main() {
     expect(await const ConcordCheck(core).run(), isPositive);
   });
   test('SOCKS5 UDP does not go direct with an HTTP outbound', _rejectUdp);
+  test('shared Concord controller decodes a node share link', () async {
+    final home = await Directory.systemTemp.createTemp('concord-links-');
+    addTearDown(() => home.delete(recursive: true));
+    final backend = ConcordService(
+      const String.fromEnvironment('CONCORD_CORE'),
+    );
+    addTearDown(backend.close);
+    await backend.start();
+    await backend.initialize(home.path);
+    final decoded = await CoreController.test(
+      backend,
+    ).decodeShareLinks(['socks5://127.0.0.1:1080#Local']);
+    expect(decoded.single.single, containsPair('type', 'socks5'));
+    expect(decoded.single.single, containsPair('name', 'Local'));
+  });
   test('the shell can apply its working config without a profile', () async {
     final home = await Directory.systemTemp.createTemp('concord-shell-');
     addTearDown(() => home.delete(recursive: true));

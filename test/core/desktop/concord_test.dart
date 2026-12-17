@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:fl_clash/common/concord_home.dart';
 import 'package:fl_clash/core/desktop/concord.dart';
+import 'package:fl_clash/core/desktop/concord_links.dart';
 import 'package:fl_clash/core/desktop/concord_check.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -11,6 +11,7 @@ import '../event.dart';
 import '../interface.dart';
 import '../method.dart';
 import '../spill.dart';
+import 'concord_links.dart';
 import 'concord_session_rpc.dart';
 import 'concord_transport.dart';
 import 'lifecycle.dart';
@@ -95,6 +96,11 @@ final class ConcordService extends CoreHandlerInterface {
 
   Future<ConcordJson> call(String method, [ConcordJson params = const {}]) =>
       _rpc.call(method, params);
+
+  @override
+  Future<List<List<Map<String, dynamic>>>> decodeShareLinks(
+    List<String> lines,
+  ) => decodeConcordShareLinks(_rpc, lines);
 
   Stream<ConcordEngineStatus> engineStates() => _rpc
       .watch('engine.state')
