@@ -103,7 +103,7 @@ try {
         $runner = if ($Release) { 'Myntra Concord.exe' } else { 'Myntra.exe' }
         $dartCode = if ($Release) { 'data/app.so' } else { 'data/flutter_assets/kernel_blob.bin' }
         foreach ($file in @($runner, 'concord.exe', 'flutter_windows.dll', 'rust_api.dll',
-                'data/icudtl.dat', $dartCode)) {
+                'data/icudtl.dat', 'geodata/cn_domain.mrs', 'geodata/cn_ip.mrs', $dartCode)) {
             if (-not (Test-Path -LiteralPath (Join-Path $bundle $file) -PathType Leaf)) {
                 throw "Missing from the Concord bundle: $file"
             }

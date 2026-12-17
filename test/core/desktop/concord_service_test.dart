@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fl_clash/common/yaml.dart';
 import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
 import 'package:fl_clash/core/desktop/lifecycle.dart';
@@ -149,13 +150,13 @@ void main() {
     );
   });
 
-  test('only a saved profile can switch out of rule mode', () async {
+  test('a mode reaches Concord as rules, never as a live patch', () async {
     final home = await Directory.systemTemp.createTemp('concord-mode-');
     addTearDown(() => home.delete(recursive: true));
     await service.initialize(home.path);
     await service.setupConfig(_setup);
     await service.updateConfig(_update.copyWith(mode: Mode.direct));
-    expect(params('config.patch')['mode'], 'rule');
+    expect(params('config.patch'), isNot(contains('mode')));
 
     results['profile.build'] = {
       'text': 'mode: global\nrules: [MATCH,REJECT]\n',
@@ -176,7 +177,16 @@ void main() {
         logLevel: LogLevel.warning,
       ),
     );
-    expect(params('config.patch')['mode'], 'direct');
+    expect(params('config.patch'), isNot(contains('mode')));
+    final applied = loadPlainYaml(
+      await File(p.join(home.path, 'config.yaml')).readAsString(),
+    );
+    expect(applied, containsPair('mode', 'rule'));
+    expect((applied! as Map)['rules'], [
+      'NETWORK,UDP,Myntra UDP',
+      'NETWORK,TCP,Myntra',
+      'MATCH,REJECT',
+    ]);
     expect(params('config.patch')['findProcessMode'], 'always');
     expect(params('config.patch')['logLevel'], 'warning');
   });
@@ -195,7 +205,7 @@ void main() {
           generated: true,
         ),
       );
-      expect(yaml, 'rules: ["MATCH,REJECT"]\n');
+      expect((loadPlainYaml(yaml)! as Map)['rules'], ['MATCH,REJECT']);
       expect(params('profile.build')['overlay'], {'mode': 'rule'});
       expect(
         params('profile.build')['profile'],

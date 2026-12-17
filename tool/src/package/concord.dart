@@ -86,10 +86,14 @@ List<String> concordPayloadFailures(Iterable<String> paths, ReleaseOs os) {
   final names = paths
       .map((path) => p.posix.basename(path.replaceAll('\\', '/')).toLowerCase())
       .toSet();
-  final required = switch (os) {
-    ReleaseOs.windows => {concordWindowsRunner.toLowerCase(), 'concord.exe'},
-    ReleaseOs.macos => {'myntra concord', 'concord'},
-    _ => throw ArgumentError.value(os, 'os'),
+  final required = {
+    ...switch (os) {
+      ReleaseOs.windows => {concordWindowsRunner.toLowerCase(), 'concord.exe'},
+      ReleaseOs.macos => {'myntra concord', 'concord'},
+      _ => throw ArgumentError.value(os, 'os'),
+    },
+    'cn_domain.mrs',
+    'cn_ip.mrs',
   };
   return [
     for (final name in required)

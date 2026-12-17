@@ -773,7 +773,7 @@ final class MitmTakeoverProvider
   }
 }
 
-String _$mitmTakeoverHash() => r'73bf5048a5aec25697b69b4af7c32dc9907edd60';
+String _$mitmTakeoverHash() => r'72c8c04cfb11f870e02f41f78747f8eb8ad68553';
 
 @ProviderFor(mitmModuleNetwork)
 final mitmModuleNetworkProvider = MitmModuleNetworkProvider._();

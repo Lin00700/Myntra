@@ -13,6 +13,7 @@ import 'china_geodata.dart';
 import 'models_adapter.dart';
 import 'outbound_compat.dart';
 import 'policy_builder.dart';
+import 'udp_carrier.dart';
 import 'udp_pair.dart';
 
 const _rpcTimeout = Duration(seconds: 15);
@@ -240,66 +241,12 @@ final class ConcordPolicySession {
   }
 
   Future<String?> syncUdpCarrier() async {
-    final groupsResult = await _call('proxy.groups', {});
-    final statesResult = await _call('proxy.states', {});
-    final groupsByName = <String, Map<String, dynamic>>{};
-    for (final item in (groupsResult['groups'] as List? ?? const [])) {
-      if (item is Map && item['name'] is String) {
-        groupsByName[item['name'] as String] = Map<String, dynamic>.from(item);
-      }
-    }
-    final statesByName = <String, Map<String, dynamic>>{};
-    for (final item in (statesResult['proxies'] as List? ?? const [])) {
-      if (item is Map && item['name'] is String) {
-        statesByName[item['name'] as String] = Map<String, dynamic>.from(item);
-      }
-    }
-
-    final resolvedNodeName = _resolveTerminalNode(
-      concordLockdownGroup,
-      groupsByName,
+    final carrier = await syncConcordUdpCarrier(
+      _call,
+      group: concordLockdownGroup,
     );
-
-    final candidates = <ConcordOutboundCandidate>[];
-    ConcordOutboundCandidate? selectedCandidate;
-    for (final item in (groupsResult['nodes'] as List? ?? const [])) {
-      if (item is! Map || item['name'] is! String) continue;
-      final name = item['name'] as String;
-      final type = ((item['type'] as String?) ?? '').toLowerCase();
-      if (isConcordServerlessType(type) ||
-          concordReservedProxyNames.contains(name)) {
-        continue;
-      }
-      final state = statesByName[name];
-      final supportUdp = (state?['udp'] as bool?) ?? false;
-      Map<String, dynamic> def;
-      try {
-        def = await getProxyDefinition(name);
-      } on StateError {
-        def = const {};
-      }
-      final server = (def['server'] as String?) ?? '';
-      final candidate = ConcordOutboundCandidate(
-        name: name,
-        type: type,
-        server: server,
-        supportUdp: supportUdp,
-      );
-      candidates.add(candidate);
-      if (name == resolvedNodeName) {
-        selectedCandidate = candidate;
-      }
-    }
-
-    final carrier = pairUdpCarrier(selectedCandidate, candidates);
-    final target = carrier ?? 'REJECT';
-    await _call('proxy.select', {
-      'group': concordUdpCarrierGroup,
-      'proxy': target,
-    });
-    _selections[concordUdpCarrierGroup] = target;
-    _activeUdpCarrier = carrier;
-    return carrier;
+    _selections[concordUdpCarrierGroup] = carrier ?? 'REJECT';
+    return _activeUdpCarrier = carrier;
   }
 
   Future<Delay> testDelay(
@@ -418,22 +365,6 @@ final class ConcordPolicySession {
       throw FormatException('Invalid Concord profile: $msg');
     }
     await _call('config.apply', {'selection': _policy.initialSelection});
-  }
-
-  String? _resolveTerminalNode(
-    String startGroup,
-    Map<String, Map<String, dynamic>> groupsByName,
-  ) {
-    final seen = <String>{};
-    var current = startGroup;
-    while (groupsByName.containsKey(current)) {
-      if (!seen.add(current)) return null;
-      final group = groupsByName[current]!;
-      final now = group['now'];
-      if (now is! String || now.isEmpty) return null;
-      current = now;
-    }
-    return current;
   }
 
   Future<Map<String, dynamic>> _call(

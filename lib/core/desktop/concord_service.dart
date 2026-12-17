@@ -5,6 +5,7 @@ import 'package:async/async.dart';
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/file.dart';
 import 'package:fl_clash/common/function.dart';
+import 'package:fl_clash/common/path.dart';
 import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/common/task.dart' show encodeYamlTask, lastMatchTarget;
 import 'package:fl_clash/common/yaml.dart';
@@ -13,6 +14,10 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 
+import '../concord/china_geodata.dart';
+import '../concord/policy_builder.dart';
+import '../concord/udp_carrier.dart';
+import '../concord/udp_pair.dart';
 import '../event.dart';
 import '../interface.dart';
 import '../method.dart';
@@ -28,10 +33,14 @@ import 'lifecycle.dart';
 import 'model.dart';
 import 'transport.dart';
 
+/// Concord adds its own `GLOBAL`, which no mode here routes through.
+const _hiddenGroups = {'GLOBAL', concordUdpCarrierGroup};
+
 final class ConcordService extends CoreHandlerInterface {
   final DesktopCoreLifecycleController _lifecycle;
   final DesktopCoreTransport _transport;
   final ConcordRpc _rpc;
+  final String? _geodataPath;
   late final StreamSubscription<DesktopCoreFailure> _crashes;
   Future<CoreLifecycleResult>? _closing;
   int? _initialized;
@@ -42,14 +51,28 @@ final class ConcordService extends CoreHandlerInterface {
   final _engineCommands = SerialTaskScheduler();
   ConcordCapabilities? _capabilities;
   ConcordTelemetryBridge? _telemetry;
+  ({String? cnDomainPath, String? cnIpPath}) _geodata = (
+    cnDomainPath: null,
+    cnIpPath: null,
+  );
+  StreamSubscription<Object?>? _carrierWatch;
+  final _carrierSync = SerialTaskScheduler();
+  bool _carrierDue = false;
+  String? _udpCarrier;
+  String? _matchTarget;
 
-  factory ConcordService(String executable) {
+  factory ConcordService(String executable, {String? geodataPath}) {
     final transport = ConcordTransport();
     final lifecycle = DesktopCoreLifecycle(
       transport: transport,
       launcherResolver: ConcordLauncher(executable, transport),
     );
-    return ConcordService._(lifecycle, transport, ConcordRpc(transport));
+    return ConcordService._(
+      lifecycle,
+      transport,
+      ConcordRpc(transport),
+      geodataPath: geodataPath,
+    );
   }
 
   @visibleForTesting
@@ -58,7 +81,12 @@ final class ConcordService extends CoreHandlerInterface {
     DesktopCoreTransport transport,
   ) => ConcordService._(lifecycle, transport, ConcordRpc(transport));
 
-  ConcordService._(this._lifecycle, this._transport, this._rpc) {
+  ConcordService._(
+    this._lifecycle,
+    this._transport,
+    this._rpc, {
+    String? geodataPath,
+  }) : _geodataPath = geodataPath {
     _crashes = _lifecycle.crashEvents.listen((failure) {
       coreEventManager.sendEvent(
         CoreEvent(
@@ -86,7 +114,8 @@ final class ConcordService extends CoreHandlerInterface {
         }
         final general = await call('config.general');
         if (generation != _generation) return null;
-        return Map<String, String>.from(general['selections'] as Map);
+        return Map<String, String>.from(general['selections'] as Map)
+          ..remove(concordUdpCarrierGroup);
       });
 
   Future<ChangeProxyResult> selectProfileProxy(
@@ -103,6 +132,7 @@ final class ConcordService extends CoreHandlerInterface {
       'group': params.groupName,
       'proxy': params.proxyName,
     });
+    await _syncUdpCarrier();
     return ChangeProxyResult.fromJson(result);
   });
 
@@ -138,6 +168,7 @@ final class ConcordService extends CoreHandlerInterface {
       return await _lifecycle.close();
     } finally {
       await _telemetry?.close();
+      await _carrierWatch?.cancel();
       await _rpc.close();
       await _crashes.cancel();
     }
@@ -170,6 +201,13 @@ final class ConcordService extends CoreHandlerInterface {
     _profilePath = null;
     _home = home;
     _capabilities = capabilities;
+    _udpCarrier = null;
+    await _carrierWatch?.cancel();
+    _carrierWatch = null;
+    _geodata = await stageChinaGeodata(
+      homeDir: Directory(home),
+      sourceDir: Directory(_geodataPath ?? appPath.concordGeodataPath),
+    );
     await _openTelemetry();
   }
 
@@ -242,6 +280,8 @@ final class ConcordService extends CoreHandlerInterface {
                   .join('\n'),
             );
           }
+          await _syncUdpCarrier();
+          _followGroups();
           if (wasRunning) await call('engine.start');
         }
         if (wasRunning) await _publishReadyPort(generation, general);
@@ -254,8 +294,41 @@ final class ConcordService extends CoreHandlerInterface {
     },
   );
 
+  /// Where the applied profile sends what no earlier rule took.
+  String? get matchTarget => _configured ? _matchTarget : null;
+
+  /// The node carrying UDP for the server picked on Home, null where UDP is
+  /// refused.
+  String? get udpCarrier => _udpCarrier;
+
+  void _followGroups() {
+    _carrierWatch ??= proxyChanges().listen((_) {
+      if (_carrierDue) return;
+      _carrierDue = true;
+      unawaited(_syncUdpCarrier());
+    }, onError: (_) {});
+  }
+
+  Future<void> _syncUdpCarrier() => _carrierSync.run(() async {
+    _carrierDue = false;
+    try {
+      _udpCarrier = await syncConcordUdpCarrier(
+        call,
+        group: concordLockdownGroup,
+      );
+    } catch (error) {
+      _udpCarrier = null;
+      commonPrint.log(
+        'Concord UDP carrier: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+    }
+  });
+
   Future<void> _prepareWorkingConfig(SetupBase base, int generation) async {
     final yaml = await _buildProfile(base);
+    final rules = (loadPlainYaml(yaml) as Map)['rules'] as List;
+    _matchTarget = lastMatchTarget(rules.cast<String>());
     final stage = await Directory(_home).createTemp('profile-apply-');
     try {
       final staged = await File(
@@ -389,14 +462,14 @@ final class ConcordService extends CoreHandlerInterface {
       'profile': {'path': path},
       'overlay': overlay,
     });
-    final yaml = result['text'] as String;
-    final config = loadPlainYaml(yaml) as Map<String, dynamic>;
+    final config =
+        loadPlainYaml(result['text'] as String) as Map<String, dynamic>;
     final rules = (config['rules'] as List? ?? const []).cast<String>();
-    if (lastMatchTarget(rules) != null) return yaml;
-    return encodeYamlTask({
+    final routed = routeConcordProfile({
       ...config,
-      'rules': [...rules, 'MATCH,REJECT'],
-    });
+      'rules': [...rules, if (lastMatchTarget(rules) == null) 'MATCH,REJECT'],
+    }, geodata: _geodata);
+    return encodeYamlTask(routed);
   }
 
   @override
@@ -562,7 +635,10 @@ final class ConcordService extends CoreHandlerInterface {
         }
         final snapshot = await call('proxy.groups');
         return {
-          'all': snapshot['order'],
+          'all': [
+            for (final name in snapshot['order'] as List)
+              if (!_hiddenGroups.contains(name)) name,
+          ],
           'proxies': <String, dynamic>{
             for (final node in (snapshot['nodes'] as List).cast<ConcordJson>())
               node['name'] as String: {
@@ -571,10 +647,11 @@ final class ConcordService extends CoreHandlerInterface {
               },
             for (final group
                 in (snapshot['groups'] as List).cast<ConcordJson>())
-              group['name'] as String: {
-                ...group,
-                'type': group['type'] == 'Smart' ? 'URLTest' : group['type'],
-              },
+              if (!_hiddenGroups.contains(group['name']))
+                group['name'] as String: {
+                  ...group,
+                  'type': group['type'] == 'Smart' ? 'URLTest' : group['type'],
+                },
           },
         };
       case CoreMethod.listenerStart:
