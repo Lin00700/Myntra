@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _off = {
   'state': 'off',
-  'message': '',
   'paused': false,
   'wsl': null,
   'wsl_pinned_at': null,
@@ -18,7 +17,6 @@ const _off = {
 
 const _protected = {
   'state': 'protected',
-  'message': '',
   'paused': false,
   'wsl': 'covered',
   'wsl_pinned_at': 123,
@@ -63,7 +61,6 @@ void main() {
       expect(status.installed, isTrue);
       expect(status.lan, ['192.168.1.0/24']);
       expect(status.refused, ['10.0.0.0/8']);
-      expect(status.message, isEmpty);
       expect(status.paused, isFalse);
       await client.engage(
         tunInterface: 'Myntra',

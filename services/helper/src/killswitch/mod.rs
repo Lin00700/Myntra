@@ -309,8 +309,8 @@ pub enum GuardState {
 #[derive(Debug, Default, Eq, PartialEq, Serialize)]
 pub struct GuardStatus {
     pub state: GuardState,
-    pub message: String,
     pub paused: bool,
+    /// What WSL 2 guests get; `state` is the host's alone, as the app shows both.
     pub wsl: Option<&'static str>,
     pub wsl_pinned_at: Option<u64>,
     pub strict: bool,
@@ -425,12 +425,11 @@ fn family(prefix: IpNet) -> Family {
 }
 
 #[cfg(any(target_os = "windows", test))]
-fn guard_state(installed: bool, active: bool, paused: bool, wsl: Option<&str>) -> GuardState {
-    match (installed, active, paused, wsl) {
-        (false, _, _, _) => GuardState::Off,
-        (true, _, true, _) | (true, _, _, Some("outdated")) => GuardState::Exposed,
-        (true, true, false, _) => GuardState::Protected,
-        (true, false, false, _) => GuardState::Blocked,
+fn guard_state(active: bool, paused: bool) -> GuardState {
+    match (active, paused) {
+        (_, true) => GuardState::Exposed,
+        (true, false) => GuardState::Protected,
+        (false, false) => GuardState::Blocked,
     }
 }
 
@@ -559,24 +558,11 @@ mod tests {
     }
 
     #[test]
-    fn state_reports_paused_and_uncovered_traffic_as_exposed() {
-        assert_eq!(guard_state(false, false, false, None), GuardState::Off);
-        assert_eq!(
-            guard_state(true, true, false, Some("covered")),
-            GuardState::Protected
-        );
-        assert_eq!(
-            guard_state(true, false, false, Some("covered")),
-            GuardState::Blocked
-        );
-        assert_eq!(
-            guard_state(true, false, true, Some("covered")),
-            GuardState::Exposed
-        );
-        assert_eq!(
-            guard_state(true, true, false, Some("outdated")),
-            GuardState::Exposed
-        );
+    fn state_tells_a_run_from_a_bare_block_and_a_pause() {
+        assert_eq!(guard_state(true, false), GuardState::Protected);
+        assert_eq!(guard_state(false, false), GuardState::Blocked);
+        assert_eq!(guard_state(false, true), GuardState::Exposed);
+        assert_eq!(guard_state(true, true), GuardState::Exposed);
     }
 
     #[test]
@@ -584,7 +570,6 @@ mod tests {
         assert_eq!(
             serde_json::to_value(GuardStatus {
                 state: GuardState::Blocked,
-                message: String::new(),
                 paused: false,
                 wsl: Some("covered"),
                 wsl_pinned_at: Some(42),
@@ -596,7 +581,7 @@ mod tests {
             })
             .unwrap(),
             serde_json::json!({
-                "state": "blocked", "message": "", "paused": false, "wsl": "covered",
+                "state": "blocked", "paused": false, "wsl": "covered",
                 "wsl_pinned_at": 42, "strict": true, "installed": true, "foreign": true,
                 "lan": ["192.168.1.0/24"],
                 "refused": ["10.0.0.0/8"],

@@ -280,7 +280,7 @@ final class ConcordRunGuard {
     _set(
       GuardStatus(
         state: holdsRun && state == GuardState.off ? GuardState.exposed : state,
-        message: message.isEmpty ? status.message : message,
+        message: message,
         paused: _paused,
         wsl: status.wsl ?? '',
         wslPinnedAt: status.wslPinnedAt ?? 0,

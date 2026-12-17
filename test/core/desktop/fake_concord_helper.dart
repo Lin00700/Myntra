@@ -104,7 +104,6 @@ final class FakeConcordHelper {
       200,
       {
         'state': state,
-        'message': '',
         'paused': paused,
         'wsl': null,
         'wsl_pinned_at': null,

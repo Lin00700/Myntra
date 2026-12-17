@@ -749,7 +749,7 @@ pub fn status() -> io::Result<GuardStatus> {
     Ok(GuardStatus {
         foreign,
         state: if installed.settings.is_some() || foreign {
-            guard_state(true, active, installed.paused, Some(wsl.coverage))
+            guard_state(active, installed.paused)
         } else {
             GuardState::Exposed
         },
@@ -759,7 +759,6 @@ pub fn status() -> io::Result<GuardStatus> {
         strict,
         lan: installed.settings(allowed.as_deref()).lan,
         installed: true,
-        message: wsl.message,
         ..GuardStatus::default()
     })
 }

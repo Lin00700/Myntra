@@ -4,7 +4,6 @@ import 'helper_client.dart';
 
 final class ConcordGuardStatus {
   final GuardState state;
-  final String message;
   final bool paused;
   final String? wsl;
   final int? wslPinnedAt;
@@ -20,7 +19,6 @@ final class ConcordGuardStatus {
 
   const ConcordGuardStatus._({
     required this.state,
-    required this.message,
     required this.paused,
     required this.wsl,
     required this.wslPinnedAt,
@@ -33,7 +31,6 @@ final class ConcordGuardStatus {
 
   factory ConcordGuardStatus.fromJson(Map<String, Object?> json) {
     final state = GuardState.values.asNameMap()[json['state']];
-    final message = json['message'];
     final paused = json['paused'];
     final wsl = json['wsl'];
     final wslPinnedAt = json['wsl_pinned_at'];
@@ -43,7 +40,6 @@ final class ConcordGuardStatus {
     final lan = json['lan'];
     final refused = json['refused'] ?? const [];
     if (state == null ||
-        message is! String ||
         paused is! bool ||
         (wsl != null && wsl != 'covered' && wsl != 'outdated') ||
         (wslPinnedAt != null && wslPinnedAt is! int) ||
@@ -61,7 +57,6 @@ final class ConcordGuardStatus {
     }
     return ConcordGuardStatus._(
       state: state,
-      message: message,
       paused: paused,
       wsl: wsl as String?,
       wslPinnedAt: wslPinnedAt as int?,
