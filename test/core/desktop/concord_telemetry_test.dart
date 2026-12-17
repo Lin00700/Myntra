@@ -474,6 +474,198 @@ void main() {
     },
   );
 
+  test(
+    'covers all ConcordTelemetryBridge methods, mappers, resyncs and CoreMethod dispatch',
+    () async {
+      final transport = _ScriptedTransport();
+      final rpc = ConcordRpcClient(transport);
+      final events = <CoreEvent>[];
+      final bridge = ConcordTelemetryBridge(rpc, emit: events.add);
+      addTearDown(() async {
+        await bridge.close();
+        await rpc.close();
+      });
+
+      await bridge.start();
+      expect(bridge.handlesMethod(CoreMethod.coreMemory), isTrue);
+      expect(bridge.handlesMethod(CoreMethod.coreInit), isFalse);
+
+      await bridge.invokeMethod(CoreMethod.coreGc);
+      await bridge.invokeMethod(CoreMethod.proxyList);
+      await bridge.invokeMethod(CoreMethod.providerGet, {'name': 'corp'});
+      await bridge.invokeMethod(CoreMethod.providerUpdate, 'corp');
+      await bridge.invokeMethod(CoreMethod.providerSideLoad, {
+        'name': 'corp',
+        'data': 'proxies: []',
+      });
+      await bridge.invokeMethod(CoreMethod.trafficTotal, true);
+      await bridge.invokeMethod(CoreMethod.trafficReset);
+      await bridge.invokeMethod(CoreMethod.trafficNodes);
+      await bridge.invokeMethod(CoreMethod.connectionList);
+      expect(await bridge.invokeMethod(CoreMethod.connectionCount), 1);
+      await bridge.invokeMethod(CoreMethod.connectionClose, '1');
+      await bridge.invokeMethod(CoreMethod.connectionCloseAll);
+      await bridge.invokeMethod(CoreMethod.connectionReset);
+      await bridge.invokeMethod(CoreMethod.dnsClearCache);
+      await bridge.invokeMethod(CoreMethod.logStart);
+      await bridge.invokeMethod(CoreMethod.logStop);
+      await bridge.invokeMethod(CoreMethod.ruleList);
+      await bridge.invokeMethod(CoreMethod.ruleSetDump, 'rules.yaml');
+      await bridge.invokeMethod(CoreMethod.ruleSetCompile, {
+        'name': 'ads',
+        'url': 'https://example.com/ads.mrs',
+      });
+      await bridge.invokeMethod(CoreMethod.geoUpdate, 'MMDB');
+      await bridge.invokeMethod(CoreMethod.routeWatch, true);
+      await bridge.invokeMethod(CoreMethod.routeCheck, {
+        'routes': [
+          {'host': 'example.com', 'port': 443},
+        ],
+      });
+      await bridge.invokeMethod(CoreMethod.probeOutboundIp, {
+        'proxyName': 'NodeA',
+        'urls': ['https://example.com'],
+        'timeout': 3000,
+      });
+      await bridge.invokeMethod(CoreMethod.probeServices, {
+        'proxyName': 'NodeA',
+        'names': ['google'],
+        'timeout': 3000,
+      });
+      await expectLater(
+        bridge.invokeMethod(CoreMethod.coreInit),
+        throwsUnsupportedError,
+      );
+
+      await bridge.flushFakeIp();
+      await bridge.getDetailedStats();
+      await bridge.getCapabilities();
+      await bridge.getLastWarnings();
+      expect(bridge.getConnectionsWith((items) => items.length), 1);
+
+      // Trigger resync & dropped counters across streams
+      await bridge.startLog(level: LogLevel.debug);
+      transport.push({
+        'jsonrpc': '2.0',
+        'method': r'$/event',
+        'params': {
+          'sub': transport.subsByMethod['dns.watch'],
+          'seq': 1,
+          'dropped': 2,
+          'data': [],
+        },
+      });
+      transport.push({
+        'jsonrpc': '2.0',
+        'method': r'$/event',
+        'params': {
+          'sub': transport.subsByMethod['log.watch'],
+          'seq': 1,
+          'dropped': 4,
+          'data': [],
+        },
+      });
+      for (final key in [
+        'traffic.all',
+        'traffic.proxy',
+        'connection.watch',
+        'events.watch',
+        'route.watch',
+      ]) {
+        final sub = transport.subsByMethod[key];
+        if (sub != null) {
+          transport.push({
+            'jsonrpc': '2.0',
+            'method': r'$/event',
+            'params': {'sub': sub, 'seq': 99, 'resync': true},
+          });
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(bridge.droppedDns, 2);
+      expect(bridge.droppedLogs, 4);
+
+      // Mapper edge cases
+      final groups = concordGroupsToProxiesData({
+        'groups': [
+          {
+            'name': 'Proxy',
+            'type': 'Selector',
+            'now': 'NodeA',
+            'all': ['NodeA', 'NodeB'],
+            'hidden': false,
+          },
+        ],
+      });
+      expect(groups.proxies['Proxy']?['now'], 'NodeA');
+
+      final conn = concordConnectionToTrackerInfo(
+        {
+          'id': 7,
+          'start': 1700000000000,
+          'network': 'udp',
+          'dnsMode': 'fake-ip',
+          'sourceIp': '127.0.0.1',
+          'sourcePort': 1234,
+          'destinationIp': '8.8.8.8',
+          'destinationPort': 53,
+          'sniffHost': 'dns.google',
+          'chains': ['NodeA'],
+          'timing': {
+            'accepted': 1700000000000,
+            'dnsStart': 1,
+            'dnsEnd': 2,
+            'routed': 3,
+            'dialStart': 4,
+            'connected': 5,
+            'tls': 6,
+            'dialEnd': 7,
+          },
+        },
+        end: concordConnectionEndToModel({
+          'reason': 'finished',
+          'endedAt': 1700000001000,
+          'message': 'ok',
+        }),
+      );
+      expect(conn.metadata.dnsMode, DnsMode.fakeIp);
+      expect(conn.timing?.connected, 5);
+      expect(conn.end?.reason, ConnectionEndReason.finished);
+
+      expect(
+        concordLogEntryToLog({'level': 'trace', 'text': 'a'}).logLevel,
+        LogLevel.debug,
+      );
+      expect(
+        concordLogEntryToLog({'level': 'error', 'text': 'b'}).logLevel,
+        LogLevel.error,
+      );
+      expect(
+        concordLogEntryToLog({'level': 'silent', 'text': 'c'}).logLevel,
+        LogLevel.silent,
+      );
+      expect(
+        concordCoreEventToEvents({
+          'type': 'delay',
+          'name': 'NodeA',
+          'url': 'https://example.com',
+          'delay': 42,
+        }).single.type,
+        CoreEventType.delay,
+      );
+      expect(
+        concordCoreEventToEvents({
+          'type': 'resourceUpdate',
+          'kind': 'geo',
+          'name': 'MMDB',
+          'phase': 'failed',
+          'error': 'timeout',
+        }).single.type,
+        CoreEventType.geoUpdate,
+      );
+    },
+  );
+
   test('live Concord binary telemetry smoke test when binary exists', () async {
     final binary = File('concord/target/debug/concord');
     if (!binary.existsSync()) {

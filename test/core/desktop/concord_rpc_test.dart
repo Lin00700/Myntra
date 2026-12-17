@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:fl_clash/core/desktop/concord_rpc.dart';
@@ -190,6 +191,89 @@ void main() {
       transport.pushClose();
       await expectLater(future, throwsA(isA<Object>()));
       expect(disconnected, isTrue);
+    },
+  );
+
+  test(
+    'propagates ConcordRpcException with kind and rejects closed calls',
+    () async {
+      late final _FakeTransport transport;
+      transport = _FakeTransport(
+        onSent: (msg) {
+          if (msg['method'] == 'provider.update') {
+            transport.push({
+              'jsonrpc': '2.0',
+              'id': msg['id'],
+              'error': {
+                'code': -32001,
+                'message': 'not found',
+                'data': {'kind': 'notFound'},
+              },
+            });
+          }
+        },
+      );
+      final client = ConcordRpcClient(transport);
+      await expectLater(
+        client.call('provider.update', {'name': 'missing'}),
+        throwsA(
+          isA<ConcordRpcException>()
+              .having((e) => e.code, 'code', -32001)
+              .having((e) => e.kind, 'kind', 'notFound')
+              .having((e) => e.toString(), 'toString', contains('notFound')),
+        ),
+      );
+      await client.cancelRequest(99);
+      expect(
+        transport.sent.any(
+          (m) => m['method'] == r'$/cancel' && (m['params'] as Map)['id'] == 99,
+        ),
+        isTrue,
+      );
+      await client.close();
+      await expectLater(
+        client.call('core.stats'),
+        throwsA(isA<ConcordRpcException>()),
+      );
+      await expectLater(
+        client.subscribe('log.watch'),
+        throwsA(isA<ConcordRpcException>()),
+      );
+    },
+  );
+
+  test(
+    'SocketConcordTransport frames length-prefixed JSON-RPC over loopback',
+    () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      final serverConn = server.first;
+      final clientSocket = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      final peerSocket = await serverConn;
+      final peer = SocketConcordTransport(peerSocket);
+      addTearDown(peer.close);
+
+      final client = ConcordRpcClient.socket(clientSocket);
+      addTearDown(client.close);
+
+      final replyFuture = client.call('core.stats');
+      final requestFrame = await peer.readFrame(1 << 20);
+      final request = jsonDecode(utf8.decode(requestFrame)) as Map;
+      expect(request['method'], 'core.stats');
+      await peer.writeFrame(
+        utf8.encode(
+          jsonEncode({
+            'jsonrpc': '2.0',
+            'id': request['id'],
+            'result': {'rss': 1234},
+          }),
+        ),
+      );
+      final result = await replyFuture;
+      expect(result['rss'], 1234);
     },
   );
 }
