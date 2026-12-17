@@ -187,10 +187,10 @@ class _StatusCardState extends ConsumerState<StatusCard>
     );
     final (glyph, title, detail, color) = localProxy
         ? (
-            isStart ? AppGlyphs.check : AppGlyphs.lockOpen,
+            isStart ? AppGlyphs.warning : AppGlyphs.lockOpen,
             isStart ? appLocalizations.connected : appLocalizations.guardOff,
-            null,
-            isStart ? colors.accent : colors.inkMuted,
+            appLocalizations.localProxyUnprotectedDesc,
+            isStart ? colors.danger : colors.inkMuted,
           )
         : switch (state) {
             GuardState.protected => (
@@ -281,10 +281,8 @@ class _StatusCardState extends ConsumerState<StatusCard>
               ),
             ],
           ),
-          if (detail != null) ...[
-            const SizedBox(height: 8),
-            Text(detail, style: lineStyle),
-          ],
+          const SizedBox(height: 8),
+          Text(detail, style: lineStyle),
           if (isStart && (localProxy || state != GuardState.off)) ...[
             const SizedBox(height: 12),
             Text(

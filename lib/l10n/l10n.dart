@@ -7647,8 +7647,14 @@ abstract class AppLocalizations {
   /// No description provided for @guardExposedDesc.
   ///
   /// In en, this message translates to:
-  /// **'The kill switch isn\'t working. Traffic may bypass the tunnel.'**
+  /// **'The kill switch isn\'t working. Traffic may bypass the tunnel. Programs can see your real IP.'**
   String get guardExposedDesc;
+
+  /// No description provided for @localProxyUnprotectedDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'No kill switch here: only programs set to use this proxy go through the server. Everything else connects directly and shows your real IP.'**
+  String get localProxyUnprotectedDesc;
 
   /// No description provided for @guardOffDesc.
   ///
@@ -7913,6 +7919,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter a local network address or subnet, such as 192.168.1.10 or 192.168.1.0/24'**
   String get lanAllowListInvalid;
+
+  /// No description provided for @allowAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow anyway'**
+  String get allowAnyway;
+
+  /// No description provided for @lanAllowRouterConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'{entries} includes your router {router}. Any program on this computer could then ask the router for your real public IP, outside the protection. Allow it anyway?'**
+  String lanAllowRouterConfirm(String entries, String router);
+
+  /// No description provided for @lanAllowSubnetConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'{entries} is a whole subnet. If it holds a router, here or on a network you join later, any program on this computer could ask that router for your real public IP. Allow it anyway?'**
+  String lanAllowSubnetConfirm(String entries);
 
   /// No description provided for @wslRestart.
   ///

@@ -132,4 +132,19 @@ void main() {
       subtractCidrs(include, exclude, wholeWhenEmpty: true),
     );
   });
+
+  test('tells whether a block holds an address or another block', () {
+    expect(cidrHolds('192.168.1.0/24', InternetAddress('192.168.1.1')), isTrue);
+    expect(
+      cidrHolds('192.168.1.0/24', InternetAddress('192.168.2.1')),
+      isFalse,
+    );
+    expect(cidrHolds('fe80::/10', InternetAddress('fe80::1')), isTrue);
+    expect(cidrHolds('0.0.0.0/0', InternetAddress('fe80::1')), isFalse);
+    expect(cidrWithin('224.0.0.251/32', '224.0.0.0/4'), isTrue);
+    expect(cidrWithin('10.0.0.0/8', '10.0.0.0/16'), isFalse);
+    expect(isCidrBlock('192.168.1.0/24'), isTrue);
+    expect(isCidrBlock('192.168.1.1/32'), isFalse);
+    expect(isCidrBlock('fe80::1/128'), isFalse);
+  });
 }

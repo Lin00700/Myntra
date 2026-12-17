@@ -4150,7 +4150,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get guardBlockedDesc => 'トンネルの準備ができていないため、すべての通信を止めています。';
 
   @override
-  String get guardExposedDesc => 'キルスイッチが動作していません。通信がトンネルを迂回するおそれがあります。';
+  String get guardExposedDesc =>
+      'キルスイッチが動作していません。通信がトンネルを迂回するおそれがあります。実際の IP が見えてしまいます。';
+
+  @override
+  String get localProxyUnprotectedDesc =>
+      'ここではキルスイッチが働きません。このプロキシを使うよう設定したプログラムだけがサーバーを経由し、それ以外は直接接続して実際の IP を明かします。';
 
   @override
   String get guardOffDesc => '接続すると、すべての通信がトンネル経由でしか外に出られなくなります。';
@@ -4305,6 +4310,19 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get lanAllowListInvalid =>
       '192.168.1.10 や 192.168.1.0/24 のような、ローカルネットワークのアドレスまたはサブネットを入力してください';
+
+  @override
+  String get allowAnyway => 'それでも許可';
+
+  @override
+  String lanAllowRouterConfirm(String entries, String router) {
+    return '$entries にはルーター $router が含まれます。このコンピューター上のどのプログラムも、保護を迂回してルーターから実際のグローバル IP を取得できるようになります。それでも許可しますか？';
+  }
+
+  @override
+  String lanAllowSubnetConfirm(String entries) {
+    return '$entries はサブネット全体です。ここ、または今後接続するネットワークでルーターが含まれる場合、このコンピューター上のどのプログラムもそのルーターから実際のグローバル IP を取得できます。それでも許可しますか？';
+  }
 
   @override
   String get wslRestart => 'WSL を再起動';

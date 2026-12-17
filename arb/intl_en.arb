@@ -1441,7 +1441,8 @@
   "mintyxDeployHint": "No server yet? Mintyx deploys one on your own VPS in one click and adds it here when it's done. Keep Myntra open while it deploys, as the deployer adds the server on this computer directly.",
   "guardProtectedDesc": "Traffic can only leave through the tunnel.",
   "guardBlockedDesc": "The tunnel isn't ready, so everything is held back.",
-  "guardExposedDesc": "The kill switch isn't working. Traffic may bypass the tunnel.",
+  "guardExposedDesc": "The kill switch isn't working. Traffic may bypass the tunnel. Programs can see your real IP.",
+  "localProxyUnprotectedDesc": "No kill switch here: only programs set to use this proxy go through the server. Everything else connects directly and shows your real IP.",
   "guardOffDesc": "Once connected, all traffic can only leave through the tunnel.",
   "guardOffUnprotectedDesc": "Myntra isn't carrying traffic, so it may go out directly, outside the tunnel. Connect to protect it again, or pause protection if you mean to go direct.",
   "pauseProtection": "Pause protection",
@@ -1486,6 +1487,26 @@
   "lanAllowList": "LAN allowlist",
   "lanAllowListDesc": "Devices on your local network are blocked too. Add the ones you use, such as a NAS at 192.168.1.10 or a whole subnet like 192.168.1.0/24. Finding screen casting targets, AirPlay devices and printers also needs 224.0.0.251 and 239.255.255.250, and AirDrop needs fe80::/10. Allowing the router, or a subnet that includes it, also lets programs ask it for your real public IP.",
   "lanAllowListInvalid": "Enter a local network address or subnet, such as 192.168.1.10 or 192.168.1.0/24",
+  "allowAnyway": "Allow anyway",
+  "lanAllowRouterConfirm": "{entries} includes your router {router}. Any program on this computer could then ask the router for your real public IP, outside the protection. Allow it anyway?",
+  "@lanAllowRouterConfirm": {
+    "placeholders": {
+      "entries": {
+        "type": "String"
+      },
+      "router": {
+        "type": "String"
+      }
+    }
+  },
+  "lanAllowSubnetConfirm": "{entries} is a whole subnet. If it holds a router, here or on a network you join later, any program on this computer could ask that router for your real public IP. Allow it anyway?",
+  "@lanAllowSubnetConfirm": {
+    "placeholders": {
+      "entries": {
+        "type": "String"
+      }
+    }
+  },
   "wslRestart": "Restart WSL",
   "wslRestartMessage": "WSL may still be running with its old networking, which gets around the protection whenever the tunnel is down, such as when Myntra closes unexpectedly. After a restart, Windows carries its traffic and it is protected like any other program. Restarting ends every program running in WSL. If WSL has no network after the restart, update it with wsl --update.",
   "wslRestartPending": "WSL is taking a while to stop and keeps its old networking until it restarts. Myntra asks again the next time it connects.",

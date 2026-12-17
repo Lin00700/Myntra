@@ -4409,7 +4409,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get guardExposedDesc =>
-      'Le coupe-circuit ne fonctionne pas. Le trafic peut contourner le tunnel.';
+      'Le coupe-circuit ne fonctionne pas. Le trafic peut contourner le tunnel. Les programmes peuvent voir votre véritable IP.';
+
+  @override
+  String get localProxyUnprotectedDesc =>
+      'Pas de coupe-circuit ici : seuls les programmes réglés pour utiliser ce proxy passent par le serveur. Tout le reste se connecte directement et montre votre véritable IP.';
 
   @override
   String get guardOffDesc =>
@@ -4573,6 +4577,19 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get lanAllowListInvalid =>
       'Saisissez une adresse ou un sous-réseau du réseau local, par exemple 192.168.1.10 ou 192.168.1.0/24';
+
+  @override
+  String get allowAnyway => 'Autoriser quand même';
+
+  @override
+  String lanAllowRouterConfirm(String entries, String router) {
+    return '$entries inclut votre routeur $router. N\'importe quel programme de cet ordinateur pourrait alors lui demander votre véritable IP publique, en contournant la protection. Autoriser quand même ?';
+  }
+
+  @override
+  String lanAllowSubnetConfirm(String entries) {
+    return '$entries est un sous-réseau entier. S\'il contient un routeur, ici ou sur un réseau que vous rejoindrez plus tard, n\'importe quel programme de cet ordinateur pourrait lui demander votre véritable IP publique. Autoriser quand même ?';
+  }
 
   @override
   String get wslRestart => 'Redémarrer WSL';

@@ -399,6 +399,7 @@ void main() {
     expect(find.text(l10n.connected), findsOneWidget);
     expect(find.text(l10n.guardOff), findsNothing);
     expect(find.text(l10n.guardProtected), findsNothing);
+    expect(find.text(l10n.localProxyUnprotectedDesc), findsOneWidget);
     expect(find.text(l10n.exitAddress('203.0.113.8 · JP')), findsOneWidget);
     await tester.tap(find.text(l10n.disconnect));
     expect(common.toggles, 1);
