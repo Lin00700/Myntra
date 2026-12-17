@@ -518,9 +518,7 @@ void main() {
       await bridge.invokeMethod(CoreMethod.geoUpdate, 'MMDB');
       await bridge.invokeMethod(CoreMethod.routeWatch, true);
       await bridge.invokeMethod(CoreMethod.routeCheck, {
-        'routes': [
-          ['Proxy', 'NodeA'],
-        ],
+        'routes': <Object?>[],
       });
       await bridge.invokeMethod(CoreMethod.probeOutboundIp, {
         'proxyName': 'NodeA',
