@@ -7,10 +7,12 @@ import 'package:fl_clash/common/color_seeds.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/launch.dart';
 import 'package:fl_clash/common/migration.dart';
+import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/common/tray.dart';
 import 'package:fl_clash/common/window.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/database/database.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -81,6 +83,15 @@ class Bootstrap {
       config = config.copyWith(currentProfileId: null);
       shouldSaveConfig = true;
     }
+    if (storedConfig == null &&
+        concordCore != null &&
+        (ReleaseVersion.tryParse(builtReleaseTag ?? '')?.isPrerelease ??
+            false)) {
+      config = config.copyWith.appSettingProps(
+        updateChannel: UpdateChannel.pre,
+      );
+      shouldSaveConfig = true;
+    }
     final patchClashConfig = config.patchClashConfig.ensureControllerSecret();
     if (patchClashConfig != config.patchClashConfig) {
       config = config.copyWith(patchClashConfig: patchClashConfig);
@@ -149,12 +160,10 @@ class Bootstrap {
     unawaited(
       _container.read(profilesActionProvider.notifier).autoUpdateProfiles(),
     );
-    if (!concord) {
-      unawaited(
-        _container.read(commonActionProvider.notifier).settleUpdateDownloads(),
-      );
-      _container.read(commonActionProvider.notifier).startAutoUpdate();
-    }
+    unawaited(
+      _container.read(commonActionProvider.notifier).settleUpdateDownloads(),
+    );
+    _container.read(commonActionProvider.notifier).startAutoUpdate();
     unawaited(
       autoLaunch?.updateStatus(_container.read(appSettingProvider).autoLaunch),
     );

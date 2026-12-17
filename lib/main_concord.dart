@@ -113,7 +113,7 @@ String concordDataRoot(
   if (base == null || !paths.isAbsolute(base)) {
     throw StateError('Concord application data directory is unavailable');
   }
-  return paths.join(base, 'io.github.link2theworld.myntra.concord');
+  return paths.join(base, concordBundleId);
 }
 
 void _exitApplication() => exit(0);

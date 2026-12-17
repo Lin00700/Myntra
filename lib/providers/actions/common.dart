@@ -628,7 +628,11 @@ class CommonAction extends _$CommonAction {
         null => path,
       };
       if (cancelToken.cancelError case final cancelled?) throw cancelled;
-      download.value = UpdateReady(tag, ready);
+      download.value = UpdateReady(
+        tag,
+        ready,
+        sha256: system.isWindows ? await fileSha256(ready) : null,
+      );
       if (unattended) {
         unawaited(_settleUnattendedUpdate(tag));
       } else {
@@ -675,8 +679,10 @@ class CommonAction extends _$CommonAction {
     );
   }
 
+  /// The next start of an updated macOS Concord edition asks an administrator to
+  /// install its Helper again, with the block up until one does.
   Future<bool> _installsUnattended() async {
-    if (macosAppUpdate != null) return true;
+    if (macosAppUpdate != null) return !appPath.isConcord;
     return system.isWindows && await helperClient.updateStatus() != null;
   }
 
@@ -815,6 +821,15 @@ class CommonAction extends _$CommonAction {
       if (relaunch) _showUpdateReady();
       return false;
     }
+    if (download.sha256 case final verified?
+        when await fileSha256(download.path) != verified) {
+      await discardUpdate();
+      await _showUpdateFailure(
+        download.tag,
+        currentAppLocalizations.updateNotVerified,
+      );
+      return false;
+    }
     final started = windows?.runas(
       download.path,
       windowsUpdateArguments(pid, user: Platform.environment['USERNAME'] ?? ''),
@@ -930,6 +945,16 @@ class CommonAction extends _$CommonAction {
       return target == null ? null : kept!.tag;
     }
     if (!system.isWindows) return null;
+    if (appPath.isConcord) {
+      final previous = await preferences.getPreviousRelease() ?? '';
+      final target = rollbackTarget(
+        installed: installedReleaseVersion(globalState.packageInfo.version),
+        retained: isConcordReleaseTag(previous)
+            ? ReleaseVersion.tryParse(previous)
+            : null,
+      );
+      return target == null || selfUpdateAsset == null ? null : previous;
+    }
     final previous = (await helperClient.updateStatus())?.previous;
     final target = rollbackTarget(
       installed:
@@ -973,6 +998,7 @@ class CommonAction extends _$CommonAction {
           installed: leaving,
         );
       }
+      if (appPath.isConcord) return await _reinstallConcord(tag);
       await helperClient.update(version: releaseVersionOfTag(tag), pid: pid);
       return true;
     } catch (error) {
@@ -984,13 +1010,52 @@ class CommonAction extends _$CommonAction {
     }
   }
 
+  /// Concord's Helper keeps no installers, so the older one is downloaded and
+  /// checked again.
+  Future<bool> _reinstallConcord(String tag) async {
+    final asset = selfUpdateAsset;
+    if (asset == null) return false;
+    final directory = join(await appPath.updateDirPath, 'rollback');
+    await Directory(directory).create(recursive: true);
+    dialogs.showBanner(currentAppLocalizations.updateDownloadStarted);
+    final installer = await request.downloadVerifiedRelease(
+      tag: tag,
+      name: updateAssetName(tag, asset),
+      directory: directory,
+      timeout: const Duration(minutes: 10),
+    );
+    return windows?.runas(
+          installer,
+          windowsUpdateArguments(
+            pid,
+            user: Platform.environment['USERNAME'] ?? '',
+          ),
+        ) ??
+        false;
+  }
+
+  /// Noted at the launch after an update, so one that was cancelled keeps the
+  /// release there was to go back to.
+  @visibleForTesting
+  Future<void> noteReplacedRelease(String installed) async {
+    final last = await preferences.getInstalledRelease();
+    if (last == installed) return;
+    await preferences.saveInstalledRelease(installed);
+    if (last != null) await preferences.savePreviousRelease(last);
+  }
+
   /// Clears what an earlier update left behind and reports a macOS install
   /// that could not finish after the app quit.
   Future<void> settleUpdateDownloads() async {
+    if (system.isWindows && appPath.isConcord) {
+      await noteReplacedRelease(
+        installedVersionLabel(globalState.packageInfo.version),
+      );
+    }
     final failure = system.isMacOS
         ? await takeMacosInstallFailure(await macosInstallFailurePath)
         : null;
-    if (macosAppUpdate case final macos?) {
+    if (macosAppUpdate case final macos? when !appPath.isConcord) {
       try {
         await dropRetainedAppBefore(
           rollbackFloor,

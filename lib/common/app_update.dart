@@ -30,9 +30,13 @@ final class UpdateDownloading extends UpdateDownload {
 }
 
 final class UpdateReady extends UpdateDownload {
-  const UpdateReady(super.tag, this.path);
+  const UpdateReady(super.tag, this.path, {this.sha256});
 
   final String path;
+
+  /// What the installer was when it was verified: it waits where any program of
+  /// this user can write.
+  final String? sha256;
 }
 
 @visibleForTesting
@@ -46,7 +50,10 @@ SelfUpdateAsset? Function() resolveSelfUpdateAsset = () => selfUpdateAssetFor(
 final MacosAppUpdate? macosAppUpdate = switch (system.isMacOS
     ? appBundleOf(Platform.resolvedExecutable)
     : null) {
-  final bundle? => MacosAppUpdate(bundle),
+  final bundle? => MacosAppUpdate(
+    bundle,
+    expectedBundleId: appPath.isConcord ? concordBundleId : null,
+  ),
   null => null,
 };
 
@@ -59,12 +66,15 @@ Future<String> get macosPreviousAppPath async {
 }
 
 SelfUpdateAsset? get selfUpdateAsset =>
-    appPath.isConcord ? null : resolveSelfUpdateAsset();
+    appPath.isConcord && !isConcordReleaseTag(builtReleaseTag ?? '')
+    ? null
+    : resolveSelfUpdateAsset();
 
 @visibleForTesting
 Future<bool> Function(Uri uri) launchReleasePage = launchUrl;
 
-const appReleaseLine = ReleaseLine.dev;
+ReleaseLine get appReleaseLine =>
+    appPath.isConcord ? ReleaseLine.concord : ReleaseLine.dev;
 
 const _builtReleaseTag = String.fromEnvironment('RELEASE_TAG');
 
