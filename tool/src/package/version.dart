@@ -41,20 +41,29 @@ typedef ResolvedVersion = ({String version, String commit, String? tag});
 
 /// A tagged commit releases as its tag; any other build is a nightly of the
 /// pubspec version, dated by its commit so a rebuild keeps the same name.
-Future<ResolvedVersion> resolveVersion(String root, {String? tag}) async {
+Future<ResolvedVersion> resolveVersion(
+  String root, {
+  String? tag,
+  ReleaseLine? releaseLine,
+}) async {
   final commit = await capture('git', [
     'rev-parse',
     'HEAD',
   ], workingDirectory: root);
-  final line = detectReleaseLine(root);
-  tag ??= _tagFromEnvironment() ?? await _tagAtHead(root);
+  final line = releaseLine ?? detectReleaseLine(root);
+  tag ??= _tagFromEnvironment() ?? await _tagAtHead(root, line);
   if (tag != null) {
     final version = releaseVersionOfTag(tag);
-    if (isRsReleaseVersion(version) != (line == ReleaseLine.rs)) {
-      throw PackageError(
-        'tag $tag does not name the ${line.name} line, and both lines '
-        'publish under the same file names',
-      );
+    final matches = switch (line) {
+      ReleaseLine.concord => RegExp(
+        r'^concord-v\d+\.\d+\.\d+(-pre\.\d+(\+\d+)?)?$',
+      ).hasMatch(tag),
+      _ =>
+        !tag.startsWith('concord-v') &&
+            isRsReleaseVersion(version) == (line == ReleaseLine.rs),
+    };
+    if (!matches) {
+      throw PackageError('tag $tag does not name the ${line.name} line');
     }
     return (version: version, commit: commit, tag: tag);
   }
@@ -82,13 +91,13 @@ String? _tagFromEnvironment() {
   return null;
 }
 
-Future<String?> _tagAtHead(String root) async {
+Future<String?> _tagAtHead(String root, ReleaseLine line) async {
   final tags = await capture('git', [
     'tag',
     '--points-at',
     'HEAD',
     '--list',
-    'v*',
+    line == ReleaseLine.concord ? 'concord-v*' : 'v*',
     '--sort=-v:refname',
   ], workingDirectory: root);
   return tags.isEmpty ? null : tags.split('\n').first.trim();

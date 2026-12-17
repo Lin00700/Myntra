@@ -72,6 +72,12 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 #define VERSION_AS_STRING "1.0.0"
 #endif
 
+#if defined(MYNTRA_CONCORD_DESKTOP)
+#define MYNTRA_PRODUCT_NAME "Myntra Concord"
+#else
+#define MYNTRA_PRODUCT_NAME "Myntra"
+#endif
+
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION VERSION_AS_NUMBER
  PRODUCTVERSION VERSION_AS_NUMBER
@@ -90,12 +96,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Link2theWorld" "\0"
-            VALUE "FileDescription", "Myntra" "\0"
+            VALUE "FileDescription", MYNTRA_PRODUCT_NAME "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "Myntra" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Link2theWorld. All rights reserved." "\0"
             VALUE "OriginalFilename", "Myntra.exe" "\0"
-            VALUE "ProductName", "Myntra" "\0"
+            VALUE "ProductName", MYNTRA_PRODUCT_NAME "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

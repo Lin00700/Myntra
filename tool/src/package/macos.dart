@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'context.dart';
+import 'concord.dart';
 import 'macos_signing.dart';
 import 'steps.dart';
 
@@ -13,6 +14,12 @@ const macosProductsPath = 'build/macos/Build/Products/Release';
 /// never drives Finder.
 TargetPlan planDmg(PackageContext context) {
   final config = context.makeConfig('dmg');
+  if (context.concord) {
+    config['title'] = 'Myntra Concord';
+    for (final item in config['contents'] as List) {
+      if (item['type'] == 'file') item['path'] = concordMacosApp;
+    }
+  }
   final name = context.assetName(context.arch, 'dmg');
   final stage = context.stagingPath('dmg');
   final spec = p.join(stage, 'appdmg.json');
@@ -25,9 +32,15 @@ TargetPlan planDmg(PackageContext context) {
         'copy the .app from $macosProductsPath into $stage and write $spec',
         () async {
           await recreateDirectory(stage);
-          final apps = Directory(
-            context.path(macosProductsPath),
-          ).listSync().where((entity) => entity.path.endsWith('.app')).toList();
+          final apps = Directory(context.path(macosProductsPath))
+              .listSync()
+              .where(
+                (entity) => context.concord
+                    ? p.basename(entity.path) == concordMacosApp
+                    : entity.path.endsWith('.app') &&
+                          p.basename(entity.path) != concordMacosApp,
+              )
+              .toList();
           if (apps.length != 1) {
             throw PackageError(
               '$macosProductsPath holds ${apps.length} .app bundles, expected 1',
@@ -38,6 +51,9 @@ TargetPlan planDmg(PackageContext context) {
             apps.single.path,
             stage,
           ]).run(verbose: false);
+          if (context.concord) {
+            verifyConcordBundle(p.join(stage, concordMacosApp), context.os);
+          }
           File(spec).writeAsStringSync(jsonEncode(config));
           final previous = File(output);
           if (previous.existsSync()) previous.deleteSync();
@@ -74,6 +90,11 @@ TargetPlan planDmg(PackageContext context) {
           output,
         ]),
       ],
+      if (context.concord)
+        Task(
+          'inspect the Concord app inside $output',
+          () => verifyConcordDmg(output),
+        ),
     ],
     artifacts: [PlannedArtifact(name: name, arch: context.arch)],
   );

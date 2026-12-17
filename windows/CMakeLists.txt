@@ -69,6 +69,7 @@ endif()
 add_subdirectory("runner")
 if(FLUTTER_APP_FLAVOR STREQUAL "concord")
   target_compile_definitions(${BINARY_NAME} PRIVATE MYNTRA_CONCORD_DESKTOP)
+  set_target_properties(${BINARY_NAME} PROPERTIES OUTPUT_NAME_RELEASE "Myntra Concord")
 endif()
 
 
@@ -92,8 +93,8 @@ set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 
 if(FLUTTER_APP_FLAVOR STREQUAL "concord")
   install(CODE [[
-    if(NOT CMAKE_INSTALL_CONFIG_NAME STREQUAL "Debug")
-      message(FATAL_ERROR "The Windows Concord bundle is for Debug only")
+    if(NOT CMAKE_INSTALL_CONFIG_NAME MATCHES "^(Debug|Release)$")
+      message(FATAL_ERROR "The Windows Concord bundle requires Debug or Release")
     endif()
   ]] COMPONENT Runtime)
 endif()
@@ -112,7 +113,6 @@ install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
 # these the app cannot start at all.
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
 if(FLUTTER_APP_FLAVOR STREQUAL "concord")
-  set(CMAKE_INSTALL_DEBUG_LIBRARIES TRUE)
   set(CMAKE_INSTALL_UCRT_LIBRARIES TRUE)
 endif()
 include(InstallRequiredSystemLibraries)
@@ -120,6 +120,23 @@ if(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
   install(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
+endif()
+
+function(install_concord_debug_runtime)
+  set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS "")
+  set(CMAKE_INSTALL_DEBUG_LIBRARIES TRUE)
+  set(CMAKE_INSTALL_DEBUG_LIBRARIES_ONLY TRUE)
+  include(InstallRequiredSystemLibraries)
+  if(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+    install(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
+      DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+      CONFIGURATIONS Debug
+      COMPONENT Runtime)
+  endif()
+endfunction()
+
+if(FLUTTER_APP_FLAVOR STREQUAL "concord")
+  install_concord_debug_runtime()
 endif()
 
 if(PLUGIN_BUNDLED_LIBRARIES)
@@ -132,7 +149,7 @@ if(FLUTTER_APP_FLAVOR STREQUAL "concord")
   install(PROGRAMS "${CONCORD_EXE}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     RENAME "concord.exe"
-    CONFIGURATIONS Debug
+    CONFIGURATIONS Debug Release
     COMPONENT Runtime)
 else()
   install(FILES "EnableLoopback.exe" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"

@@ -1,0 +1,185 @@
+import 'dart:io';
+
+import 'package:archive/archive_io.dart';
+import 'package:fl_clash/common/release_asset.dart';
+import 'package:path/path.dart' as p;
+
+import 'context.dart';
+import 'steps.dart';
+
+const concordMacosApp = 'Myntra Concord.app';
+const concordMacosBundleId = 'io.github.link2theworld.myntra.concord';
+const concordWindowsRunner = 'Myntra Concord.exe';
+
+List<Step> planConcordBuild(PackageContext context, {required bool verbose}) {
+  if (context.os == ReleaseOs.windows) {
+    return [
+      Command('powershell.exe', [
+        '-NoProfile',
+        '-File',
+        context.path('tool/concord_windows.ps1'),
+        '-Release',
+        '-BuildName',
+        context.buildName,
+        '-BuildNumber',
+        context.buildNumber,
+      ], workingDirectory: context.root),
+    ];
+  }
+  final arch = context.arch == ReleaseArch.arm64 ? 'aarch64' : 'x86_64';
+  final triple = '$arch-apple-darwin';
+  final source = context.path('concord');
+  final executable = context.path('concord/target/$triple/release/concord');
+  return [
+    Task('verify the pinned Concord submodule', () async {
+      final status = await capture('git', [
+        'submodule',
+        'status',
+        '--',
+        'concord',
+      ], workingDirectory: context.root);
+      if (!RegExp(r'^[a-f0-9]+ concord(?: |$)').hasMatch(status)) {
+        throw const PackageError('Run git submodule update --init concord');
+      }
+    }),
+    Command('cargo', [
+      '+1.100.0',
+      'build',
+      '--locked',
+      '--release',
+      '-p',
+      'concord-desktop',
+      '--target',
+      triple,
+      '--target-dir',
+      context.path('concord/target'),
+    ], workingDirectory: source),
+    Command(
+      'flutter',
+      [
+        'build',
+        'macos',
+        '--release',
+        '--target=lib/main_concord.dart',
+        '--dart-define-from-file=env.json',
+        '--build-name',
+        context.buildName,
+        '--build-number',
+        context.buildNumber,
+        if (verbose) '--verbose',
+      ],
+      workingDirectory: context.root,
+      environment: {
+        'XCODE_XCCONFIG_FILE': context.path(
+          'macos/Runner/Configs/Concord.xcconfig',
+        ),
+        'MYNTRA_CONCORD_EXE': executable,
+        'MYNTRA_CONCORD_EXCLUDED_ARCHS': arch == 'aarch64' ? 'x86_64' : 'arm64',
+        if (context.arch == ReleaseArch.arm64)
+          'FLUTTER_MACOS_ARM64_ONLY': 'true',
+      },
+    ),
+  ];
+}
+
+List<String> concordPayloadFailures(Iterable<String> paths, ReleaseOs os) {
+  final names = paths
+      .map((path) => p.posix.basename(path.replaceAll('\\', '/')).toLowerCase())
+      .toSet();
+  final required = switch (os) {
+    ReleaseOs.windows => {concordWindowsRunner.toLowerCase(), 'concord.exe'},
+    ReleaseOs.macos => {'myntra concord', 'concord'},
+    _ => throw ArgumentError.value(os, 'os'),
+  };
+  return [
+    for (final name in required)
+      if (!names.contains(name)) 'missing Concord payload $name',
+    for (final name in names)
+      if (name.startsWith('myntracore') ||
+          name.startsWith('flclashcore') ||
+          name.contains('helperservice') ||
+          name.contains('cronet') ||
+          (os == ReleaseOs.windows && name == 'manifest.json') ||
+          name == 'enableloopback.exe' ||
+          name == 'myntra.exe')
+        'legacy payload $name',
+  ];
+}
+
+void verifyConcordBundle(String path, ReleaseOs os) {
+  final entries = Directory(path).listSync(recursive: true, followLinks: false);
+  final failures = concordPayloadFailures(
+    entries.map((entry) => entry.path),
+    os,
+  );
+  if (failures.isNotEmpty) throw PackageError('$path: ${failures.join('; ')}');
+}
+
+void verifyConcordZip(String path) {
+  final input = InputFileStream(path);
+  try {
+    final archive = ZipDecoder().decodeStream(input);
+    final failures = concordPayloadFailures(
+      archive.files.map((entry) => entry.name),
+      ReleaseOs.windows,
+    );
+    if (failures.isNotEmpty)
+      throw PackageError('$path: ${failures.join('; ')}');
+  } finally {
+    input.closeSync();
+  }
+}
+
+Future<void> verifyConcordDmg(String path) async {
+  final mount = await Directory.systemTemp.createTemp('concord-dmg-');
+  try {
+    await Command('hdiutil', [
+      'attach',
+      path,
+      '-nobrowse',
+      '-readonly',
+      '-noautoopen',
+      '-mountpoint',
+      mount.path,
+    ]).run(verbose: false);
+    try {
+      final app = p.join(mount.path, concordMacosApp);
+      verifyConcordBundle(mount.path, ReleaseOs.macos);
+      final id = await capture('plutil', [
+        '-extract',
+        'CFBundleIdentifier',
+        'raw',
+        '-o',
+        '-',
+        p.join(app, 'Contents', 'Info.plist'),
+      ]);
+      if (id != concordMacosBundleId) {
+        throw PackageError('$path contains the wrong app identity: $id');
+      }
+    } finally {
+      await Command('hdiutil', ['detach', mount.path]).run(verbose: false);
+    }
+  } finally {
+    await mount.delete();
+  }
+}
+
+Future<void> verifyConcordInstaller(String path) async {
+  final directory = await Directory.systemTemp.createTemp('concord-installer-');
+  final uninstall = p.join(directory.path, 'unins000.exe');
+  const silent = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'];
+  try {
+    await Command(path, [
+      ...silent,
+      '/SP-',
+      '/DIR=${directory.path}',
+      '/NOICONS',
+    ]).run(verbose: false);
+    verifyConcordBundle(directory.path, ReleaseOs.windows);
+  } finally {
+    if (File(uninstall).existsSync()) {
+      await Command(uninstall, silent).run(verbose: false);
+    }
+    await directory.delete(recursive: true);
+  }
+}

@@ -663,8 +663,10 @@
 				CODE_SIGN_ENTITLEMENTS = Runner/Release.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				INFOPLIST_FILE = Runner/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Myntra;
+				INFOPLIST_FILE = "$(MYNTRA_RELEASE_INFOPLIST)";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PRODUCT_NAME)";
+				PRODUCT_NAME = "$(MYNTRA_RELEASE_PRODUCT_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(MYNTRA_RELEASE_BUNDLE_IDENTIFIER)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

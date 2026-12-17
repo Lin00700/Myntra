@@ -38,6 +38,8 @@ class PackageContext {
   /// Null keeps the macOS app ad hoc signed and its disk image unnotarized.
   final MacosSigning? macosSigning;
 
+  bool get concord => line == ReleaseLine.concord;
+
   String get buildName => pubspecVersion.split('+').first;
 
   String get buildNumber => pubspecVersion.split('+').last;
@@ -55,6 +57,7 @@ class PackageContext {
       arch: arch,
       form: form,
       extension: extension,
+      line: line,
     );
   }
 
