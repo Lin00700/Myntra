@@ -31,7 +31,9 @@ pub(super) fn render_pf_rules(
     lan: &[IpNet],
     allow_root: bool,
 ) -> String {
-    let mut rules = String::from("pass quick on lo0 all\n");
+    // With state, pf passes a TCP connection by its first packet alone, which
+    // would cut every older one, the Core's own link to the app among them.
+    let mut rules = String::from("pass quick on lo0 all no state\n");
     if let Some(tun) = tun_interface.filter(|name| valid_tun(name)) {
         writeln!(rules, "pass out quick on {tun} all").unwrap();
     }
@@ -611,7 +613,7 @@ mod tests {
         assert_eq!(
             rules,
             concat!(
-                "pass quick on lo0 all\n",
+                "pass quick on lo0 all no state\n",
                 "pass out quick on utun7 all\n",
                 "pass out quick proto { tcp udp } user root\n",
                 "pass out quick inet proto udp from any port 68 to 255.255.255.255/32 port 67\n",
