@@ -6,10 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"unicode/utf16"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -67,6 +69,21 @@ func TestPowerShellIgnoresTheCallersModulePath(t *testing.T) {
 	}
 	if filepath.Clean(out) == filepath.Clean(module) {
 		t.Fatalf("the cmdlet came from the caller's %s", out)
+	}
+}
+
+func TestPowerShellSearchesOnlyBuiltInModules(t *testing.T) {
+	out, err := powershell(`$env:PSModulePath`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	system, err := windows.GetSystemDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(system, "WindowsPowerShell", "v1.0", "Modules")
+	if !strings.EqualFold(filepath.Clean(out), want) {
+		t.Errorf("PSModulePath = %q, want %q", out, want)
 	}
 }
 

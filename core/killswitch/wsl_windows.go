@@ -499,22 +499,25 @@ func parseFirewallState(state string) (enabled, outbound string, err error) {
 
 // Redirected, PowerShell writes progress and other streams to stderr as CLIXML.
 // It gets none of the caller's environment, which under an elevated uninstaller
-// is the user's and could point it at modules the user wrote.
+// is the user's and could point it at modules the user wrote. As it starts it puts
+// Program Files' modules back in PSModulePath, and searching those can outlast the
+// timeout, so the script sets the path again.
 var powershell = func(script string) (string, error) {
 	system, err := windows.GetSystemDirectory()
 	if err != nil {
 		return "", err
 	}
+	modules := filepath.Join(system, "WindowsPowerShell", "v1.0", "Modules")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe"),
 		"-NoProfile", "-NonInteractive", "-EncodedCommand",
-		encodeCommand("$ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Stop'; "+script))
+		encodeCommand("$env:PSModulePath = '"+modules+"'; $ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Stop'; "+script))
 	root := filepath.Dir(system)
 	cmd.Env = []string{
 		"SystemRoot=" + root,
 		"windir=" + root,
-		"PSModulePath=" + filepath.Join(system, "WindowsPowerShell", "v1.0", "Modules"),
+		"PSModulePath=" + modules,
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 	var stderr strings.Builder
