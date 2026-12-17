@@ -30,9 +30,13 @@ final class UpdateDownloading extends UpdateDownload {
 }
 
 final class UpdateReady extends UpdateDownload {
-  const UpdateReady(super.tag, this.path);
+  const UpdateReady(super.tag, this.path, {this.sha256});
 
   final String path;
+
+  /// What the installer was when it was verified: it waits where any program of
+  /// this user can write.
+  final String? sha256;
 }
 
 @visibleForTesting

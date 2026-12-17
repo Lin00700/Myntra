@@ -628,7 +628,11 @@ class CommonAction extends _$CommonAction {
         null => path,
       };
       if (cancelToken.cancelError case final cancelled?) throw cancelled;
-      download.value = UpdateReady(tag, ready);
+      download.value = UpdateReady(
+        tag,
+        ready,
+        sha256: system.isWindows ? await fileSha256(ready) : null,
+      );
       if (unattended) {
         unawaited(_settleUnattendedUpdate(tag));
       } else {
@@ -813,6 +817,15 @@ class CommonAction extends _$CommonAction {
     }
     if (unattended) {
       if (relaunch) _showUpdateReady();
+      return false;
+    }
+    if (download.sha256 case final verified?
+        when await fileSha256(download.path) != verified) {
+      await discardUpdate();
+      await _showUpdateFailure(
+        download.tag,
+        currentAppLocalizations.updateNotVerified,
+      );
       return false;
     }
     final started = windows?.runas(
