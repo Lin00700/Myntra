@@ -96,6 +96,7 @@ void main() {
     expect(uninstall, contains("''{{EXECUTABLE_NAME}}'', ''concord.exe''"));
     expect(uninstall, contains(r'::Combine($dir, $file)'));
     expect(uninstall, contains(r'::Equals($_.Path, $path,'));
+    expect(uninstall, contains('; exit 0'));
   });
 
   group('Linux packaging teardown', () {
