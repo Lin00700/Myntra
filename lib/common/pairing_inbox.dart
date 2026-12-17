@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:fl_clash/common/concord_edition.dart';
 import 'package:fl_clash/common/diagnostics.dart';
 import 'package:fl_clash/common/panel.dart';
 import 'package:fl_clash/common/panel_client.dart';
@@ -96,16 +97,18 @@ Directory? defaultPairingInboxDir({
   Map<String, String>? environment,
   bool? isWindows,
   bool? isMacOS,
+  bool? isConcord,
 }) {
   final env = environment ?? Platform.environment;
   final win = isWindows ?? system.isWindows;
   final mac = isMacOS ?? system.isMacOS;
+  final folder = pairingInboxAppFolder(isConcord: isConcord);
   if (win) {
     final base = env['LOCALAPPDATA'];
     if (base == null || base.isEmpty) {
       return null;
     }
-    return Directory(p.join(base, 'Myntra', 'pairing'));
+    return Directory(p.join(base, folder, 'pairing'));
   }
   if (mac) {
     final home = env['HOME'];
@@ -113,7 +116,7 @@ Directory? defaultPairingInboxDir({
       return null;
     }
     return Directory(
-      p.join(home, 'Library', 'Application Support', 'Myntra', 'pairing'),
+      p.join(home, 'Library', 'Application Support', folder, 'pairing'),
     );
   }
   return null;

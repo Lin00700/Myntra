@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:rust_api/rust_api.dart' as rust_api;
 
+import 'concord_edition.dart';
 import 'constant.dart';
 import 'system.dart';
 
@@ -18,14 +19,14 @@ class _SystemAutostartEntry implements AutostartEntry {
 
   @override
   Future<bool> isEnabled() => rust_api.isAutostartEnabled(
-    id: appName,
+    id: autostartEntryId(),
     executable: Platform.resolvedExecutable,
   );
 
   @override
   Future<bool> setEnabled(bool enabled) => rust_api.setAutostart(
-    id: appName,
-    displayName: appName,
+    id: autostartEntryId(),
+    displayName: appDisplayName(),
     executable: Platform.resolvedExecutable,
     enabled: enabled,
   );
