@@ -32,14 +32,10 @@ class _AddedRulesViewState extends ConsumerState<AddedRulesView> {
   }
 
   Future<void> _handleAddOrUpdate([Rule? rule]) async {
-    final concord = ref.read(coreHandlerProvider).isConcord;
-    final exits = concord
-        ? const <String>[]
-        : customExitsOf(ref.read(globalRulesProvider).value ?? []);
+    final exits = customExitsOf(ref.read(globalRulesProvider).value ?? []);
     final res = await showFormSheet<Rule>(
       context: context,
-      builder: (_) =>
-          RuleForm(rule: rule, exits: exits, allowCustomExits: !concord),
+      builder: (_) => RuleForm(rule: rule, exits: exits),
     );
     if (res == null || !mounted) {
       return;

@@ -117,7 +117,7 @@ void main() {
     expect(await service.isInit, isTrue);
     expect(params('core.init'), {'home': 'concord-home'});
     expect(service.capabilities?.methods, {'config.apply', 'engine.state'});
-    expect(service.capabilities?.proxyTypes, {'ss'});
+    expect(service.capabilities?.core.proxyTypes, {'ss'});
 
     await service.setupConfig(_setup);
     expect(params('config.apply')['selection'], {'choice': 'one'});
@@ -175,6 +175,55 @@ void main() {
     expect(params('config.patch')['mode'], 'direct');
     expect(params('config.patch')['findProcessMode'], 'always');
     expect(params('config.patch')['logLevel'], 'warning');
+  });
+
+  test(
+    'a generated profile builds from its own text and leaves no copy',
+    () async {
+      final home = await Directory.systemTemp.createTemp('concord-generated-');
+      addTearDown(() => home.delete(recursive: true));
+      await service.initialize(home.path);
+      results['profile.build'] = {'text': 'rules: ["MATCH,REJECT"]\n'};
+      final yaml = await service.buildProfile(
+        SetupBase(
+          path: p.join(home.path, 'missing.yaml'),
+          overlay: 'mode: rule\nrules: ["MATCH,DIRECT"]\n',
+          generated: true,
+        ),
+      );
+      expect(yaml, 'rules: ["MATCH,REJECT"]\n');
+      expect(params('profile.build')['overlay'], {'mode': 'rule'});
+      expect(
+        params('profile.build')['profile'],
+        params('profile.inspect')['profile'],
+      );
+      expect(home.listSync(), isEmpty);
+    },
+  );
+
+  test('providers keep the shape the shared pages read', () async {
+    await service.initialize('concord-home');
+    expect(await service.getExternalProviders(), isEmpty);
+    await service.setupConfig(_setup);
+    final provider = {
+      'name': 'rules',
+      'type': 'rule',
+      'vehicleType': 'HTTP',
+      'count': 3,
+      'updatedAt': 1700000000000,
+    };
+    results['provider.list'] = {
+      'providers': [provider],
+    };
+    results['provider.get'] = provider;
+    final listed = (await service.getExternalProviders()).single;
+    expect((listed.name, listed.type, listed.count), ('rules', 'Rule', 3));
+    expect(await service.getExternalProvider('rules'), listed);
+    errors['provider.get'] = {
+      'code': -32000,
+      'data': {'kind': 'not_found'},
+    };
+    expect(await service.getExternalProvider('gone'), isNull);
   });
 
   test('delay probes use the Concord API and preserve the result', () async {

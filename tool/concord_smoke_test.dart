@@ -100,7 +100,7 @@ rules:
       expect(await backend.isInit, isTrue);
       expect(backend.readyMixedPort, isNull);
       expect(backend.capabilities!.methods, contains('config.patch'));
-      expect(backend.capabilities!.proxyTypes, contains('socks5'));
+      expect(backend.capabilities!.core.proxyTypes, contains('socks5'));
       await expectLater(
         backend.startListener(),
         throwsA(isA<CoreMethodException>()),

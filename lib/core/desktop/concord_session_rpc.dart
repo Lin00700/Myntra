@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:fl_clash/models/capabilities.dart';
+
 import '../method.dart';
 import 'concord_transport.dart';
 import 'transport.dart';
@@ -30,18 +32,19 @@ final class ConcordRpcError extends CoreMethodException {
 final class ConcordCapabilities {
   final Set<String> methods;
   final ConcordJson features;
-  final Set<String> proxyTypes;
-  final Set<String> ruleTypes;
+  final CoreCapabilities core;
 
   ConcordCapabilities(ConcordJson hello, ConcordJson capabilities)
     : methods = Set.unmodifiable((hello['methods'] as List).cast<String>()),
       features = Map.unmodifiable(capabilities['features'] as ConcordJson),
-      proxyTypes = Set.unmodifiable(
-        (capabilities['proxyTypes'] as List).cast<String>(),
-      ),
-      ruleTypes = Set.unmodifiable(
-        (capabilities['ruleTypes'] as List).cast<String>(),
-      );
+      core = CoreCapabilities.fromJson({
+        ...capabilities,
+        'impl': capabilities['implementation'],
+        'proxy-types': capabilities['proxyTypes'],
+        'rule-types': capabilities['ruleTypes'],
+        'ss-plugins': capabilities['ssPlugins'],
+        'congestion-controllers': capabilities['congestionControllers'],
+      });
 }
 
 enum ConcordEnginePhase { created, initialized, configured, running, failed }

@@ -29,6 +29,11 @@ extension type CoreController._(CoreHandlerInterface _interface)
 
   bool get isConcord => _interface is ConcordService;
 
+  CoreCapabilities? get concordCapabilities => switch (_interface) {
+    ConcordService(:final capabilities) => capabilities?.core,
+    _ => null,
+  };
+
   int? get concordMixedPort => switch (_interface) {
     ConcordService(:final readyMixedPort) => readyMixedPort,
     _ => null,

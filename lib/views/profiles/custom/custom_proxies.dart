@@ -1163,18 +1163,16 @@ class _EditCustomProxyViewState extends ConsumerState<_EditCustomProxyView> {
   Future<void> _handleSelectType() async {
     final capabilities = ref.read(coreCapabilitiesStateProvider);
     final concord = ref.read(coreHandlerProvider).isConcord;
-    const unavailable = {'sudoku', 'trusttunnel'};
+    final types = [...customProxyTypes, if (concord) 'naive'];
+    final unavailable = {
+      for (final type in types)
+        if (!capabilities.supportsProxyType(type)) type,
+    };
     final res = await _selectChoice(
       title: context.appLocalizations.proxyType,
-      items: [
-        for (final type in customProxyTypes)
-          if (capabilities.supportsProxyType(type) ||
-              (concord && unavailable.contains(type)))
-            type,
-        if (concord) 'naive',
-      ],
+      items: types,
       selectedOf: (state) => state.type,
-      disabled: concord ? unavailable : const {},
+      disabled: unavailable,
     );
     if (res == null) {
       return;
