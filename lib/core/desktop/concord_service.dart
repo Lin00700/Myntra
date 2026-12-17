@@ -473,6 +473,13 @@ final class ConcordService extends CoreHandlerInterface {
       case CoreMethod.listenerStart:
         await startEngine();
         return null;
+      case CoreMethod.proxyTestDelay:
+        final params = TestDelayParams.fromJson(arguments! as ConcordJson);
+        return _rpc.call('delay.test', {
+          'proxy': params.proxyName,
+          if (params.testUrl.isNotEmpty) 'url': params.testUrl,
+          if (params.timeout > 0) 'timeout': params.timeout,
+        }, timeout ?? concordTimeout);
       case CoreMethod.listenerStop:
         await stopListener();
         return null;

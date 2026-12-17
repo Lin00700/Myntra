@@ -169,6 +169,22 @@ void main() {
     expect(params('config.patch')['mode'], 'direct');
   });
 
+  test('delay probes use the Concord API and preserve the result', () async {
+    const url = 'https://example.test/check';
+    results['delay.test'] = {'name': 'node', 'url': url, 'value': -1};
+    expect(
+      await service.testDelay(
+        const TestDelayParams(proxyName: 'node', testUrl: url, timeout: 1250),
+      ),
+      const Delay(name: 'node', url: url, value: -1),
+    );
+    expect(params('delay.test'), {
+      'proxy': 'node',
+      'url': url,
+      'timeout': 1250,
+    });
+  });
+
   test('start and live patch surface typed service faults', () async {
     await service.initialize('concord-home');
     await service.setupConfig(_setup);
