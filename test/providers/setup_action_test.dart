@@ -98,6 +98,7 @@ class TestSetupAction extends SetupAction {
   Error? coreRunningError;
   Exception? coreRunningException;
   Error? applyError;
+  bool profileBuildFails = false;
   final Set<bool> unansweredCoreCalls = {};
   int authorizeCalls = 0;
   AuthorizeCode authorizeResult = AuthorizeCode.none;
@@ -174,6 +175,7 @@ class TestSetupAction extends SetupAction {
     if (applyError case final error?) {
       throw error;
     }
+    if (profileBuildFails) return false;
     await preloadInvoke?.call();
     return true;
   }
@@ -293,6 +295,31 @@ void main() {
       expect(action.coreRunningCalls, [true]);
       expect(container.read(runTimeProvider), isNotNull);
     });
+
+    test(
+      'Concord Connect never starts the previous profile on build failure',
+      () async {
+        final concordAction = TestSetupAction()..profileBuildFails = true;
+        final scoped = ProviderContainer(
+          overrides: [
+            coreHandlerProvider.overrideWithValue(
+              CoreController.concord('concord'),
+            ),
+            setupActionProvider.overrideWith(() => concordAction),
+          ],
+        );
+        addTearDown(scoped.dispose);
+        scoped.read(initProvider.notifier).value = true;
+
+        expect(
+          await scoped.read(setupActionProvider.notifier).setRunning(true),
+          isFalse,
+        );
+        expect(concordAction.applyProfileCalls, 1);
+        expect(concordAction.coreRunningCalls, isNot(contains(true)));
+        expect(scoped.read(isStartProvider), isFalse);
+      },
+    );
 
     test('a stop request is never gated on initialization', () async {
       await container.read(setupActionProvider.notifier).setRunning(false);

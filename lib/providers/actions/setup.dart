@@ -306,7 +306,7 @@ class SetupAction extends _$SetupAction {
     if (!_core.isConcord && ref.read(appSettingProvider).protectionPaused) {
       await resumeProtection();
     }
-    if (request.initialize) {
+    if (request.initialize || _core.isConcord) {
       var applied = false;
       try {
         applied = await applyProfile(
@@ -1216,10 +1216,21 @@ class SetupAction extends _$SetupAction {
     };
     final yamlString = realProfile?.yaml ?? '';
     final yamlMd5 = realProfile?.md5 ?? '';
+    final startAfterApply = preloadInvoke == null || !_core.isConcord
+        ? preloadInvoke
+        : () {
+            if (profile?.id != ref.read(currentProfileIdProvider)) {
+              throw const CoreMethodException(
+                code: 'core_unavailable',
+                message: 'The selected Concord profile changed during setup',
+              );
+            }
+            return preloadInvoke();
+          };
     if (!profileFailed && yamlMd5 == globalState.lastConfigMd5 && !force) {
       _appliedInputs = inputs;
       globalState.lastConfigCounts = realProfile.counts;
-      await preloadInvoke?.call();
+      await startAfterApply?.call();
       return _SetupTaskResult.completed;
     }
     // Go answers a config it rejects by running its built-in default, which
@@ -1271,7 +1282,7 @@ class SetupAction extends _$SetupAction {
           try {
             await _core.setupConfig(
               params: setupParams,
-              preloadInvoke: preloadInvoke,
+              preloadInvoke: startAfterApply,
             );
           } on CoreMethodException catch (error) {
             if (error.code != 'config_rejected') {
