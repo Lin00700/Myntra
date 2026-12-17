@@ -43,8 +43,11 @@ CoreMemoryStats concordCoreStatsToMemory(Map<String, Object?> json) =>
 
 Map<String, NodeTraffic> concordUsageBatchToNodeTraffic(
   Map<String, Object?> batch, {
-  Map<String, ({int up, int down})> rates = const {},
+  Duration? elapsed,
 }) {
+  int rateOf(int bytes) => elapsed == null || elapsed <= Duration.zero
+      ? 0
+      : bytes * Duration.microsecondsPerSecond ~/ elapsed.inMicroseconds;
   final rawEntries = batch['entries'];
   final entries = rawEntries is List
       ? rawEntries.whereType<Map>()
@@ -68,12 +71,11 @@ Map<String, NodeTraffic> concordUsageBatchToNodeTraffic(
       slots[slotSec] = (slots[slotSec] ?? 0) + up + down;
     }
   }
-  final nodes = <String>{...uploadByNode.keys, ...rates.keys};
   return {
-    for (final node in nodes)
+    for (final node in uploadByNode.keys)
       node: NodeTraffic(
-        up: rates[node]?.up ?? 0,
-        down: rates[node]?.down ?? 0,
+        up: rateOf(uploadByNode[node]!),
+        down: rateOf(downloadByNode[node]!),
         upload: uploadByNode[node] ?? 0,
         download: downloadByNode[node] ?? 0,
         quarterHours: Map<int, int>.unmodifiable(slotsByNode[node] ?? const {}),
@@ -326,32 +328,6 @@ List<ExternalProvider> concordProviderListToExternal(
     for (final item in raw.whereType<Map>())
       concordProviderInfoToExternal(Map<String, Object?>.from(item)),
   ];
-}
-
-RuleTable concordRuleListToTable(Map<String, Object?> json) =>
-    RuleTable.fromJson(json);
-
-ProxiesData concordGroupsToProxiesData(Map<String, Object?> json) {
-  final rawGroups = json['groups'];
-  final groups = rawGroups is List ? rawGroups.whereType<Map>() : const <Map>[];
-  final proxies = <String, dynamic>{};
-  final order = <String>[];
-  for (final group in groups) {
-    final name = _asString(group['name']);
-    if (name.isEmpty) {
-      continue;
-    }
-    order.add(name);
-    proxies[name] = {
-      'name': name,
-      'type': _asString(group['type']),
-      'now': _asString(group['now']),
-      'all': _asStringList(group['all']),
-      if (group['hidden'] == true) 'hidden': true,
-      if (group['icon'] is String) 'icon': group['icon'],
-    };
-  }
-  return ProxiesData(proxies: proxies, all: order);
 }
 
 List<CoreEvent> concordCoreEventToEvents(Map<String, Object?> json) {

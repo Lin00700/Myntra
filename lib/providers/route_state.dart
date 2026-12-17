@@ -195,7 +195,6 @@ class RouteTracker extends _$RouteTracker {
       _canWatchRoute;
 
   bool get _canWatchRoute =>
-      !ref.read(coreHandlerProvider).isConcord &&
       ref.read(coreStatusProvider) == CoreStatus.connected;
 
   void attach() {

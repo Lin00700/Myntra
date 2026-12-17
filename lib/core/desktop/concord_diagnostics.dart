@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:collection';
 
+import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -11,10 +12,73 @@ import 'concord_core_handler.dart';
 import 'concord_mappers.dart';
 import 'concord_rpc.dart';
 
-const int _defaultStreamCredit = 4;
+/// One subscription, opened again whenever the Core asks for a resync.
+final class _Feed {
+  final ConcordStreamRpc _rpc;
+  final String method;
+  final Map<String, Object?> params;
+  final void Function(Map<String, Object?> snapshot)? onSnapshot;
+  final void Function(Map<String, Object?> item) onItem;
+  final void Function(int count)? onDropped;
+
+  ConcordSubscription? _sub;
+  int _generation = 0;
+
+  _Feed(
+    this._rpc,
+    this.method, {
+    this.params = const {},
+    this.onSnapshot,
+    required this.onItem,
+    this.onDropped,
+  });
+
+  Future<void> open() async {
+    await close();
+    final generation = _generation;
+    final sub = await _rpc.subscribe(method, params: params);
+    if (generation != _generation) {
+      await sub.cancel();
+      return;
+    }
+    _sub = sub;
+    if (sub.snapshot case final Map snapshot) {
+      onSnapshot?.call(Map.from(snapshot));
+    }
+    sub.batches.listen((batch) {
+      if (generation != _generation) return;
+      if (batch.dropped > 0) onDropped?.call(batch.dropped);
+      if (batch.resync) {
+        unawaited(_reopen());
+        return;
+      }
+      for (final item in batch.items.whereType<Map>()) {
+        onItem(Map.from(item));
+      }
+    });
+  }
+
+  Future<void> _reopen() async {
+    try {
+      await open();
+    } catch (error) {
+      commonPrint.log(
+        '$method did not resume: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+    }
+  }
+
+  Future<void> close() async {
+    _generation++;
+    final sub = _sub;
+    _sub = null;
+    await sub?.cancel();
+  }
+}
 
 final class ConcordTelemetryBridge {
-  final ConcordRpcClient _rpc;
+  final ConcordStreamRpc _rpc;
   final void Function(CoreEvent event) _emit;
 
   final LinkedHashMap<String, TrackerInfo> _activeConnections =
@@ -24,30 +88,60 @@ final class ConcordTelemetryBridge {
   Traffic _speedProxy = const Traffic();
   Traffic _totalProxy = const Traffic();
   RouteSnapshot _routeSnapshot = const RouteSnapshot();
+  final _sinceUsage = Stopwatch();
 
-  ConcordSubscription? _trafficAllSub;
-  ConcordSubscription? _trafficProxySub;
-  ConcordSubscription? _connectionSub;
-  ConcordSubscription? _dnsSub;
-  ConcordSubscription? _logSub;
-  ConcordSubscription? _routeSub;
-  ConcordSubscription? _eventsSub;
-
-  StreamSubscription<ConcordStreamBatch>? _trafficAllListen;
-  StreamSubscription<ConcordStreamBatch>? _trafficProxyListen;
-  StreamSubscription<ConcordStreamBatch>? _connectionListen;
-  StreamSubscription<ConcordStreamBatch>? _dnsListen;
-  StreamSubscription<ConcordStreamBatch>? _logListen;
-  StreamSubscription<ConcordStreamBatch>? _routeListen;
-  StreamSubscription<ConcordStreamBatch>? _eventsListen;
+  late final _feeds = [
+    for (final onlyProxy in [false, true])
+      _Feed(
+        _rpc,
+        'traffic.watch',
+        params: {'onlyProxy': onlyProxy, 'intervalMs': 1000},
+        onSnapshot: (sample) => _applyTraffic(sample, onlyProxy: onlyProxy),
+        onItem: (sample) => _applyTraffic(sample, onlyProxy: onlyProxy),
+      ),
+    _Feed(
+      _rpc,
+      'connection.watch',
+      params: const {'counters': true},
+      onSnapshot: _replaceConnections,
+      onItem: _applyConnectionDelta,
+    ),
+    _Feed(
+      _rpc,
+      'dns.watch',
+      onItem: (entry) => _emit(
+        CoreEvent(
+          type: CoreEventType.dns,
+          data: concordDnsEntryToQuery(entry).toJson(),
+        ),
+      ),
+      onDropped: (count) => _droppedDns += count,
+    ),
+    _Feed(
+      _rpc,
+      'events.watch',
+      params: const {'delays': true, 'state': false},
+      onItem: (event) => concordCoreEventToEvents(event).forEach(_emit),
+    ),
+  ];
+  late final _route = _Feed(
+    _rpc,
+    'route.watch',
+    onSnapshot: (stamp) => _routeSnapshot = concordRouteStampToSnapshot(stamp),
+    onItem: (stamp) {
+      _routeSnapshot = concordRouteStampToSnapshot(stamp);
+      _emit(
+        CoreEvent(
+          type: CoreEventType.routeChanged,
+          data: _routeSnapshot.toJson(),
+        ),
+      );
+    },
+  );
+  _Feed? _log;
 
   bool _started = false;
   bool _closed = false;
-  bool _logWanted = false;
-  LogLevel? _logLevel;
-  bool _routeWanted = false;
-  bool _resyncingConnections = false;
-  bool _resyncingEvents = false;
   int _droppedLogs = 0;
   int _droppedDns = 0;
 
@@ -73,55 +167,7 @@ final class ConcordTelemetryBridge {
       return;
     }
     _started = true;
-    await Future.wait([
-      _openTraffic(onlyProxy: false),
-      _openTraffic(onlyProxy: true),
-      _openConnections(),
-      _openDns(),
-      _openEvents(),
-    ]);
-  }
-
-  Future<void> _openTraffic({required bool onlyProxy}) async {
-    if (_closed) {
-      return;
-    }
-    final sub = await _rpc.subscribe(
-      'traffic.watch',
-      params: {'onlyProxy': onlyProxy, 'intervalMs': 1000},
-      credit: _defaultStreamCredit,
-    );
-    if (sub.snapshot is Map) {
-      _applyTraffic(
-        Map<String, Object?>.from(sub.snapshot! as Map),
-        onlyProxy: onlyProxy,
-      );
-    }
-    if (onlyProxy) {
-      await _trafficProxyListen?.cancel();
-      _trafficProxySub = sub;
-      _trafficProxyListen = sub.batches.listen((batch) {
-        if (batch.resync) {
-          unawaited(_openTraffic(onlyProxy: true).catchError((Object _) {}));
-          return;
-        }
-        for (final item in batch.items.whereType<Map>()) {
-          _applyTraffic(Map<String, Object?>.from(item), onlyProxy: true);
-        }
-      });
-    } else {
-      await _trafficAllListen?.cancel();
-      _trafficAllSub = sub;
-      _trafficAllListen = sub.batches.listen((batch) {
-        if (batch.resync) {
-          unawaited(_openTraffic(onlyProxy: false).catchError((Object _) {}));
-          return;
-        }
-        for (final item in batch.items.whereType<Map>()) {
-          _applyTraffic(Map<String, Object?>.from(item), onlyProxy: false);
-        }
-      });
-    }
+    await Future.wait([for (final feed in _feeds) feed.open()]);
   }
 
   void _applyTraffic(Map<String, Object?> sample, {required bool onlyProxy}) {
@@ -136,47 +182,12 @@ final class ConcordTelemetryBridge {
     }
   }
 
-  Future<void> _openConnections() async {
-    if (_closed) {
-      return;
-    }
-    final sub = await _rpc.subscribe(
-      'connection.watch',
-      params: const {'counters': true},
-      credit: _defaultStreamCredit,
-    );
+  void _replaceConnections(Map<String, Object?> snapshot) {
     _activeConnections.clear();
-    if (sub.snapshot is Map) {
-      final rawList = (sub.snapshot! as Map)['connections'];
-      if (rawList is List) {
-        for (final item in rawList.whereType<Map>()) {
-          final info = concordConnectionToTrackerInfo(
-            Map<String, Object?>.from(item),
-          );
-          if (info.isActive) {
-            _activeConnections[info.id] = info;
-          }
-        }
-      }
+    for (final item in (snapshot['connections'] as List? ?? const [])) {
+      final info = concordConnectionToTrackerInfo(Map.from(item as Map));
+      if (info.isActive) _activeConnections[info.id] = info;
     }
-    await _connectionListen?.cancel();
-    _connectionSub = sub;
-    _connectionListen = sub.batches.listen((batch) {
-      if (batch.resync) {
-        if (!_resyncingConnections && !_closed) {
-          _resyncingConnections = true;
-          unawaited(
-            _openConnections()
-                .catchError((Object _) {})
-                .whenComplete(() => _resyncingConnections = false),
-          );
-        }
-        return;
-      }
-      for (final item in batch.items.whereType<Map>()) {
-        _applyConnectionDelta(Map<String, Object?>.from(item));
-      }
-    });
   }
 
   void _applyConnectionDelta(Map<String, Object?> delta) {
@@ -274,92 +285,15 @@ final class ConcordTelemetryBridge {
     }
   }
 
-  Future<void> _openDns() async {
-    if (_closed) {
-      return;
-    }
-    final sub = await _rpc.subscribe('dns.watch', credit: _defaultStreamCredit);
-    await _dnsListen?.cancel();
-    _dnsSub = sub;
-    _dnsListen = sub.batches.listen((batch) {
-      _droppedDns += batch.dropped;
-      if (batch.resync) {
-        unawaited(_openDns().catchError((Object _) {}));
-        return;
-      }
-      for (final item in batch.items.whereType<Map>()) {
-        final query = concordDnsEntryToQuery(Map<String, Object?>.from(item));
-        _emit(CoreEvent(type: CoreEventType.dns, data: query.toJson()));
-      }
-    });
-  }
-
-  Future<void> _openEvents() async {
-    if (_closed) {
-      return;
-    }
-    final sub = await _rpc.subscribe(
-      'events.watch',
-      params: const {'delays': true, 'state': false},
-      credit: _defaultStreamCredit,
-    );
-    await _eventsListen?.cancel();
-    _eventsSub = sub;
-    _eventsListen = sub.batches.listen((batch) {
-      if (batch.resync) {
-        if (!_resyncingEvents && !_closed) {
-          _resyncingEvents = true;
-          unawaited(
-            _openEvents()
-                .catchError((Object _) {})
-                .whenComplete(() => _resyncingEvents = false),
-          );
-        }
-        return;
-      }
-      for (final item in batch.items.whereType<Map>()) {
-        for (final event in concordCoreEventToEvents(
-          Map<String, Object?>.from(item),
-        )) {
-          _emit(event);
-        }
-      }
-    });
-  }
-
   Future<void> startLog({LogLevel? level}) async {
-    _logWanted = true;
-    _logLevel = level;
-    if (_closed) {
-      return;
-    }
-    await _stopLogSub();
-    final wireLevel = switch (level) {
-      LogLevel.debug => 'debug',
-      LogLevel.info => 'info',
-      LogLevel.warning => 'warning',
-      LogLevel.error => 'error',
-      LogLevel.silent => 'silent',
-      null => null,
-    };
-    final sub = await _rpc.subscribe(
+    await stopLog();
+    if (_closed) return;
+    final feed = _log = _Feed(
+      _rpc,
       'log.watch',
-      params: {'level': ?wireLevel, 'ignoreLogLevel': false},
-      credit: _defaultStreamCredit,
-    );
-    if (!_logWanted || _closed) {
-      await sub.cancel();
-      return;
-    }
-    _logSub = sub;
-    _logListen = sub.batches.listen((batch) {
-      _droppedLogs += batch.dropped;
-      if (batch.resync && _logWanted && !_closed) {
-        unawaited(startLog(level: _logLevel).catchError((Object _) {}));
-        return;
-      }
-      for (final item in batch.items.whereType<Map>()) {
-        final log = concordLogEntryToLog(Map<String, Object?>.from(item));
+      params: {'level': ?level?.name, 'ignoreLogLevel': false},
+      onItem: (entry) {
+        final log = concordLogEntryToLog(entry);
         _emit(
           CoreEvent(
             type: CoreEventType.log,
@@ -370,70 +304,24 @@ final class ConcordTelemetryBridge {
             },
           ),
         );
-      }
-    });
+      },
+      onDropped: (count) => _droppedLogs += count,
+    );
+    await feed.open();
   }
 
   Future<void> stopLog() async {
-    _logWanted = false;
-    await _stopLogSub();
-  }
-
-  Future<void> _stopLogSub() async {
-    final listen = _logListen;
-    final sub = _logSub;
-    _logListen = null;
-    _logSub = null;
-    await listen?.cancel();
-    await sub?.cancel();
+    final feed = _log;
+    _log = null;
+    await feed?.close();
   }
 
   Future<RouteSnapshot> watchRoute(bool watch) async {
-    _routeWanted = watch;
-    if (!watch) {
-      final listen = _routeListen;
-      final sub = _routeSub;
-      _routeListen = null;
-      _routeSub = null;
-      await listen?.cancel();
-      await sub?.cancel();
-      return _routeSnapshot;
+    if (watch && !_closed) {
+      await _route.open();
+    } else {
+      await _route.close();
     }
-    if (_closed) {
-      return _routeSnapshot;
-    }
-    final sub = await _rpc.subscribe(
-      'route.watch',
-      credit: _defaultStreamCredit,
-    );
-    if (sub.snapshot is Map) {
-      _routeSnapshot = concordRouteStampToSnapshot(
-        Map<String, Object?>.from(sub.snapshot! as Map),
-      );
-    }
-    if (!_routeWanted || _closed) {
-      await sub.cancel();
-      return _routeSnapshot;
-    }
-    await _routeListen?.cancel();
-    _routeSub = sub;
-    _routeListen = sub.batches.listen((batch) {
-      if (batch.resync && _routeWanted && !_closed) {
-        unawaited(watchRoute(true).catchError((Object _) => _routeSnapshot));
-        return;
-      }
-      for (final item in batch.items.whereType<Map>()) {
-        _routeSnapshot = concordRouteStampToSnapshot(
-          Map<String, Object?>.from(item),
-        );
-        _emit(
-          CoreEvent(
-            type: CoreEventType.routeChanged,
-            data: _routeSnapshot.toJson(),
-          ),
-        );
-      }
-    });
     return _routeSnapshot;
   }
 
@@ -457,13 +345,18 @@ final class ConcordTelemetryBridge {
     _totalProxy = const Traffic();
   }
 
+  /// What each node moved since the last call, and its mean rate since then.
   Future<Map<String, NodeTraffic>> getNodeTraffic() async {
     final batch = await _rpc.call('usage.take');
     final id = (batch['id'] as num?)?.toInt() ?? 0;
     if (id > 0) {
       await _rpc.call('usage.ack', {'id': id});
     }
-    return concordUsageBatchToNodeTraffic(batch);
+    final elapsed = _sinceUsage.isRunning ? _sinceUsage.elapsed : null;
+    _sinceUsage
+      ..reset()
+      ..start();
+    return concordUsageBatchToNodeTraffic(batch, elapsed: elapsed);
   }
 
   Future<CoreMemoryStats> getMemoryStats() async {
@@ -538,65 +431,8 @@ final class ConcordTelemetryBridge {
 
   Future<Map<String, Object?>> getRulesRaw() => _rpc.call('rule.list');
 
-  Future<RuleTable> getRules() async {
-    final result = await getRulesRaw();
-    return concordRuleListToTable(result);
-  }
-
-  Future<String> dumpRuleSet(String path) async {
-    final result = await _rpc.call('ruleSet.dump', {
-      'profile': {'path': path},
-      'output': {'inline': true},
-    });
-    return (result['text'] as String?) ?? '';
-  }
-
-  Future<({String behavior, String format})> compileRuleSet(
-    String name, {
-    String url = '',
-  }) async {
-    final result = await _rpc.call('ruleSet.compile', {
-      'name': name,
-      if (url.isNotEmpty) 'url': url,
-    });
-    return (
-      behavior: (result['behavior'] as String?) ?? '',
-      format: (result['format'] as String?) ?? '',
-    );
-  }
-
-  Future<List<ExternalProvider>> getExternalProviders() async {
-    final result = await _rpc.call('provider.list');
-    return concordProviderListToExternal(result);
-  }
-
-  Future<ExternalProvider?> getExternalProvider(String name) async {
-    try {
-      final result = await _rpc.call('provider.get', {'name': name});
-      return concordProviderInfoToExternal(result);
-    } on ConcordRpcException catch (error) {
-      if (error.kind == 'not_found') {
-        return null;
-      }
-      rethrow;
-    }
-  }
-
-  Future<void> updateExternalProvider(String name) async {
-    await _rpc.call('provider.update', {'name': name});
-  }
-
-  Future<void> sideLoadExternalProvider(String name, String data) async {
-    await _rpc.call('provider.sideLoad', {'name': name, 'data': data});
-  }
-
   Future<void> updateGeoData(String type) async {
     await _rpc.call('geo.update', {'type': type});
-  }
-
-  Future<ProxiesData> getProxies() async {
-    final result = await _rpc.call('proxy.groups');
-    return concordGroupsToProxiesData(result);
   }
 
   Future<Map<String, Object?>> getCapabilities() =>
@@ -619,43 +455,8 @@ final class ConcordTelemetryBridge {
     }
     _closed = true;
     _activeConnections.clear();
-    final listens = [
-      _trafficAllListen,
-      _trafficProxyListen,
-      _connectionListen,
-      _dnsListen,
-      _logListen,
-      _routeListen,
-      _eventsListen,
-    ];
-    final subs = [
-      _trafficAllSub,
-      _trafficProxySub,
-      _connectionSub,
-      _dnsSub,
-      _logSub,
-      _routeSub,
-      _eventsSub,
-    ];
-    _trafficAllListen = null;
-    _trafficProxyListen = null;
-    _connectionListen = null;
-    _dnsListen = null;
-    _logListen = null;
-    _routeListen = null;
-    _eventsListen = null;
-    _trafficAllSub = null;
-    _trafficProxySub = null;
-    _connectionSub = null;
-    _dnsSub = null;
-    _logSub = null;
-    _routeSub = null;
-    _eventsSub = null;
-    for (final listen in listens) {
-      await listen?.cancel();
-    }
-    for (final sub in subs) {
-      await sub?.cancel();
-    }
+    await Future.wait([
+      for (final feed in [..._feeds, _route, ?_log]) feed.close(),
+    ]);
   }
 }

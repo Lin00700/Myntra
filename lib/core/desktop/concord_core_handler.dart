@@ -4,16 +4,10 @@ import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/models/models.dart';
 
 import 'concord_diagnostics.dart';
-import 'concord_mappers.dart';
 
 const Set<CoreMethod> concordTelemetryMethods = {
   CoreMethod.coreGc,
   CoreMethod.coreMemory,
-  CoreMethod.proxyList,
-  CoreMethod.providerList,
-  CoreMethod.providerGet,
-  CoreMethod.providerUpdate,
-  CoreMethod.providerSideLoad,
   CoreMethod.trafficCurrent,
   CoreMethod.trafficTotal,
   CoreMethod.trafficReset,
@@ -27,8 +21,6 @@ const Set<CoreMethod> concordTelemetryMethods = {
   CoreMethod.logStart,
   CoreMethod.logStop,
   CoreMethod.ruleList,
-  CoreMethod.ruleSetDump,
-  CoreMethod.ruleSetCompile,
   CoreMethod.geoUpdate,
   CoreMethod.routeWatch,
   CoreMethod.routeCheck,
@@ -48,32 +40,10 @@ Future<Object?> dispatchConcordTelemetryMethod(
       return null;
     case CoreMethod.coreMemory:
       return (await bridge.getMemoryStats()).toJson();
-    case CoreMethod.proxyList:
-      return jsonDecode(jsonEncode((await bridge.getProxies()).toJson()));
-    case CoreMethod.providerList:
-      final providers = await bridge.getExternalProviders();
-      return [
-        for (final provider in providers) concordProviderToCoreJson(provider),
-      ];
-    case CoreMethod.providerGet:
-      final name = _argString(arguments, 'name') ?? arguments as String? ?? '';
-      final provider = await bridge.getExternalProvider(name);
-      return provider == null ? null : concordProviderToCoreJson(provider);
-    case CoreMethod.providerUpdate:
-      final name = _argString(arguments, 'name') ?? arguments as String? ?? '';
-      await bridge.updateExternalProvider(name);
-      return null;
-    case CoreMethod.providerSideLoad:
-      final name = _argString(arguments, 'name') ?? '';
-      final data = _argString(arguments, 'data') ?? '';
-      await bridge.sideLoadExternalProvider(name, data);
-      return null;
     case CoreMethod.trafficCurrent:
-      final onlyProxy = arguments == true;
-      return bridge.getTraffic(onlyProxy).toJson();
+      return bridge.getTraffic(_argBool(arguments, 'only-proxy')).toJson();
     case CoreMethod.trafficTotal:
-      final onlyProxy = arguments == true;
-      return bridge.getTotalTraffic(onlyProxy).toJson();
+      return bridge.getTotalTraffic(_argBool(arguments, 'only-proxy')).toJson();
     case CoreMethod.trafficReset:
       await bridge.resetTraffic();
       return null;
@@ -115,16 +85,6 @@ Future<Object?> dispatchConcordTelemetryMethod(
       return null;
     case CoreMethod.ruleList:
       return bridge.getRulesRaw();
-    case CoreMethod.ruleSetDump:
-      final path = arguments is String
-          ? arguments
-          : _argString(arguments, 'path') ?? '';
-      return bridge.dumpRuleSet(path);
-    case CoreMethod.ruleSetCompile:
-      final name = _argString(arguments, 'name') ?? '';
-      final url = _argString(arguments, 'url') ?? '';
-      final info = await bridge.compileRuleSet(name, url: url);
-      return {'behavior': info.behavior, 'format': info.format};
     case CoreMethod.geoUpdate:
       final type = arguments is String
           ? arguments
@@ -132,8 +92,7 @@ Future<Object?> dispatchConcordTelemetryMethod(
       await bridge.updateGeoData(type);
       return null;
     case CoreMethod.routeWatch:
-      final watch = arguments == true;
-      return (await bridge.watchRoute(watch)).toJson();
+      return (await bridge.watchRoute(_argBool(arguments, 'watch'))).toJson();
     case CoreMethod.routeCheck:
       final params = arguments is Map
           ? CheckRoutesParams.fromJson(Map<String, Object?>.from(arguments))
@@ -156,6 +115,9 @@ Future<Object?> dispatchConcordTelemetryMethod(
       );
   }
 }
+
+bool _argBool(Object? arguments, String key) =>
+    (arguments! as Map)[key] as bool;
 
 String? _argString(Object? arguments, String key) {
   if (arguments is Map) {

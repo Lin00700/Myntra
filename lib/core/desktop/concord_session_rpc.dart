@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:fl_clash/models/capabilities.dart';
 
 import '../method.dart';
+import 'concord_rpc.dart';
 import 'concord_transport.dart';
 import 'transport.dart';
 
@@ -88,7 +89,7 @@ final class _Request {
   _Request(this.method, this.onResult);
 }
 
-final class ConcordRpc {
+final class ConcordRpc implements ConcordStreamRpc {
   final DesktopCoreTransport _transport;
   final _pending = <int, _Request>{};
   final _watches =
@@ -124,6 +125,7 @@ final class ConcordRpc {
     return ConcordCapabilities(hello, await call('core.capabilities'));
   }
 
+  @override
   Future<ConcordJson> call(
     String method, [
     ConcordJson params = const {},
@@ -151,6 +153,54 @@ final class ConcordRpc {
     } finally {
       _pending.remove(id);
     }
+  }
+
+  @override
+  Future<ConcordSubscription> subscribe(
+    String method, {
+    ConcordJson params = const {},
+    int credit = 4,
+  }) async {
+    final id = ++_nextId;
+    late final ConcordSubscription subscription;
+    await _request(
+      id,
+      method,
+      {...params, 'credit': credit},
+      concordTimeout,
+      onResult: (result) {
+        final sub = result['sub'] as int;
+        subscription = ConcordSubscription(
+          requestId: id,
+          sub: sub,
+          snapshot: result['snapshot'],
+          sendCredit: (sub, n) async =>
+              _notify('\$/credit', {'sub': sub, 'n': n}),
+          sendCancel: (requestId, sub) async {
+            if (_watches.remove(sub) != null) {
+              _notify('\$/cancel', {'id': requestId});
+            }
+          },
+        );
+        _watches[sub] = (
+          receive: (message) {
+            final resync = message['resync'] == true;
+            if (resync) _watches.remove(sub);
+            subscription.deliver(
+              ConcordStreamBatch(
+                sub: sub,
+                seq: message['seq'] as int? ?? 0,
+                items: message['data'] as List? ?? const [],
+                dropped: message['dropped'] as int? ?? 0,
+                resync: resync,
+              ),
+            );
+          },
+          disconnect: subscription.closeRemote,
+        );
+      },
+    );
+    return subscription;
   }
 
   Stream<Object?> watch(String method, [ConcordJson params = const {}]) {

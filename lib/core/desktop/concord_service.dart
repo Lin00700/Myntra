@@ -5,6 +5,7 @@ import 'package:async/async.dart';
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/file.dart';
 import 'package:fl_clash/common/function.dart';
+import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/common/task.dart' show encodeYamlTask, lastMatchTarget;
 import 'package:fl_clash/common/yaml.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -16,6 +17,8 @@ import '../event.dart';
 import '../interface.dart';
 import '../method.dart';
 import '../spill.dart';
+import 'concord_core_handler.dart';
+import 'concord_diagnostics.dart';
 import 'concord_links.dart';
 import 'concord_mappers.dart';
 import 'concord_session_rpc.dart';
@@ -38,6 +41,7 @@ final class ConcordService extends CoreHandlerInterface {
   String? _profilePath;
   final _engineCommands = SerialTaskScheduler();
   ConcordCapabilities? _capabilities;
+  ConcordTelemetryBridge? _telemetry;
 
   factory ConcordService(String executable) {
     final transport = ConcordTransport();
@@ -133,6 +137,7 @@ final class ConcordService extends CoreHandlerInterface {
     try {
       return await _lifecycle.close();
     } finally {
+      await _telemetry?.close();
       await _rpc.close();
       await _crashes.cancel();
     }
@@ -165,7 +170,39 @@ final class ConcordService extends CoreHandlerInterface {
     _profilePath = null;
     _home = home;
     _capabilities = capabilities;
+    await _openTelemetry();
   }
+
+  /// The proxy works without it, so a stream that fails to open is only logged.
+  Future<void> _openTelemetry() async {
+    final previous = _telemetry;
+    final telemetry = _telemetry = ConcordTelemetryBridge(_rpc);
+    await previous?.close();
+    try {
+      await telemetry.start();
+    } catch (error) {
+      commonPrint.log(
+        'Concord telemetry did not start: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+    }
+  }
+
+  ConcordTelemetryBridge get _liveTelemetry {
+    final telemetry = _telemetry;
+    if (telemetry == null || _generation != _initialized) {
+      throw const CoreMethodException(
+        code: 'transport_disconnected',
+        message: 'Concord is not connected',
+      );
+    }
+    return telemetry;
+  }
+
+  @override
+  Future<R> getConnectionsWith<R>(
+    R Function(List<TrackerInfo>) present,
+  ) async => present(_liveTelemetry.getConnections());
 
   Future<void> apply([ConcordJson params = const {}]) => _apply(params);
 
@@ -553,6 +590,12 @@ final class ConcordService extends CoreHandlerInterface {
       case CoreMethod.listenerStop:
         await stopListener();
         return null;
+      case CoreMethod.networkChanged:
+        await call('network.update');
+        return null;
+      case _ when concordTelemetryMethods.contains(method):
+        final result = await _liveTelemetry.invokeMethod(method, arguments);
+        return model == null ? result : model(result);
       default:
         throw CoreMethodException(
           code: 'unsupported',

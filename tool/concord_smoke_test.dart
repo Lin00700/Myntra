@@ -11,6 +11,7 @@ import 'package:fl_clash/core/desktop/concord_check.dart';
 import 'package:fl_clash/core/desktop/concord_session_rpc.dart';
 import 'package:fl_clash/core/desktop/concord_service.dart';
 import 'package:fl_clash/core/desktop/model.dart';
+import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -506,6 +507,97 @@ function main(config) {
     expect(await file.readAsString(), original);
   });
 
+  test(
+    'the shared service reports traffic, connections, rules and logs',
+    () async {
+      final home = await Directory.systemTemp.createTemp('concord-telemetry-');
+      addTearDown(() => home.delete(recursive: true));
+      final origin = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => origin.close(force: true));
+      final release = Completer<void>();
+      origin.listen((request) async {
+        request.response
+          ..bufferOutput = false
+          ..write('x' * 200000);
+        await release.future;
+        await request.response.close();
+      });
+      final events = _Events();
+      coreEventManager.addListener(events);
+      addTearDown(() => coreEventManager.removeListener(events));
+      final backend = ConcordService(
+        const String.fromEnvironment('CONCORD_CORE'),
+      );
+      addTearDown(backend.close);
+      await backend.start();
+      await backend.initialize(home.path);
+      final port = await reserveLoopbackPort();
+      await File(p.join(home.path, 'config.yaml')).writeAsString('''
+mixed-port: $port
+log-level: debug
+rules:
+  - IP-CIDR,127.0.0.0/8,DIRECT
+  - MATCH,REJECT
+''');
+      await backend.setupConfig(
+        const SetupParams(
+          selectedMap: {},
+          options: CoreOptions(testUrl: 'http://127.0.0.1/'),
+        ),
+      );
+      await backend.startLog();
+      await backend.startListener();
+      await backend.getNodeTraffic();
+      expect((await backend.watchRoute(true)).running, isTrue);
+      expect((await backend.getRules()).length, 2);
+      expect((await backend.getMemoryStats()).rss, greaterThan(0));
+
+      final client = HttpClient()..findProxy = (_) => 'PROXY 127.0.0.1:$port';
+      addTearDown(() => client.close(force: true));
+      final request = await client.getUrl(
+        Uri.parse('http://127.0.0.1:${origin.port}/'),
+      );
+      final response = await request.close();
+      var received = 0;
+      final done = response
+          .listen((chunk) => received += chunk.length)
+          .asFuture();
+      await _until(() async => await backend.getConnectionCount() == 1);
+      await _until(
+        () async => (await backend.getTotalTraffic(false)).down >= 200000,
+      );
+      expect((await backend.getTotalTraffic(true)).down, 0);
+      final open = await backend.getConnectionsWith((items) => items.single);
+      expect(open.metadata.destinationPort, '${origin.port}');
+      expect(open.rule, 'IPCIDR');
+      final nodes = await backend.getNodeTraffic();
+      expect(nodes['DIRECT']!.download, greaterThanOrEqualTo(200000));
+      expect(nodes['DIRECT']!.down, greaterThan(0));
+      release.complete();
+      await done;
+      expect(received, 200000);
+      await _until(() async => await backend.getConnectionCount() == 0);
+      await _until(() async => events.closed.contains(open.id));
+      expect(events.requests.map((info) => info.id), contains(open.id));
+      expect(events.logs, isNotEmpty);
+
+      await backend.resetTraffic();
+      expect((await backend.getTotalTraffic(false)).down, 0);
+      await backend.reportNetworkChange();
+      await backend.stopListener();
+      await _until(() async => events.routes.any((route) => !route.running));
+      await backend.watchRoute(false);
+      await backend.stopLog();
+      await backend.restart();
+      await expectLater(
+        backend.getTraffic(false),
+        throwsA(isA<CoreMethodException>()),
+      );
+      await backend.initialize(home.path);
+      expect(await backend.getConnectionCount(), 0);
+    },
+  );
+
   test('desktop service validates with real Concord and no Go RPC', () async {
     const service = ConcordDesktop(String.fromEnvironment('CONCORD_CORE'));
     final home = await Directory.systemTemp.createTemp('profile-');
@@ -621,6 +713,36 @@ proxies:
     expect(await moved.readAsString(), yaml);
     expect(await imported.readAsString(), replacement);
   });
+}
+
+Future<void> _until(Future<bool> Function() ready) async {
+  final trace = StackTrace.current;
+  final deadline = DateTime.now().add(const Duration(seconds: 10));
+  while (!await ready()) {
+    if (DateTime.now().isAfter(deadline)) {
+      Error.throwWithStackTrace(TestFailure('Concord never got there'), trace);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+}
+
+class _Events with CoreEventListener {
+  final requests = <TrackerInfo>[];
+  final closed = <String>{};
+  final logs = <Log>[];
+  final routes = <RouteSnapshot>[];
+
+  @override
+  void onRequest(TrackerInfo trackerInfo) => requests.add(trackerInfo);
+
+  @override
+  void onRequestsClosed(Set<String> ids) => closed.addAll(ids);
+
+  @override
+  void onLog(Log log) => logs.add(log);
+
+  @override
+  void onRouteChanged(RouteSnapshot snapshot) => routes.add(snapshot);
 }
 
 Future<void> _rejectUdp() async {

@@ -133,24 +133,6 @@ void main() {
     RouteState stateOf(ProviderContainer container) =>
         container.read(routeTrackerProvider);
 
-    test('Concord never subscribes to or releases route.watch', () async {
-      final logs = <String?>[];
-      final original = debugPrint;
-      debugPrint = (message, {wrapWidth}) => logs.add(message);
-      addTearDown(() => debugPrint = original);
-      final concord = CoreController.concord('concord');
-      addTearDown(concord.close);
-      final tracker = trackerOf(build(backend: concord))..attach();
-      tracker.resync();
-      await pumpEventQueue();
-      tracker.detach();
-      await pumpEventQueue();
-      expect(
-        logs.where((line) => line?.contains('watchRoute') ?? false),
-        isEmpty,
-      );
-    });
-
     test('proxied is what the Core reports with its counters', () async {
       final container = build(running: false);
       final tracker = trackerOf(container)..attach();
