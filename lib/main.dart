@@ -33,7 +33,10 @@ Future<void> runApplication({
             });
           };
           try {
-            if (concord != null) AppPath.configureConcord(concord.root);
+            if (concord != null) {
+              enableConcordEdition();
+              AppPath.configureConcord(concord.root);
+            }
             if (concord != null || Platform.isWindows || Platform.isLinux) {
               SharedPreferencesStorePlatform.instance =
                   AtomicFilePreferencesStore(appPath.sharedPreferencesPath);

@@ -140,7 +140,6 @@ final class ConcordDesktop {
   }
 }
 
-@visibleForTesting
 Future<void> _release(Directory home, CoreProcessLease? lease) async {
   try {
     if (lease != null && !(await lease.stop(_timeout)).exitConfirmed) {
