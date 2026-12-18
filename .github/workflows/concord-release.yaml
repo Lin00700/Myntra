@@ -28,7 +28,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           [[ "$TAG" =~ ^concord-v[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+(\+[0-9]+)?)?$ ]]
-          git merge-base --is-ancestor HEAD origin/developer
+          git merge-base --is-ancestor HEAD origin/main
           channel=stable
           [[ "$TAG" != *-pre.* ]] || channel=pre
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
@@ -167,4 +167,4 @@ jobs:
           fail_on_unmatched_files: true
           name: Myntra Concord ${{ github.ref_name }}
           prerelease: ${{ needs.version.outputs.channel == 'pre' }}
-          make_latest: false
+          make_latest: ${{ needs.version.outputs.channel == 'stable' }}

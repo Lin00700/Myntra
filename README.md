@@ -191,11 +191,11 @@ Removing Myntra with strict mode on, or on Windows without its uninstaller (the 
 leaves its block in place, so nothing but the LAN gets through. Download the repair tool on another device and run it
 on this one:
 
-- **Windows**: download [MyntraRepair-windows-amd64.exe](https://github.com/Link2theWorld/Myntra/releases/latest/download/MyntraRepair-windows-amd64.exe)
-  ([arm64](https://github.com/Link2theWorld/Myntra/releases/latest/download/MyntraRepair-windows-arm64.exe) on an ARM
+- **Windows**: download [MyntraRepair-windows-amd64.exe](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-windows-amd64.exe)
+  ([arm64](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-windows-arm64.exe) on an ARM
   PC), run it and choose Yes at the administrator prompt. If "Windows protected your PC" appears, choose More info,
   then Run anyway.
-- **macOS**: download [MyntraRepair-macos.zip](https://github.com/Link2theWorld/Myntra/releases/latest/download/MyntraRepair-macos.zip),
+- **macOS**: download [MyntraRepair-macos.zip](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-macos.zip),
   unzip it, double-click `MyntraRepair.command` and enter your login password. If macOS will not open it, open
   Terminal, type `sudo sh ` with a trailing space, drag `MyntraRepair.command` into the window, press Return and enter
   your password.
