@@ -130,6 +130,8 @@ and the kill switch off. See Concord's Kill Switch in `architecture.md` for the 
 builds the Windows installer, updates with it and removes it, and runs `tool/e2e/main_concord.dart` on macOS and
 Windows. That entry point takes the machine's routes, kills the Core and the Helper and blocks every other way out
 while it keeps asking from outside the proxy, so it starts only on a GitHub-hosted runner. Never run it by hand.
+The macOS runner's network refuses UDP, so there the test captures the physical interface with `tcpdump` and counts a
+probe that shows on it as a leak, after checking that an unblocked one does.
 
 Use the native packaging targets for a local build:
 
