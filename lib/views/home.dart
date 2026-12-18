@@ -18,9 +18,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The group the Core builds from every node of the profile.
-const myntraGroup = 'Myntra';
-
 const _builtinOutbounds = {'REJECT', 'REJECT-DROP', 'DIRECT', 'PASS'};
 
 /// Hansa's single column over the Flover sky: what protects the machine,
@@ -160,6 +157,7 @@ class _StatusCardState extends ConsumerState<StatusCard>
     });
     final appLocalizations = context.appLocalizations;
     final colors = SkyColors.of(context);
+    final localProxy = !ref.watch(coreHandlerProvider).guardsTraffic;
     final isStart = ref.watch(isStartProvider);
     final hasProfile = ref.watch(
       profilesProvider.select((state) => state.isNotEmpty),
@@ -187,56 +185,63 @@ class _StatusCardState extends ConsumerState<StatusCard>
     final paused = ref.watch(
       appSettingProvider.select((state) => state.protectionPaused),
     );
-    final (glyph, title, detail, color) = switch (state) {
-      GuardState.protected => (
-        AppGlyphs.lock,
-        appLocalizations.guardProtected,
-        appLocalizations.guardProtectedDesc,
-        colors.accent,
-      ),
-      GuardState.blocked when !isStart => (
-        AppGlyphs.lock,
-        appLocalizations.guardHeld,
-        appLocalizations.guardHeldDesc,
-        colors.ink,
-      ),
-      GuardState.blocked => (
-        AppGlyphs.lock,
-        appLocalizations.guardBlocked,
-        appLocalizations.guardBlockedDesc,
-        colors.ink,
-      ),
-      GuardState.exposed => (
-        AppGlyphs.warning,
-        appLocalizations.guardExposed,
-        appLocalizations.guardExposedDesc,
-        colors.danger,
-      ),
-      GuardState.off when opened => (
-        AppGlyphs.lockOpen,
-        appLocalizations.guardAllowedUntilRestart,
-        appLocalizations.guardAllowedDesc,
-        colors.danger,
-      ),
-      GuardState.off when paused => (
-        AppGlyphs.lockOpen,
-        appLocalizations.protectionPaused,
-        appLocalizations.protectionPausedDesc,
-        colors.danger,
-      ),
-      GuardState.off when unprotected => (
-        AppGlyphs.warning,
-        appLocalizations.guardOff,
-        appLocalizations.guardOffUnprotectedDesc,
-        colors.danger,
-      ),
-      GuardState.off => (
-        AppGlyphs.lockOpen,
-        appLocalizations.guardOff,
-        appLocalizations.guardOffDesc,
-        colors.inkMuted,
-      ),
-    };
+    final (glyph, title, detail, color) = localProxy
+        ? (
+            isStart ? AppGlyphs.warning : AppGlyphs.lockOpen,
+            isStart ? appLocalizations.connected : appLocalizations.guardOff,
+            appLocalizations.localProxyUnprotectedDesc,
+            isStart ? colors.danger : colors.inkMuted,
+          )
+        : switch (state) {
+            GuardState.protected => (
+              AppGlyphs.lock,
+              appLocalizations.guardProtected,
+              appLocalizations.guardProtectedDesc,
+              colors.accent,
+            ),
+            GuardState.blocked when !isStart => (
+              AppGlyphs.lock,
+              appLocalizations.guardHeld,
+              appLocalizations.guardHeldDesc,
+              colors.ink,
+            ),
+            GuardState.blocked => (
+              AppGlyphs.lock,
+              appLocalizations.guardBlocked,
+              appLocalizations.guardBlockedDesc,
+              colors.ink,
+            ),
+            GuardState.exposed => (
+              AppGlyphs.warning,
+              appLocalizations.guardExposed,
+              appLocalizations.guardExposedDesc,
+              colors.danger,
+            ),
+            GuardState.off when opened => (
+              AppGlyphs.lockOpen,
+              appLocalizations.guardAllowedUntilRestart,
+              appLocalizations.guardAllowedDesc,
+              colors.danger,
+            ),
+            GuardState.off when paused => (
+              AppGlyphs.lockOpen,
+              appLocalizations.protectionPaused,
+              appLocalizations.protectionPausedDesc,
+              colors.danger,
+            ),
+            GuardState.off when unprotected => (
+              AppGlyphs.warning,
+              appLocalizations.guardOff,
+              appLocalizations.guardOffUnprotectedDesc,
+              colors.danger,
+            ),
+            GuardState.off => (
+              AppGlyphs.lockOpen,
+              appLocalizations.guardOff,
+              appLocalizations.guardOffDesc,
+              colors.inkMuted,
+            ),
+          };
     final ip = isStart
         ? ref.watch(
             outboundIpProbeProvider.select(
@@ -244,7 +249,9 @@ class _StatusCardState extends ConsumerState<StatusCard>
             ),
           )
         : null;
-    final node = ref.watch(selectedProxyNameProvider(myntraGroup));
+    final node = ref.watch(
+      selectedProxyNameProvider(ref.watch(serverGroupProvider)),
+    );
     final warning = node == null
         ? ''
         : ref.watch(
@@ -256,7 +263,7 @@ class _StatusCardState extends ConsumerState<StatusCard>
         .of(context)
         .copyWith(color: colors.inkMuted);
     return SkyCard(
-      semanticLabel: appLocalizations.protection,
+      semanticLabel: localProxy ? title : appLocalizations.protection,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -276,7 +283,7 @@ class _StatusCardState extends ConsumerState<StatusCard>
           ),
           const SizedBox(height: 8),
           Text(detail, style: lineStyle),
-          if (isStart && state != GuardState.off) ...[
+          if (isStart && (localProxy || state != GuardState.off)) ...[
             const SizedBox(height: 12),
             Text(
               ip == null
@@ -453,7 +460,7 @@ class ServerList extends ConsumerWidget {
     final group = ref
         .watch(visibleGroupsStateProvider)
         .value
-        .getGroup(myntraGroup);
+        .getGroup(ref.watch(serverGroupProvider));
     final allServers = [
       for (final proxy in group?.all ?? const <Proxy>[])
         if (!_builtinOutbounds.contains(proxy.name)) proxy,
@@ -717,7 +724,7 @@ class _SelectableServerRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(
       selectedProxyNameProvider(
-        myntraGroup,
+        ref.watch(serverGroupProvider),
       ).select((name) => name == proxy.name),
     );
     return ContextMenuRegion(
@@ -731,7 +738,7 @@ class _SelectableServerRow extends ConsumerWidget {
           HomeTipScope.maybeOf(context)?.targetTapped(HomeTip.servers);
           ref
               .read(proxiesActionProvider.notifier)
-              .changeProxyDebounce(myntraGroup, proxy.name);
+              .changeProxyDebounce(ref.read(serverGroupProvider), proxy.name);
         },
       ),
     );

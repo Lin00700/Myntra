@@ -14,7 +14,8 @@ enum SupportPlatform {
   Windows,
   MacOS,
   Linux,
-  Android;
+  Android,
+  IOS;
 
   static SupportPlatform get currentPlatform {
     if (system.isWindows) {
@@ -25,6 +26,8 @@ enum SupportPlatform {
       return SupportPlatform.Linux;
     } else if (system.isAndroid) {
       return SupportPlatform.Android;
+    } else if (system.isIOS) {
+      return SupportPlatform.IOS;
     }
     throw UnsupportedError('Unsupported platform: ${Platform.operatingSystem}');
   }
@@ -35,6 +38,9 @@ const desktopPlatforms = [
   SupportPlatform.MacOS,
   SupportPlatform.Windows,
 ];
+
+/// What the server desktop's menu-bar clock shows.
+enum PanelClockMode { local, server, both }
 
 enum GroupName { GLOBAL }
 
@@ -224,7 +230,7 @@ enum FindProcessMode { always, strict }
 
 enum InterfaceNameMode { clear, follow, custom }
 
-enum RestoreOption { all, onlyProfiles }
+enum RestoreOption { all, onlyProfiles, onlyServers }
 
 enum ProxiesType { tab, list }
 

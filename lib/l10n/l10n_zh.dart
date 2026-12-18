@@ -2013,6 +2013,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get restoreAllData => '恢复所有数据';
 
   @override
+  String get restoreOnlyServers => '仅恢复服务器';
+
+  @override
+  String get restoreNoServers => '这个备份里没有服务器';
+
+  @override
   String get backupPanelPairings => '包含服务器配对';
 
   @override
@@ -2610,6 +2616,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hideIp => '隐藏 IP';
+
+  @override
+  String get unsupportedByConcordCore => 'Concord 核心不支持';
 
   @override
   String get editorUnavailable => '编辑器不可用';
@@ -4097,7 +4106,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get guardBlockedDesc => '隧道还没就绪，先拦下所有流量。';
 
   @override
-  String get guardExposedDesc => '断网保护没有生效，流量可能绕过隧道。';
+  String get guardExposedDesc => '断网保护没有生效，流量可能绕过隧道，暴露你的真实 IP。';
+
+  @override
+  String get localProxyUnprotectedDesc =>
+      '这里没有断网保护：只有设了这个代理的程序经服务器出去，其他程序照样直连，会暴露你的真实 IP。';
 
   @override
   String get guardOffDesc => '连接后，所有流量都只能经隧道出去。';
@@ -4247,6 +4260,19 @@ class AppLocalizationsZh extends AppLocalizations {
       '请输入局域网地址或网段，如 192.168.1.10 或 192.168.1.0/24';
 
   @override
+  String get allowAnyway => '仍然放行';
+
+  @override
+  String lanAllowRouterConfirm(String entries, String router) {
+    return '$entries 包含你的路由器 $router。放行后，这台电脑上的任何程序都能绕过保护，向路由器查到你的真实公网 IP。仍要放行吗？';
+  }
+
+  @override
+  String lanAllowSubnetConfirm(String entries) {
+    return '$entries 是整个网段。如果其中有路由器（包括以后连上的其他网络里的路由器），这台电脑上的任何程序都能向它查到你的真实公网 IP。仍要放行吗？';
+  }
+
+  @override
   String get wslRestart => '重启 WSL';
 
   @override
@@ -4274,6 +4300,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get disconnect => '断开';
+
+  @override
+  String get concordDisconnecting => '正在断开…';
+
+  @override
+  String get concordConnectionFailed => 'Concord 未能完成操作。';
+
+  @override
+  String get concordSessionEnded => 'Concord 会话意外结束。';
+
+  @override
+  String get concordFixtureMode => '合成开发数据 — 不产生网络流量';
+
+  @override
+  String get concordManualProxyOnly => '仅支持手动设置代理的应用。退出后需重新导入。';
 
   @override
   String exitAddress(String address) {
@@ -4531,6 +4572,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get panelNeedsPairingDirect => '在面板里生成新的连接码，然后重新添加这台服务器。';
 
   @override
+  String get panelConnectionConnected => '已连接';
+
+  @override
+  String get panelConnectionReconnecting => '正在重新连接';
+
+  @override
+  String get panelConnectionDisconnected => '已断开';
+
+  @override
+  String get panelConnectionReconnect => '重新连接';
+
+  @override
+  String get panelConnectionLastError => '最近的错误';
+
+  @override
   String panelRestoreAdded(int count) {
     return '加回了 $count 台服务器。';
   }
@@ -4760,6 +4816,9 @@ class AppLocalizationsZh extends AppLocalizations {
       '内存快用完了。装上「应用」里的 htop 能看到谁在占用，加 swap 也有帮助。';
 
   @override
+  String get panelActivityMonitor => '活动监视器';
+
+  @override
   String panelLinesCount(int count) {
     return '$count 条线路';
   }
@@ -4973,6 +5032,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get panelDesktopZoom => '缩放';
+
+  @override
+  String get panelDesktopNextWindow => '下一个窗口';
+
+  @override
+  String get panelDesktopTileWindows => '显示全部窗口';
 
   @override
   String get panelAppCenter => '应用中心';
@@ -6669,6 +6734,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get panelAppDescHtop => '在终端里看 CPU、内存和进程的占用。';
 
   @override
+  String get panelAppDescFail2ban =>
+      '拦住反复猜 SSH 密码的 IP：默认 10 分钟内登录失败 5 次，这个 IP 就有 10 分钟连不上 SSH。只管 SSH，不管线路。自己输错太多次也会被拦住，等 10 分钟就好。';
+
+  @override
   String get panelAppDescClaudeCode =>
       'Anthropic 的编程智能体，在终端里使用。装好后用 SSH 登录服务器，运行 claude 登录账号。';
 
@@ -6833,6 +6902,16 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String panelAuditByToken(String name) {
     return '令牌：$name';
+  }
+
+  @override
+  String panelAuditByKey(String name) {
+    return '登录密钥：$name';
+  }
+
+  @override
+  String panelAuditRepeated(int count, String time) {
+    return '共 $count 次，最后一次 $time';
   }
 
   @override
@@ -7026,6 +7105,33 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get panelAuditActionAppRestartFail => '重启应用失败';
+
+  @override
+  String get panelAuditActionLoginKeyAdd => '添加登录密钥';
+
+  @override
+  String get panelAuditActionLoginKeyExchange => '用令牌换登录密钥';
+
+  @override
+  String get panelAuditActionLoginKeyUpdate => '修改登录密钥';
+
+  @override
+  String get panelAuditActionLoginKeyRevoke => '删除登录密钥';
+
+  @override
+  String get panelAuditActionCertIssue => '签发证书';
+
+  @override
+  String get panelAuditActionCertIssueFail => '签发证书失败';
+
+  @override
+  String get panelAuditActionCertRenew => '续期证书';
+
+  @override
+  String get panelAuditActionCertRenewFail => '续期证书失败';
+
+  @override
+  String get panelAuditActionTerminalOpen => '打开终端';
 
   @override
   String get panelSettingsGeneral => '连接与订阅';
@@ -7525,6 +7631,55 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String panelQuotedName(String name) {
     return '「$name」';
+  }
+
+  @override
+  String get panelClock => '时钟';
+
+  @override
+  String get panelClockLocalTime => '本机时间';
+
+  @override
+  String get panelClockServerTime => '服务器时间';
+
+  @override
+  String get panelClockBothTimes => '两者都显示';
+
+  @override
+  String get panelClockSystemFormat => '系统格式';
+
+  @override
+  String get panelClock12Hour => '12 小时制';
+
+  @override
+  String get panelClock24Hour => '24 小时制';
+
+  @override
+  String get panelClockAm => '上午';
+
+  @override
+  String get panelClockPm => '下午';
+
+  @override
+  String get closeAllWindows => '关闭所有窗口';
+
+  @override
+  String get panelTerminal => '终端';
+
+  @override
+  String get panelTerminalClosed => '终端连接已断开';
+
+  @override
+  String panelTerminalExited(int code) {
+    return '进程已退出，代码 $code';
+  }
+
+  @override
+  String get panelAppOpen => '打开';
+
+  @override
+  String panelAppOpenStartConfirm(String name) {
+    return '$name 尚未运行。要先启动它吗？';
   }
 
   @override

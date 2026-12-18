@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/panel_pairing_issue.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/database.dart';
@@ -12,6 +13,7 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/deploy_panel_server.dart';
 import 'package:fl_clash/views/profiles/panel/account.dart';
+import 'package:fl_clash/views/profiles/panel/activity_monitor.dart';
 import 'package:fl_clash/views/profiles/panel/apps.dart';
 import 'package:fl_clash/views/profiles/panel/common.dart';
 import 'package:fl_clash/views/profiles/panel/desktop/desktop.dart';
@@ -22,6 +24,7 @@ import 'package:fl_clash/views/profiles/panel/desktop_tabs.dart';
 import 'package:fl_clash/views/profiles/panel/lines.dart';
 import 'package:fl_clash/views/profiles/panel/overview_board.dart';
 import 'package:fl_clash/views/profiles/panel/quick_open.dart';
+import 'package:fl_clash/views/profiles/panel/terminal.dart';
 import 'package:fl_clash/views/profiles/panel/visitors.dart';
 import 'package:fl_clash/views/profiles/panel/visitors_detail.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -102,6 +105,17 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
   late var _visited = {_tab};
   String? _refreshingId;
 
+  static const _reconnectDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+    Duration(seconds: 8),
+    Duration(seconds: 16),
+  ];
+  static const _reconnectAttempts = 5;
+  PanelConnectionStatus? _connection;
+  var _reconnectGeneration = 0;
+  Object? _connectionError;
+
   bool? _hadOverview;
   var _justAnswered = false;
 
@@ -114,11 +128,15 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
 
   bool get _refreshing => _refreshingId == _serverId;
 
-  PanelWindows get _windows => widget._place.windows;
+  late PanelWindows _windows;
+  Timer? _layoutSave;
 
   @override
   void initState() {
     super.initState();
+    _windows = widget._place.windowsFor(_serverId);
+    _listenToWindows(_windows);
+    unawaited(_restoreWindows(_serverId));
     if (system.isDesktop) {
       HardwareKeyboard.instance.addHandler(_handleShortcut);
     }
@@ -126,9 +144,184 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
 
   @override
   void dispose() {
+    _reconnectGeneration++;
     HardwareKeyboard.instance.removeHandler(_handleShortcut);
+    _layoutSave?.cancel();
+    _stopListeningToWindows(_windows);
+    unawaited(_saveWindowLayout(_serverId, _windows));
+    widget._place.closeTerminals();
     _fade.dispose();
     super.dispose();
+  }
+
+  void _listenToWindows(PanelWindows windows) {
+    windows
+      ..addListener(_queueLayoutSave)
+      ..addListener(widget._place.pruneTerminals);
+    windows.onGeometryChanged = _queueLayoutSave;
+  }
+
+  void _stopListeningToWindows(PanelWindows windows) {
+    windows
+      ..removeListener(_queueLayoutSave)
+      ..removeListener(widget._place.pruneTerminals);
+    if (windows.onGeometryChanged == _queueLayoutSave) {
+      windows.onGeometryChanged = null;
+    }
+  }
+
+  void _queueLayoutSave() {
+    final serverId = _serverId;
+    final windows = _windows;
+    _layoutSave?.cancel();
+    _layoutSave = Timer(const Duration(milliseconds: 500), () {
+      unawaited(_saveWindowLayout(serverId, windows));
+    });
+  }
+
+  Future<void> _saveWindowLayout(String serverId, PanelWindows windows) async {
+    try {
+      await preferences.savePanelWindowLayout(serverId, windows.snapshot());
+    } catch (e) {
+      commonPrint.log(
+        'panel window layout save failed: $e',
+        logLevel: LogLevel.warning,
+      );
+    }
+  }
+
+  Future<void> _restoreWindows(String serverId) async {
+    final windows = widget._place.windowsFor(serverId);
+    if (windows.windows.isNotEmpty) {
+      return;
+    }
+    final layout = await preferences.getPanelWindowLayout(serverId);
+    if (layout.isEmpty || !mounted || windows.windows.isNotEmpty) {
+      return;
+    }
+    final installed = <String>{};
+    var softwareUnknown = false;
+    try {
+      final apps = await ref.read(panelAppsProvider(serverId).future);
+      installed.addAll([
+        for (final app in apps.apps)
+          if (app.installed) app.id,
+      ]);
+    } catch (_) {
+      softwareUnknown = true;
+    }
+    if (!mounted || windows.windows.isNotEmpty) {
+      return;
+    }
+    windows.restore(
+      layout,
+      includeSoftware: (app) => softwareUnknown || installed.contains(app.id),
+    );
+  }
+
+  bool get _reconnectPaused =>
+      _connection == PanelConnectionStatus.reconnecting ||
+      _connection == PanelConnectionStatus.disconnected;
+
+  bool _currentReconnect(String serverId, int generation) =>
+      mounted &&
+      serverId == _serverId &&
+      generation == _reconnectGeneration &&
+      _connection == PanelConnectionStatus.reconnecting;
+
+  void _overviewAnswered(String serverId, AsyncValue<PanelOverview> overview) {
+    if (!mounted || serverId != _serverId) {
+      return;
+    }
+    if (overview.error case final error?) {
+      if (_connection != null) {
+        _beginReconnect(serverId, error);
+      }
+      return;
+    }
+    if (!overview.hasValue || overview.isLoading) {
+      return;
+    }
+    final recovered =
+        _connection == PanelConnectionStatus.reconnecting ||
+        _connection == PanelConnectionStatus.disconnected;
+    _connection = PanelConnectionStatus.connected;
+    if (recovered) {
+      _finishReconnect();
+    }
+  }
+
+  void _beginReconnect(String serverId, Object error) {
+    if (panelPairingIssueOf(error) != null) {
+      _reconnectGeneration++;
+      setState(() {
+        _connection = PanelConnectionStatus.disconnected;
+        _connectionError = error;
+      });
+      return;
+    }
+    if (_connection != PanelConnectionStatus.connected) {
+      setState(() => _connectionError = error);
+      return;
+    }
+    _startReconnect(serverId, error);
+  }
+
+  void _startReconnect(String serverId, Object? error) {
+    final generation = ++_reconnectGeneration;
+    setState(() {
+      _connection = PanelConnectionStatus.reconnecting;
+      _connectionError = error;
+    });
+    unawaited(_reconnectLoop(serverId, generation));
+  }
+
+  Future<void> _reconnectLoop(String serverId, int generation) async {
+    for (var attempt = 1; attempt <= _reconnectAttempts; attempt++) {
+      if (attempt > 1) {
+        await Future<void>.delayed(_reconnectDelays[attempt - 2]);
+        if (!_currentReconnect(serverId, generation)) {
+          return;
+        }
+      }
+      ref.invalidate(panelApiProvider(serverId));
+      final error = await ref
+          .read(panelOverviewProvider(serverId).future)
+          .then<Object?>((_) => null, onError: (Object error) => error);
+      if (!_currentReconnect(serverId, generation)) {
+        return;
+      }
+      if (error == null) {
+        _finishReconnect();
+        return;
+      }
+      if (panelPairingIssueOf(error) != null || attempt == _reconnectAttempts) {
+        _reconnectGeneration++;
+        setState(() {
+          _connection = PanelConnectionStatus.disconnected;
+          _connectionError = error;
+        });
+        return;
+      }
+      setState(() => _connectionError = error);
+    }
+  }
+
+  void _finishReconnect() {
+    if (!mounted) {
+      return;
+    }
+    _reconnectGeneration++;
+    setState(() {
+      _connection = PanelConnectionStatus.connected;
+      _connectionError = null;
+    });
+  }
+
+  void _reconnectManually() {
+    if (_connection != PanelConnectionStatus.reconnecting) {
+      _startReconnect(_serverId, _connectionError);
+    }
   }
 
   void _fadeInContent() {
@@ -171,6 +364,11 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
     }
   }
 
+  void _openTerminal([String command = '']) {
+    final place = widget._place;
+    _windows.open(PanelTerminalApp(++place.terminalSerial, command: command));
+  }
+
   /// Brings [app]'s window out and gives the context its pages open from,
   /// once the window has built.
   Future<BuildContext?> _windowContext(PanelDesktopApp app) async {
@@ -192,6 +390,11 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
       PanelSoftwareApp(:final id) => PanelAppView(
         serverId: server.id,
         appId: id,
+        onOpenTerminal: _openTerminal,
+      ),
+      final PanelTerminalApp terminal => PanelTerminalView(
+        serverId: server.id,
+        session: widget._place.terminalFor(terminal),
       ),
       PanelFunctionApp(:final function) => switch (function) {
         PanelFunction.overview => PanelSectionPage(
@@ -202,6 +405,10 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
             onOpenTab: _openTab,
             onOpenPage: _openManagePage,
           ),
+        ),
+        PanelFunction.activity => PanelSectionPage(
+          title: function.label(appLocalizations),
+          child: PanelActivityMonitorView(serverId: server.id),
         ),
         PanelFunction.lines => PanelSectionPage(
           title: function.label(appLocalizations),
@@ -286,19 +493,33 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
     if (serverId == _serverId) {
       return;
     }
-    _windows.closeWhere((app) => app is PanelSoftwareApp);
+    final previousId = _serverId;
+    final previousWindows = _windows;
+    _layoutSave?.cancel();
+    unawaited(_saveWindowLayout(previousId, previousWindows));
+    _stopListeningToWindows(previousWindows);
+    _windows = widget._place.windowsFor(serverId);
+    _listenToWindows(_windows);
+    _reconnectGeneration++;
     setState(() {
       _serverId = widget._place.serverId = serverId;
       _visited = {_tab};
       _hadOverview = null;
+      _connection = null;
+      _connectionError = null;
     });
+    unawaited(_restoreWindows(serverId));
     _fadeInContent();
   }
 
   Future<void> _refresh() async {
     final serverId = _serverId;
+    // Reopening the panel would close the SSH session its terminals ride on.
+    final api = panelApiProvider(serverId);
+    if (ref.read(api).hasError) {
+      ref.invalidate(api);
+    }
     ref
-      ..invalidate(panelApiProvider(serverId))
       ..invalidate(panelOverviewProvider(serverId))
       ..invalidate(panelLineListProvider(serverId))
       ..invalidate(panelVisitorsProvider(serverId))
@@ -371,8 +592,14 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
     return true;
   }
 
+  bool get _terminalHasKeys =>
+      !system.isMacOS &&
+      FocusManager.instance.primaryFocus?.context
+              ?.findAncestorWidgetOfExactType<PanelTerminalView>() !=
+          null;
+
   bool _handleShortcut(KeyEvent event) {
-    if (event is! KeyDownEvent || !_isFrontmost) {
+    if (event is! KeyDownEvent || !_isFrontmost || _terminalHasKeys) {
       return false;
     }
     bool pressed(LogicalKeyboardKey key) =>
@@ -424,6 +651,9 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
     PanelServer server,
   ) {
     final focused = _windows.focused;
+    if (pressed(LogicalKeyboardKey.backquote)) {
+      return _windows.focusNext();
+    }
     if (pressed(LogicalKeyboardKey.keyW)) {
       if (focused == null) {
         return false;
@@ -572,6 +802,7 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
         child: _PanelPolling(
           serverId: server.id,
           answered: answered,
+          suspended: _reconnectPaused,
           child: NullStatusSwitcher(
             isLoading: firstLoad,
             isEmpty: overview.hasError && !answered,
@@ -593,6 +824,10 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
     final serverId = _serverId;
     final server = ref.watch(panelServerProvider(serverId));
     final servers = ref.watch(panelServersProvider);
+    ref.listen(
+      panelOverviewProvider(serverId),
+      (_, overview) => _overviewAnswered(serverId, overview),
+    );
     final overview = ref.watch(panelOverviewProvider(serverId));
     final hasLocalSubscriptions =
         server != null &&
@@ -610,6 +845,17 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
       _justAnswered = _hadOverview == false && overview.hasValue;
       _hadOverview = overview.hasValue;
       _docked = overview.hasValue || (_docked && firstLoad);
+      if (overview.hasValue) {
+        _connection ??= PanelConnectionStatus.connected;
+        if (overview.error case final error?
+            when _connection == PanelConnectionStatus.connected) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && serverId == _serverId) {
+              _beginReconnect(serverId, error);
+            }
+          });
+        }
+      }
     }
     _desktop = !ViewScope.isMobileOf(context);
     final canMaintainSsh =
@@ -670,6 +916,7 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
           serverId: server.id,
           answered: overview.hasValue,
           keepsOverview: !(_windows.windowOf(overviewApp)?.isShown ?? false),
+          suspended: _reconnectPaused,
           child: desktop!,
         ),
         child: PanelDesktop(
@@ -678,6 +925,9 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
           answered: _docked,
           loading: firstLoad,
           refreshing: _refreshing,
+          connection: _connection,
+          connectionError: _connectionError,
+          onReconnect: _reconnectManually,
           serverMenu: () => [
             for (final other in servers)
               PopupMenuItem(
@@ -691,6 +941,7 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
           pageOf: (context, app) => _pageOf(context, app, server),
           onRefresh: _refresh,
           onQuickOpen: _quickOpen,
+          onOpenTerminal: _openTerminal,
         ),
       );
     }
@@ -731,7 +982,37 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
 class _PanelDesktopPlace {
   String? serverId;
   var tab = PanelDesktopTab.overview;
-  final windows = PanelWindows();
+  var terminalSerial = 0;
+  final _windowsByServer = <String, PanelWindows>{};
+
+  final _terminals = <PanelTerminalApp, PanelTerminalSession>{};
+
+  PanelWindows windowsFor(String serverId) =>
+      _windowsByServer.putIfAbsent(serverId, PanelWindows.new);
+
+  PanelTerminalSession terminalFor(PanelTerminalApp app) => _terminals
+      .putIfAbsent(app, () => PanelTerminalSession(command: app.command));
+
+  void pruneTerminals() {
+    final open = {
+      for (final windows in _windowsByServer.values)
+        ...windows.openApps.whereType<PanelTerminalApp>(),
+    };
+    _terminals.removeWhere((app, session) {
+      if (open.contains(app)) {
+        return false;
+      }
+      session.dispose();
+      return true;
+    });
+  }
+
+  void closeTerminals() {
+    for (final session in _terminals.values) {
+      session.dispose();
+    }
+    _terminals.clear();
+  }
 }
 
 bool _firstLoad(AsyncValue<PanelOverview> overview) =>
@@ -825,18 +1106,22 @@ const _pollInterval = Duration(seconds: 30);
 
 /// Asks a panel that never answered again on coming into view and every 30
 /// seconds; once it has, the overview asks while it shows. [keepsOverview]
-/// asks for the overview too, for the menu bar while no overview window shows.
+/// asks for both, overview and host health, while no overview window shows.
+/// [suspended] leaves reconnecting to the desktop's backoff, or to the user
+/// once that has stopped.
 class _PanelPolling extends ConsumerStatefulWidget {
   const _PanelPolling({
     required this.serverId,
     required this.answered,
     this.keepsOverview = false,
+    this.suspended = false,
     required this.child,
   });
 
   final String serverId;
   final bool answered;
   final bool keepsOverview;
+  final bool suspended;
   final Widget child;
 
   @override
@@ -860,7 +1145,9 @@ class _PanelPollingState extends ConsumerState<_PanelPolling>
 
   @override
   bool get canPoll =>
-      super.canPoll && (!widget.answered || widget.keepsOverview);
+      super.canPoll &&
+      !widget.suspended &&
+      (!widget.answered || widget.keepsOverview);
 
   @override
   void didUpdateWidget(_PanelPolling oldWidget) {
@@ -874,7 +1161,8 @@ class _PanelPollingState extends ConsumerState<_PanelPolling>
     }
     if (oldWidget.serverId != widget.serverId ||
         oldWidget.answered != widget.answered ||
-        oldWidget.keepsOverview != widget.keepsOverview) {
+        oldWidget.keepsOverview != widget.keepsOverview ||
+        oldWidget.suspended != widget.suspended) {
       restartPolling();
     }
   }
@@ -887,7 +1175,7 @@ class _PanelPollingState extends ConsumerState<_PanelPolling>
       ref,
       widget.serverId,
       isCurrent,
-      hostHealth: !widget.answered,
+      hostHealth: !widget.answered || widget.keepsOverview,
     );
   }
 

@@ -23,6 +23,23 @@ Android lib mode:
   initializes and synchronizes Android shared state, and closes the native service path exactly once.
 - Because Core is in the application process on Android, application RSS already includes Core memory.
 
+iOS lib mode reuses the Android Dart path (`CoreLib`, `Service`, `AndroidManager`) over two Cores:
+
+- `ios/scripts/build_core.sh`, run by the Xcode `Core` target, binds `core/mobile` with gomobile into a static
+  `Mobile.framework` that both the Runner app and the `PacketTunnel` extension link. Nothing ships it: each user builds
+  and signs the app (see `ios/README.md`).
+- While the tunnel is connected, its `NEPacketTunnelProvider` runs the Core, started by `QuickSetup` from the
+  SharedState the app synced into the App Group, then `config.update` with the live settings `SetupAction.updateConfig`
+  last synced there, and answers Core calls sent as provider messages; the app long-polls it for events. Otherwise the
+  app's own Core answers. `ServicePlugin.swift` routes `${packageName}/core` to whichever runs and sends Dart
+  `coreChanged`, on which `SetupAction.adoptCore` re-applies the profile to it. Calls that only parse, such as
+  `config.validate` on a file in the app's temporary directory, always go to the app's Core.
+- `hostOwnsTun` in `core/lockdown.go` covers Android and iOS: the host hands the Core its TUN, so the Core builds no TUN
+  of its own and engages no kill switch.
+- Dart's data directory is the App Group container so the tunnel reads the same profiles and providers. The SQLite
+  database and the app Core's `cache.db` stay app-private: iOS kills a suspended app holding a lock on a file in a
+  shared container, and the tunnel's Core holds the shared `cache.db`.
+
 Desktop core mode:
 
 - Go core runs as a separate process with `CGO_ENABLED=0`.
@@ -55,9 +72,10 @@ Key Go core files:
 - `core/lifecycle.go`, `config.go`, `proxy.go`, `delay.go`, `provider.go`, `geo.go`, `connection.go`, `log.go`: the
   handler functions, one file per area. `core/hooks.go` wires mihomo's hooks to them.
 - `core/message.go`: non-blocking state/priority/bulk event queues and bounded message batching.
-- `core/lib.go`: the Android library API: TUN callbacks, the event listener, and the entry points `core/mobile` binds.
-- `core/mobile/`: the package gomobile binds. gobind generates Java for its exported API, so it speaks only `int32`,
-  `bool`, `string`, `[]byte` and its own interfaces; a Go `int` would become a Java `long`.
+- `core/lib.go`: the mobile library API: the event listener and the entry points `core/mobile` binds. `lib_android.go`
+  adds the TUN callbacks and socket protection; `lib_ios.go` finds the utun descriptor NetworkExtension opened.
+- `core/mobile/`: the package gomobile binds. gobind generates Java and Objective-C for its exported API, so it speaks
+  only `int32`, `int64`, `bool`, `string`, `[]byte` and its own interfaces; a Go `int` would become a Java `long`.
 - `core/cmd/core/`: the desktop entry point. `core/` itself is the library package `core`, because gomobile cannot bind
   a `main` package.
 - `core/server.go`: desktop socket/named-pipe client and framed message forwarding.
@@ -444,6 +462,14 @@ there would leak between a boot and the run that follows. Finding casting target
 the mDNS and SSDP groups, `224.0.0.251` and `239.255.255.250`, and AirDrop needs `fe80::/10`, as `lanAllowListDesc`
 says.
 
+The safeguarded set (`core/safeguard.go`) is a second built-in destination beside the `Myntra` group. A short list of
+service domains, and a wildcard over the process names of their clients, go to the `Safeguard` group ahead of the
+China-direct set and of every pin, so neither the embedded geo data nor a profile rule can send that traffic out
+directly. The group is a `select` that opens on the lockdown group as its first member — an untouched Safeguard
+follows the main pick, a pinned one dedicates those names to a node of their own — and its `empty-fallback` is
+`REJECT`, so it can never fall through. The DNS pins the same names to the remote nameservers through
+`nameserver-policy`, for the paths fake-ip does not answer.
+
 WSL 2 is held by policy rather than by a filter. Measured on Windows 11 with WSL in NAT mode, a WFP block at the ALE
 connect, IP forward, inbound or outbound IP packet layer stops the host's own connections but not the guest's, which
 leave through the physical adapter once the TUN is gone; mirrored mode was not measured and is pinned away as well.
@@ -520,8 +546,9 @@ Known gaps, where traffic still leaves outside the block or the block opens with
   the physical adapter (`core/lockdown.go`), showing that server the real IP. Closing this would take a node list only
   an administrator can change.
 - The LAN allowlist is the user's to change too, and a change applies at once. Allowing the router, or a subnet that
-  includes it, lets any program ask it for the public IP over UPnP IGD or NAT-PMP; the setting says so. Strict mode
-  keeps the list inside the one it was turned on with.
+  includes it, lets any program ask it for the public IP over UPnP IGD or NAT-PMP. The setting says so, and adding an
+  entry that holds a router from the routing table (`localRouters`), or a whole subnet, asks first. Strict mode keeps
+  the list inside the one it was turned on with.
 - Only `ALE_AUTH_CONNECT` is filtered: a connection accepted inbound, and its replies, pass neither the TUN nor the
   block.
 - Groups no pin refers to keep their `DIRECT` and `type: direct` members, whose health checks and delay tests leave
@@ -597,6 +624,33 @@ Quick Settings, notification, revoke, and Always-on VPN paths converge on the sa
 - `ServiceBroadcastReceiver` uses `goAsync()` and an atomic one-shot completion. Normal completion or a nine-second
   watchdog calls `PendingResult.finish()` exactly once; the watchdog releases Android's broadcast lease and does not
   cancel or redefine the underlying lifecycle intent.
+
+### Concord's Kill Switch
+
+Concord has no block of its own, so on Windows and macOS its edition's Helper keeps one:
+
+- `ConcordRunGuard` follows `core/guard.go`: it engages once the TUN is up, holds through a failed or restarted run,
+  and opens only on the user's stop. A Core that dies reads as `blocked`, since the Helper checks that the TUN exists.
+  A start that fails behind a block stays on in the app, so its button is what opens it. While a run lasts the guard
+  is read every five seconds and put back if something lifted it.
+- The Helper builds in two editions, picked by `CORE_NAME`. Concord's is `MyntraConcordHelper`, a Windows service or
+  a launchd daemon that runs from root-owned copies of itself and the Core in
+  `/Library/Application Support/Myntra Concord`. An app update makes those copies stale, so the next start installs
+  them again and asks for an administrator.
+- Both editions share the pf anchor, the Windows filters and the strict record. The one that wrote the block last owns
+  it while it is still installed: `foreign` in the Helper's status and `killswitch.Foreign` in the Go core name the
+  other's, which a launch, a stop and a quit leave alone. On macOS the boot script tells whose it is by the file name of
+  the Core it waits for. Starting a run takes it over. Each Windows uninstaller leaves
+  the block and strict mode while the other edition's service exists.
+- A guarded run pins the profile's rules as the standard edition does (`routeConcordProfile`), so its own `DIRECT` rules
+  are dropped. Only the unguarded local proxy keeps them in rule mode.
+- `lockConcordNetwork` is `lockdownRaw` for Concord: it overrides the profile's TUN and DNS, turns IPv6 off and drops
+  the keys that open another way in or out.
+- Without a ready Helper the edition stays a local proxy and Home does not claim protection.
+- The macOS Helper answers only the app it was installed from, by the program the kernel names for the caller, as the
+  standard edition's Core does; the Windows Helper checks the caller's image the same way. Known gap: a program of that
+  account that can rewrite the app or load code into it still gets in. Closing that takes a Developer ID signature the
+  Helper can check the app by.
 
 ## Core Protocol And Event Delivery
 
@@ -2054,10 +2108,11 @@ Platform projects copy the artifacts out of `libclash/`; application code must n
 
 - Android: nothing. The hook returns without building, because it runs once per architecture while gomobile packs
   every ABI and one set of Java classes into a single AAR.
-- macOS: a standalone `FlClashCore`. `Release.xcconfig` pins release and profile `ARCHS` to the host because
+- macOS: a standalone `MyntraCore`. `Release.xcconfig` pins release and profile `ARCHS` to the host because
   flutter_tools otherwise builds a universal binary and every artifact ships one slice; the hook skips a non-host slice
-  for the same reason. The `Stage Core` phase copies the Core after the hook may have rewritten it and fails when it is
-  missing or lacks a slice for `ARCHS`, so a skipped hook cannot stage a stale Core silently.
+  for the same reason. The `Embed Core` phase copies and signs the Core after the hook may have rewritten it and
+  fails when it is missing or lacks a slice for `ARCHS`. The standalone Debug entry point embeds `concord` from
+  the upstream submodule build instead, without packaging `MyntraCore` as a fallback.
 - Linux and Windows: `FlClashCore`, the Rust `FlClashHelperService`, and a `manifest.json` holding `coreSha256`; the
   Core builds first because the Helper embeds its hash. The CMake `install` rules copy them, and the Windows bundle
   places `manifest.json` beside the executable. A Helper running from a Debug build keeps its exe open and the install

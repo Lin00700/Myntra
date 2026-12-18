@@ -3912,6 +3912,18 @@ abstract class AppLocalizations {
   /// **'Restore all data'**
   String get restoreAllData;
 
+  /// No description provided for @restoreOnlyServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore servers only'**
+  String get restoreOnlyServers;
+
+  /// No description provided for @restoreNoServers.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup has no servers'**
+  String get restoreNoServers;
+
   /// No description provided for @backupPanelPairings.
   ///
   /// In en, this message translates to:
@@ -5021,6 +5033,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hide IP'**
   String get hideIp;
+
+  /// No description provided for @unsupportedByConcordCore.
+  ///
+  /// In en, this message translates to:
+  /// **'Not supported by Concord core'**
+  String get unsupportedByConcordCore;
 
   /// No description provided for @editorUnavailable.
   ///
@@ -7641,8 +7659,14 @@ abstract class AppLocalizations {
   /// No description provided for @guardExposedDesc.
   ///
   /// In en, this message translates to:
-  /// **'The kill switch isn\'t working. Traffic may bypass the tunnel.'**
+  /// **'The kill switch isn\'t working. Traffic may bypass the tunnel. Programs can see your real IP.'**
   String get guardExposedDesc;
+
+  /// No description provided for @localProxyUnprotectedDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'No kill switch here: only programs set to use this proxy go through the server. Everything else connects directly and shows your real IP.'**
+  String get localProxyUnprotectedDesc;
 
   /// No description provided for @guardOffDesc.
   ///
@@ -7908,6 +7932,24 @@ abstract class AppLocalizations {
   /// **'Enter a local network address or subnet, such as 192.168.1.10 or 192.168.1.0/24'**
   String get lanAllowListInvalid;
 
+  /// No description provided for @allowAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow anyway'**
+  String get allowAnyway;
+
+  /// No description provided for @lanAllowRouterConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'{entries} includes your router {router}. Any program on this computer could then ask the router for your real public IP, outside the protection. Allow it anyway?'**
+  String lanAllowRouterConfirm(String entries, String router);
+
+  /// No description provided for @lanAllowSubnetConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'{entries} is a whole subnet. If it holds a router, here or on a network you join later, any program on this computer could ask that router for your real public IP. Allow it anyway?'**
+  String lanAllowSubnetConfirm(String entries);
+
   /// No description provided for @wslRestart.
   ///
   /// In en, this message translates to:
@@ -7961,6 +8003,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Disconnect'**
   String get disconnect;
+
+  /// No description provided for @concordDisconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnecting…'**
+  String get concordDisconnecting;
+
+  /// No description provided for @concordConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord could not complete the operation.'**
+  String get concordConnectionFailed;
+
+  /// No description provided for @concordSessionEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'The Concord session ended unexpectedly.'**
+  String get concordSessionEnded;
+
+  /// No description provided for @concordFixtureMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Synthetic development data — no network traffic'**
+  String get concordFixtureMode;
+
+  /// No description provided for @concordManualProxyOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only apps configured to use the proxy manually are supported. Import again after quitting.'**
+  String get concordManualProxyOnly;
 
   /// No description provided for @exitAddress.
   ///
@@ -8382,6 +8454,36 @@ abstract class AppLocalizations {
   /// **'Create a new connection code in the panel, then add the server again.'**
   String get panelNeedsPairingDirect;
 
+  /// No description provided for @panelConnectionConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get panelConnectionConnected;
+
+  /// No description provided for @panelConnectionReconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting'**
+  String get panelConnectionReconnecting;
+
+  /// No description provided for @panelConnectionDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected'**
+  String get panelConnectionDisconnected;
+
+  /// No description provided for @panelConnectionReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect'**
+  String get panelConnectionReconnect;
+
+  /// No description provided for @panelConnectionLastError.
+  ///
+  /// In en, this message translates to:
+  /// **'Last error'**
+  String get panelConnectionLastError;
+
   /// No description provided for @panelRestoreAdded.
   ///
   /// In en, this message translates to:
@@ -8741,6 +8843,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Memory is almost used up. htop from “Apps” shows what is using it; adding swap also helps.'**
   String get panelHostMemoryOutHint;
+
+  /// No description provided for @panelActivityMonitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity Monitor'**
+  String get panelActivityMonitor;
 
   /// No description provided for @panelLinesCount.
   ///
@@ -9113,6 +9221,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Zoom'**
   String get panelDesktopZoom;
+
+  /// No description provided for @panelDesktopNextWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Next Window'**
+  String get panelDesktopNextWindow;
+
+  /// No description provided for @panelDesktopTileWindows.
+  ///
+  /// In en, this message translates to:
+  /// **'Show All Windows'**
+  String get panelDesktopTileWindows;
 
   /// No description provided for @panelAppCenter.
   ///
@@ -12090,6 +12210,12 @@ abstract class AppLocalizations {
   /// **'Shows CPU, memory and process usage in a terminal.'**
   String get panelAppDescHtop;
 
+  /// No description provided for @panelAppDescFail2ban.
+  ///
+  /// In en, this message translates to:
+  /// **'Shuts out addresses that keep guessing SSH passwords: by default, 5 failed logins within 10 minutes keep an address off SSH for 10 minutes. It watches SSH only, not the lines. Get your own password wrong too often and you are shut out as well; wait 10 minutes.'**
+  String get panelAppDescFail2ban;
+
   /// No description provided for @panelAppDescClaudeCode.
   ///
   /// In en, this message translates to:
@@ -12359,6 +12485,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Token: {name}'**
   String panelAuditByToken(String name);
+
+  /// No description provided for @panelAuditByKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Login key: {name}'**
+  String panelAuditByKey(String name);
+
+  /// No description provided for @panelAuditRepeated.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} times, last at {time}'**
+  String panelAuditRepeated(int count, String time);
 
   /// No description provided for @panelAuditByCli.
   ///
@@ -12743,6 +12881,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'App restart failed'**
   String get panelAuditActionAppRestartFail;
+
+  /// No description provided for @panelAuditActionLoginKeyAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Added a login key'**
+  String get panelAuditActionLoginKeyAdd;
+
+  /// No description provided for @panelAuditActionLoginKeyExchange.
+  ///
+  /// In en, this message translates to:
+  /// **'Traded a token for login keys'**
+  String get panelAuditActionLoginKeyExchange;
+
+  /// No description provided for @panelAuditActionLoginKeyUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed a login key'**
+  String get panelAuditActionLoginKeyUpdate;
+
+  /// No description provided for @panelAuditActionLoginKeyRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed a login key'**
+  String get panelAuditActionLoginKeyRevoke;
+
+  /// No description provided for @panelAuditActionCertIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Issued a certificate'**
+  String get panelAuditActionCertIssue;
+
+  /// No description provided for @panelAuditActionCertIssueFail.
+  ///
+  /// In en, this message translates to:
+  /// **'Certificate issue failed'**
+  String get panelAuditActionCertIssueFail;
+
+  /// No description provided for @panelAuditActionCertRenew.
+  ///
+  /// In en, this message translates to:
+  /// **'Renewed a certificate'**
+  String get panelAuditActionCertRenew;
+
+  /// No description provided for @panelAuditActionCertRenewFail.
+  ///
+  /// In en, this message translates to:
+  /// **'Certificate renewal failed'**
+  String get panelAuditActionCertRenewFail;
+
+  /// No description provided for @panelAuditActionTerminalOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Opened a terminal'**
+  String get panelAuditActionTerminalOpen;
 
   /// No description provided for @panelSettingsGeneral.
   ///
@@ -13631,6 +13823,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'“{name}”'**
   String panelQuotedName(String name);
+
+  /// No description provided for @panelClock.
+  ///
+  /// In en, this message translates to:
+  /// **'Clock'**
+  String get panelClock;
+
+  /// No description provided for @panelClockLocalTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Local time'**
+  String get panelClockLocalTime;
+
+  /// No description provided for @panelClockServerTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Server time'**
+  String get panelClockServerTime;
+
+  /// No description provided for @panelClockBothTimes.
+  ///
+  /// In en, this message translates to:
+  /// **'Both times'**
+  String get panelClockBothTimes;
+
+  /// No description provided for @panelClockSystemFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'System format'**
+  String get panelClockSystemFormat;
+
+  /// No description provided for @panelClock12Hour.
+  ///
+  /// In en, this message translates to:
+  /// **'12-hour clock'**
+  String get panelClock12Hour;
+
+  /// No description provided for @panelClock24Hour.
+  ///
+  /// In en, this message translates to:
+  /// **'24-hour clock'**
+  String get panelClock24Hour;
+
+  /// No description provided for @panelClockAm.
+  ///
+  /// In en, this message translates to:
+  /// **'AM'**
+  String get panelClockAm;
+
+  /// No description provided for @panelClockPm.
+  ///
+  /// In en, this message translates to:
+  /// **'PM'**
+  String get panelClockPm;
+
+  /// No description provided for @closeAllWindows.
+  ///
+  /// In en, this message translates to:
+  /// **'Close All Windows'**
+  String get closeAllWindows;
+
+  /// No description provided for @panelTerminal.
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal'**
+  String get panelTerminal;
+
+  /// No description provided for @panelTerminalClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal connection closed'**
+  String get panelTerminalClosed;
+
+  /// No description provided for @panelTerminalExited.
+  ///
+  /// In en, this message translates to:
+  /// **'Process exited with code {code}'**
+  String panelTerminalExited(int code);
+
+  /// No description provided for @panelAppOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get panelAppOpen;
+
+  /// No description provided for @panelAppOpenStartConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is not running. Start it first?'**
+  String panelAppOpenStartConfirm(String name);
 
   /// No description provided for @mintyxDeployGuide.
   ///

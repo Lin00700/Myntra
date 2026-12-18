@@ -4,12 +4,15 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/panel_client.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/panel_admin.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/panel/common.dart';
+import 'package:fl_clash/views/profiles/panel/terminal.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 const _jobPollInterval = Duration(seconds: 2);
 const _idlePollInterval = Duration(seconds: 30);
@@ -21,6 +24,7 @@ String panelAppName(String id) => switch (id) {
   'docker' => 'Docker',
   'vnstat' => 'vnStat',
   'iperf3' => 'iPerf3',
+  'fail2ban' => 'Fail2Ban',
   'claude-code' => 'Claude Code',
   'hermes-agent' => 'Hermes Agent',
   'codex' => 'Codex',
@@ -35,6 +39,7 @@ String? _appDescription(AppLocalizations l, String id) => switch (id) {
   'vnstat' => l.panelAppDescVnstat,
   'iperf3' => l.panelAppDescIperf3,
   'htop' => l.panelAppDescHtop,
+  'fail2ban' => l.panelAppDescFail2ban,
   'claude-code' => l.panelAppDescClaudeCode,
   'codex' => l.panelAppDescCodex,
   'hermes-agent' => l.panelAppDescHermesAgent,
@@ -452,10 +457,16 @@ class _PanelAppsViewState extends ConsumerState<PanelAppsView>
 }
 
 class PanelAppView extends ConsumerStatefulWidget {
-  const PanelAppView({super.key, required this.serverId, required this.appId});
+  const PanelAppView({
+    super.key,
+    required this.serverId,
+    required this.appId,
+    this.onOpenTerminal,
+  });
 
   final String serverId;
   final String appId;
+  final ValueChanged<String>? onOpenTerminal;
 
   @override
   ConsumerState<PanelAppView> createState() => _PanelAppViewState();
@@ -516,6 +527,55 @@ class _PanelAppViewState extends ConsumerState<PanelAppView>
     ];
   }
 
+  Future<void> _openInstalled(PanelApp app) async {
+    final open = app.open;
+    if (open == null) {
+      return;
+    }
+    final l = context.appLocalizations;
+    if (app.service && app.status != 'running') {
+      final confirmed = await dialogs.showMessage(
+        title: l.panelAppOpen,
+        message: TextSpan(
+          text: l.panelAppOpenStartConfirm(panelAppName(app.id)),
+        ),
+        confirmText: l.panelAppStart,
+      );
+      if (confirmed == true && mounted) {
+        unawaited(_run(app, 'start'));
+      }
+      return;
+    }
+    if (open.kind == 'cli') {
+      final opener = widget.onOpenTerminal;
+      if (opener != null) {
+        opener(open.command);
+        return;
+      }
+      unawaited(
+        BaseNavigator.push(
+          context,
+          PanelBackdrop(
+            child: Scaffold(
+              title: panelAppName(app.id),
+              body: PanelTerminalView(
+                serverId: serverId,
+                command: open.command,
+              ),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (open.kind == 'web') {
+      await panelRun(() async {
+        final api = await ref.read(panelApiProvider(serverId).future);
+        await launchUrl(await api.openApp(app.id));
+      });
+    }
+  }
+
   Widget _body(PanelApps apps) {
     final l = context.appLocalizations;
     final colors = context.colorScheme;
@@ -553,6 +613,12 @@ class _PanelAppViewState extends ConsumerState<PanelAppView>
               DecorationListItem(
                 title: Text(l.ports),
                 trailing: Text(app.ports.join(', ')),
+              ),
+            if (app.open != null)
+              DecorationListItem(
+                title: Text(l.panelAppOpen),
+                trailing: const DisclosureIndicator(),
+                onPressed: locked ? null : () => unawaited(_openInstalled(app)),
               ),
           ],
           footer: _appDescription(l, app.id),

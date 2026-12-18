@@ -217,13 +217,39 @@ ConfigToggleItem _appSettingToggle({
 class LanAllowListItem extends ConsumerWidget {
   const LanAllowListItem({super.key});
 
+  static Future<bool> _confirm(
+    List<String> added,
+    AppLocalizations appLocalizations,
+  ) async {
+    final reach = lanEntriesReachingRouters(added, await localRouters());
+    if (reach.entries.isEmpty) {
+      return true;
+    }
+    final entries = reach.entries.join(', ');
+    final message = switch (reach.router) {
+      final router? => appLocalizations.lanAllowRouterConfirm(
+        entries,
+        router.address,
+      ),
+      null => appLocalizations.lanAllowSubnetConfirm(entries),
+    };
+    final allowed = await dialogs.showMessage(
+      message: TextSpan(text: message),
+      confirmText: appLocalizations.allowAnyway,
+      destructive: true,
+    );
+    return allowed == true;
+  }
+
   @override
   Widget build(BuildContext context, ref) {
+    final appLocalizations = context.appLocalizations;
     return ConfigListEditItem(
       title: (l) => l.lanAllowList,
       description: (l) => l.lanAllowListDesc,
       itemMaxLength: TextInputLimits.cidr,
       itemValidator: validateLanAllowEntry,
+      confirmAdded: (added) => _confirm(added, appLocalizations),
       selector: networkSettingProvider.select((state) => state.lanAllowList),
       onChanged: (ref, value) => ref
           .read(networkSettingProvider.notifier)
@@ -254,15 +280,18 @@ class GeneralView extends ConsumerWidget {
         select: (state) => state.autoRun,
         update: (state, value) => state.copyWith(autoRun: value),
       ),
-      ListItem.open(
-        title: Text(appLocalizations.onDemand),
-        widget: const OnDemandView(),
-      ),
-      _appSettingToggle(
-        title: (l) => l.minimizeOnExit,
-        select: (state) => state.minimizeOnExit,
-        update: (state, value) => state.copyWith(minimizeOnExit: value),
-      ),
+      // iOS gives an app neither the Wi-Fi name nor a way to close itself.
+      if (!system.isIOS) ...[
+        ListItem.open(
+          title: Text(appLocalizations.onDemand),
+          widget: const OnDemandView(),
+        ),
+        _appSettingToggle(
+          title: (l) => l.minimizeOnExit,
+          select: (state) => state.minimizeOnExit,
+          update: (state, value) => state.copyWith(minimizeOnExit: value),
+        ),
+      ],
       if (system.isAndroid) ...[
         _appSettingToggle(
           title: (l) => l.exclude,
@@ -357,7 +386,7 @@ class GeneralView extends ConsumerWidget {
           bottom: 16 + context.bottomInset,
         ),
         children: [
-          if (system.isDesktop)
+          if (system.isDesktop && ref.watch(coreHandlerProvider).guardsTraffic)
             generateSection(
               title: appLocalizations.protection,
               items: [

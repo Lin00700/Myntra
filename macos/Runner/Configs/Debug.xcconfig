@@ -1,2 +1,6 @@
 #include "../../Flutter/Flutter-Debug.xcconfig"
 #include "Warnings.xcconfig"
+
+MYNTRA_DEBUG_PRODUCT_NAME = Myntra
+MYNTRA_DEBUG_BUNDLE_IDENTIFIER = io.github.link2theworld.myntra.debug
+MYNTRA_DEBUG_INFOPLIST = Runner/Info.plist

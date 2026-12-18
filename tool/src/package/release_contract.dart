@@ -4,9 +4,11 @@ import 'dart:io';
 
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:fl_clash/common/release_signature.dart';
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'manifest.dart';
+import 'concord.dart';
 import 'steps.dart';
 
 const siteScript = 'site/assets/app.js';
@@ -69,6 +71,23 @@ List<String> updaterAssetNames(String version) {
   ];
 }
 
+List<String> concordReleaseAssets(String version) => [
+  for (final arch in [ReleaseArch.amd64, ReleaseArch.arm64])
+    for (final (os, form, extension) in [
+      (ReleaseOs.windows, ReleaseForm.setup, 'exe'),
+      (ReleaseOs.windows, ReleaseForm.portable, 'zip'),
+      (ReleaseOs.macos, null, 'dmg'),
+    ])
+      releaseAssetName(
+        line: ReleaseLine.concord,
+        version: version,
+        os: os,
+        arch: arch,
+        form: form,
+        extension: extension,
+      ),
+];
+
 List<ReleaseLookup> releaseLookups(String root, String version) {
   String read(String relative) =>
       File(p.join(root, relative)).readAsStringSync();
@@ -98,19 +117,30 @@ Future<List<String>> releaseContractFailures(
 }) async {
   final entries = readManifest(directory);
   final version = releaseVersionIn(directory);
+  final line = releaseLineIn(directory);
+  final concord = line == ReleaseLine.concord;
   final present = {
     for (final file in Directory(directory).listSync().whereType<File>())
       p.basename(file.path),
   };
-  final failures = [
-    for (final lookup in releaseLookups(root, version))
+  final assets = concord
+      ? concordReleaseAssets(version)
+      : updaterAssetNames(version);
+  final checksums = releaseChecksumsName(version, line: line);
+  final signature = releaseSignatureName(version, line: line);
+  final lookups = concord
+      ? [
+          for (final name in [...assets, checksums, signature])
+            (reader: 'Concord release', name: name),
+        ]
+      : releaseLookups(root, version);
+  final failures = <String>[
+    for (final lookup in lookups)
       if (!present.contains(lookup.name))
         '${lookup.reader} looks for ${lookup.name}, which is missing',
   ];
-  final checksums = releaseChecksumsName(version);
   if (!present.contains(checksums)) return failures;
   final sumsBytes = File(p.join(directory, checksums)).readAsBytesSync();
-  final signature = releaseSignatureName(version);
   if (present.contains(signature) &&
       !await verifyReleaseChecksums(
         sumsBytes,
@@ -124,7 +154,7 @@ Future<List<String>> releaseContractFailures(
   }
   final sums = utf8.decode(sumsBytes);
   final digests = {for (final entry in entries) entry.name: entry.sha256};
-  for (final name in updaterAssetNames(version)) {
+  for (final name in assets) {
     if (!present.contains(name)) continue;
     final digest = digests[name];
     if (digest == null) {
@@ -133,6 +163,31 @@ Future<List<String>> releaseContractFailures(
       failures.add(
         'in-app updater finds no matching sha256 for $name in $checksums',
       );
+    }
+    if (concord) {
+      final path = p.join(directory, name);
+      final actual = (await sha256.bind(File(path).openRead()).first)
+          .toString();
+      if (actual != digest) {
+        failures.add('$name differs from its signed manifest');
+      }
+      if (name.endsWith('.zip')) {
+        try {
+          verifyConcordZip(path);
+        } on Exception catch (error) {
+          failures.add('$name: $error');
+        }
+      }
+    }
+  }
+  if (concord) {
+    for (final name in present.difference({
+      ...assets,
+      checksums,
+      signature,
+      manifestName,
+    })) {
+      failures.add('unexpected Concord release file $name');
     }
   }
   return failures;

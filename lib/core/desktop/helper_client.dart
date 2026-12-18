@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/path.dart';
 import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:path/path.dart' as p;
 import 'package:rust_api/rust_api.dart' as rust_api;
 
@@ -96,22 +99,29 @@ final class HelperClient {
     return coreSha256;
   }
 
+  static bool get _isMacOSConcord => Platform.isMacOS && appPath.isConcord;
+
+  /// Linux and macOS carry the protocol over a socket only root can place.
+  static String? get _socketPath => _isMacOSConcord
+      ? macOSConcordHelperSocket
+      : Platform.isLinux
+      ? helperSocketPath
+      : null;
+
   // The Helper protocol never leaves the machine; never route it through a
-  // proxy. Linux carries it over a Unix socket the systemd unit owns, so the
-  // authority in the URL is a placeholder the connection factory ignores.
+  // proxy. Over a Unix socket the authority in the URL is a placeholder the
+  // connection factory ignores.
   static Dio _createDio() {
+    final socketPath = _socketPath;
     return Dio()
       ..httpClientAdapter = IOHttpClientAdapter(
         createHttpClient: () {
           final client = HttpClient();
           client.findProxy = (uri) => 'DIRECT';
-          if (Platform.isLinux) {
+          if (socketPath != null) {
             client.connectionFactory = (uri, proxyHost, proxyPort) {
               return Socket.startConnect(
-                InternetAddress(
-                  helperSocketPath,
-                  type: InternetAddressType.unix,
-                ),
+                InternetAddress(socketPath, type: InternetAddressType.unix),
                 0,
               );
             };
@@ -124,10 +134,13 @@ final class HelperClient {
   String get baseUrl => _baseUrl();
 
   static String _defaultBaseUrl() {
-    return Platform.isLinux
-        ? 'http://$appHelperService'
-        : 'http://$localhost:${_readHelperPort()}';
+    return _socketPath == null
+        ? 'http://$localhost:${_readHelperPort()}'
+        : 'http://$_serviceName';
   }
+
+  static String get _serviceName =>
+      appPath.isConcord ? concordHelperService : appHelperService;
 
   /// Helpers installed before the port was published listen on [helperPort].
   static int _readHelperPort() {
@@ -135,14 +148,16 @@ final class HelperClient {
       return helperPort;
     }
     return rust_api.readLocalMachineDword(
-          key: helperPortKey,
+          key: appPath.isConcord ? concordHelperPortKey : helperPortKey,
           value: helperPortValue,
         ) ??
         helperPort;
   }
 
   static Future<String> _readBundledCoreSha256() async {
-    return (await CoreManifest.readCoreSha256()) ?? '';
+    if (!appPath.isConcord) return await CoreManifest.readCoreSha256() ?? '';
+    final core = File(appPath.corePath);
+    return (await sha256.bind(core.openRead()).first).toString();
   }
 
   static p.Context get _pathContext {
@@ -152,11 +167,22 @@ final class HelperClient {
   }
 
   static String _defaultHelperPath() {
+    if (_isMacOSConcord) return macOSConcordHelper;
     final context = _pathContext;
     return context.join(
       context.dirname(Platform.resolvedExecutable),
-      Platform.isWindows ? '$appHelperService.exe' : appHelperService,
+      Platform.isWindows ? '$_serviceName.exe' : _serviceName,
     );
+  }
+
+  /// An update can change the Helper alone, and macOS runs a copy of it.
+  static Future<bool> _isInstalledCopyCurrent() async {
+    if (!_isMacOSConcord) return true;
+    final [bundled, installed] = await Future.wait([
+      File(appPath.helperPath).readAsBytes(),
+      File(macOSConcordHelper).readAsBytes(),
+    ]);
+    return listEquals(bundled, installed);
   }
 
   Future<HelperReadiness> readiness({
@@ -185,9 +211,16 @@ final class HelperClient {
         cancelToken: cancelToken,
         options: _options(ResponseType.plain, acceptAnyStatus: true),
       );
-      return response.statusCode == HttpStatus.ok
-          ? _readyFromOk(response, logFailure)
-          : _notReadyFromPing(response, logFailure);
+      if (response.statusCode != HttpStatus.ok) {
+        return _notReadyFromPing(response, logFailure);
+      }
+      final readiness = _readyFromOk(response, logFailure);
+      if (readiness == HelperReadiness.ready &&
+          !await _isInstalledCopyCurrent()) {
+        _logPingFailure('the installed helper is an older copy', logFailure);
+        return HelperReadiness.notReady;
+      }
+      return readiness;
     } catch (error) {
       _logPingFailure('helper ping failed: $error', logFailure);
       return HelperReadiness.notReady;
@@ -340,6 +373,26 @@ final class HelperClient {
 
   /// Covers copying and hashing two installers before the Helper answers.
   static const updateTimeout = Duration(seconds: 90);
+
+  Future<Map<String, Object?>> guardRequest(
+    String action, {
+    Map<String, Object?>? body,
+  }) async {
+    final operation = 'guard/$action';
+    final url = '$baseUrl/$operation';
+    final options = _options(
+      ResponseType.json,
+      receiveTimeout: const Duration(seconds: 30),
+    )..followRedirects = false;
+    try {
+      final response = body == null
+          ? await _dio.get<Object?>(url, options: options)
+          : await _dio.post<Object?>(url, data: body, options: options);
+      return _responseMap(response, operation: operation);
+    } on DioException catch (error) {
+      throw _mapDioException(error, operation: operation);
+    }
+  }
 
   /// Null where no Helper of this install can update it.
   Future<HelperUpdateStatus?> updateStatus() async {

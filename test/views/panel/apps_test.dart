@@ -101,6 +101,26 @@ void main() {
     }
   });
 
+  testWidgets('Fail2Ban is named and described among the tools', (
+    tester,
+  ) async {
+    panels.apps = panels.apps.copyWith(
+      apps: [
+        ...panels.apps.apps,
+        const PanelApp(id: 'fail2ban', category: 'tools', service: true),
+      ],
+    );
+    await pumpApps(tester);
+
+    await tester.scrollUntilVisible(find.text('Fail2Ban'), 200);
+    await tester.tap(find.text('Fail2Ban'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(currentAppLocalizations.panelAppDescFail2ban),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('an install runs as a job whose progress and end are shown', (
     tester,
   ) async {

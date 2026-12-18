@@ -70,7 +70,9 @@ class SystemAction extends _$SystemAction {
   bool get quitOpensTheBlock => system.isWindows || system.isMacOS;
 
   Future<bool> _confirmExit() async {
-    if (!quitOpensTheBlock || system.isUnattended) return true;
+    if (!_core.guardsTraffic || !quitOpensTheBlock || system.isUnattended) {
+      return true;
+    }
     if (ref.read(strictHoldsProvider)) {
       if (ref.read(strictOpenedProvider)) return true;
       return switch (await showStrictQuitChoice()) {
@@ -244,7 +246,11 @@ class SystemAction extends _$SystemAction {
   }
 
   @protected
-  Duration get exitWatchdogDuration => const Duration(seconds: 3);
+  Duration get exitWatchdogDuration => Duration(seconds: _slowRelease ? 10 : 3);
+
+  /// Concord takes its TUN down before the Helper opens the block, and a quit
+  /// that gives up between the two leaves the machine blocked.
+  bool get _slowRelease => _core.isConcord && _core.guardsTraffic;
 
   @protected
   Future<void> cleanupExitResources(bool needSave) async {
@@ -335,7 +341,7 @@ class SystemAction extends _$SystemAction {
   Future<void> closeCore() async {
     final strictAndStopped =
         ref.read(strictHoldsProvider) && !ref.read(isStartProvider);
-    if (!_holdKillSwitch && !strictAndStopped) {
+    if (_core.guardsTraffic && !_holdKillSwitch && !strictAndStopped) {
       await releaseKillSwitch();
     }
     await _core.close();
@@ -348,7 +354,9 @@ class SystemAction extends _$SystemAction {
   Future<void> releaseKillSwitch() async {
     if (!system.isDesktop) return;
     try {
-      await _core.stopListener().timeout(const Duration(seconds: 1));
+      await _core.stopListener().timeout(
+        Duration(seconds: _slowRelease ? 5 : 1),
+      );
     } catch (error) {
       commonPrint.log(
         'Kill switch release failed: ${compactError(error)}',

@@ -1,3 +1,5 @@
+//go:build !ios
+
 package killswitch
 
 import (
@@ -5,6 +7,7 @@ import (
 	"errors"
 	"net/netip"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -20,6 +23,20 @@ func TestLaunchDaemonCarriesTheScriptVerbatim(t *testing.T) {
 	want := []string{"/bin/sh", "-c", script}
 	if strings.Join(plist.Strings, "|") != strings.Join(want, "|") {
 		t.Fatalf("arguments %q, want %q", plist.Strings, want)
+	}
+}
+
+func TestBootCoreNamesTheEditionThatWroteIt(t *testing.T) {
+	own := "/Applications/R&D/Myntra.app/Contents/MacOS/MyntraCore"
+	if core := bootCore(launchDaemon(bootScript(own))); core != own {
+		t.Fatalf("core %q, want %q", core, own)
+	}
+	concord := "<string>[ -e &apos;/Applications/Myntra Concord.app/Contents/MacOS/concord&apos; ] || [ -e &apos;/strict&apos; ] || exit 0"
+	if core := bootCore(concord); filepath.Base(core) != concordCore {
+		t.Fatalf("core %q", core)
+	}
+	if core := bootCore("<plist/>"); core != "" {
+		t.Fatalf("core %q", core)
 	}
 }
 
@@ -39,6 +56,12 @@ func TestBootRulesBlockWithoutATun(t *testing.T) {
 	block := rules(nil, nil, true)
 	if strings.Contains(block, "pass out quick on utun") || !strings.HasSuffix(block, "block return out quick all\n") {
 		t.Fatalf("boot rules do not end in a block:\n%s", block)
+	}
+}
+
+func TestRulesKeepLoopbackConnectionsOlderThanTheBlock(t *testing.T) {
+	if block := rules(nil, nil, true); !strings.HasPrefix(block, "pass quick on lo0 all no state\n") {
+		t.Fatalf("loopback does not pass first and without state:\n%s", block)
 	}
 }
 

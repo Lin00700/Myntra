@@ -3,6 +3,7 @@ import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/panel_admin.dart';
+import 'package:fl_clash/providers/panel_overview.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/panel/desktop/desktop_apps.dart';
 import 'package:fl_clash/views/profiles/panel/desktop/desktop_icons.dart';
@@ -10,12 +11,16 @@ import 'package:fl_clash/views/profiles/panel/desktop/desktop_windows.dart';
 import 'package:fl_clash/views/profiles/panel/desktop/dock.dart';
 import 'package:fl_clash/views/profiles/panel/desktop/menu_bar.dart';
 import 'package:fl_clash/views/profiles/panel/desktop/wallpaper.dart';
+import 'package:fl_clash/views/profiles/panel/host_readings.dart';
 import 'package:fl_clash/views/profiles/panel/desktop/window_frame.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const _alertWidth = 420.0;
+
+/// How the desktop last knew its panel's connection.
+enum PanelConnectionStatus { connected, reconnecting, disconnected }
 
 /// A section the mobile layout shows in a tab, as a window's page.
 class PanelSectionPage extends StatelessWidget {
@@ -52,11 +57,15 @@ class PanelDesktop extends ConsumerStatefulWidget {
     required this.answered,
     required this.loading,
     required this.refreshing,
+    this.connection,
+    this.connectionError,
+    this.onReconnect,
     required this.serverMenu,
     required this.unreachable,
     required this.pageOf,
     required this.onRefresh,
     required this.onQuickOpen,
+    required this.onOpenTerminal,
   });
 
   final PanelServer server;
@@ -67,6 +76,12 @@ class PanelDesktop extends ConsumerStatefulWidget {
   final bool answered;
   final bool loading;
   final bool refreshing;
+
+  /// Null until the panel has answered once, so first-time pairing errors keep
+  /// their full-page explanation instead of reducing to a menu bar state.
+  final PanelConnectionStatus? connection;
+  final Object? connectionError;
+  final VoidCallback? onReconnect;
   final List<PopupMenuItem> Function() serverMenu;
 
   /// What a panel that never answered says, in place of the icons.
@@ -76,6 +91,9 @@ class PanelDesktop extends ConsumerStatefulWidget {
   final Widget Function(BuildContext context, PanelDesktopApp app) pageOf;
   final VoidCallback onRefresh;
   final VoidCallback onQuickOpen;
+
+  /// Opens one more terminal window, optionally running a command first.
+  final ValueChanged<String> onOpenTerminal;
 
   @override
   ConsumerState<PanelDesktop> createState() => _PanelDesktopState();
@@ -113,8 +131,34 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
   GlobalKey _anchorOf(PanelDesktopApp app) =>
       _anchors.putIfAbsent(app, GlobalKey.new);
 
+  Offset _desktopPoint(Offset global) {
+    final layer = _layerKey.currentContext?.findRenderObject();
+    return layer is RenderBox ? layer.globalToLocal(global) : global;
+  }
+
+  PanelDesktopApp _dockAppOf(PanelDesktopApp app) =>
+      app is PanelTerminalApp ? panelTerminalLauncher : app;
+
+  /// With every terminal minimized into the dock, its icon brings the last
+  /// one back, as the shell in it would be lost to a new one otherwise.
+  void _open(PanelDesktopApp app) {
+    if (app == panelTerminalLauncher) {
+      final terminals = [
+        for (final window in _windows.windows)
+          if (window.app is PanelTerminalApp && !window.isClosing) window,
+      ];
+      if (terminals.isNotEmpty && terminals.every((w) => w.isMinimized)) {
+        _windows.focus(terminals.last);
+        return;
+      }
+      widget.onOpenTerminal('');
+      return;
+    }
+    _windows.open(app);
+  }
+
   Rect? _dockRectOf(PanelDesktopApp app) {
-    final box = _anchors[app]?.currentContext?.findRenderObject();
+    final box = _anchors[_dockAppOf(app)]?.currentContext?.findRenderObject();
     final layer = _layerKey.currentContext?.findRenderObject();
     if (box is! RenderBox || layer is! RenderBox || !box.attached) {
       return null;
@@ -166,6 +210,7 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
   List<PopupMenuItem> _windowMenu(AppLocalizations appLocalizations) {
     final focused = _windows.focused;
     final open = _windows.windows.where((window) => !window.isClosing);
+    final shown = open.where((window) => window.isShown).toList();
     final shortcut = system.isMacOS ? '⌘' : 'Ctrl+';
     return [
       PopupMenuItem(
@@ -183,6 +228,21 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
         onPressed: focused == null || focused.hasSheet
             ? null
             : () => _windows.close(focused),
+      ),
+      PopupMenuItem(
+        label: appLocalizations.closeAllWindows,
+        onPressed: open.any((window) => !window.hasSheet)
+            ? _windows.closeAll
+            : null,
+      ),
+      PopupMenuItem(
+        label: appLocalizations.panelDesktopNextWindow,
+        detail: '$shortcut`',
+        onPressed: shown.length < 2 ? null : _windows.focusNext,
+      ),
+      PopupMenuItem(
+        label: appLocalizations.panelDesktopTileWindows,
+        onPressed: shown.isEmpty ? null : _windows.tile,
       ),
       for (final (index, window) in open.indexed)
         PopupMenuItem(
@@ -222,6 +282,18 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
           ),
       ],
       trailing: [
+        if (widget.answered && widget.connection != null)
+          _ConnectionItem(
+            status: widget.connection!,
+            error: widget.connectionError,
+            onReconnect: widget.onReconnect,
+          ),
+        if (widget.answered)
+          _HostItem(
+            serverId: server.id,
+            openMonitor: () =>
+                _windows.open(const PanelFunctionApp(PanelFunction.activity)),
+          ),
         if (widget.answered)
           _HealthItem(
             serverId: server.id,
@@ -245,7 +317,7 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
               ? const ActivityIndicator(size: 14)
               : const GlyphIcon(AppGlyphs.refresh, size: 16),
         ),
-        const PanelMenuBarClock(),
+        PanelMenuBarClock(serverId: widget.server.id),
       ],
     );
   }
@@ -254,6 +326,18 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
     final focused = _windows.focused;
     final pageActive = widget.answered && PageActivityScope.isActiveOf(context);
     return [
+      if (_windows.snapPreview case final preview?)
+        Positioned.fromRect(
+          rect: preview,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: context.colorScheme.primary.withValues(alpha: 0.22),
+                shape: AppShape.md,
+              ),
+            ),
+          ),
+        ),
       for (final window in _windows.windows)
         PanelWindowView(
           key: ObjectKey(window),
@@ -265,6 +349,7 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
           title: window.app.label(appLocalizations),
           pageBuilder: (context) => widget.pageOf(context, window.app),
           dockTargetOf: () => _dockRectOf(window.app),
+          desktopPoint: _desktopPoint,
         ),
     ];
   }
@@ -314,7 +399,7 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
             top: menuBarHeight,
             bottom: panelDockExtent,
             child: answered
-                ? PanelDesktopIcons(apps: icons, onOpen: _windows.open)
+                ? PanelDesktopIcons(apps: icons, onOpen: _open)
                 : _buildWaiting(context),
           ),
           Positioned.fill(
@@ -358,11 +443,145 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
               bottom: 0,
               child: PanelDock(
                 entries: _dockEntries(software),
-                running: _windows.openApps.toSet(),
-                onOpen: _windows.open,
+                running: _windows.openApps.map(_dockAppOf).toSet(),
+                onOpen: _open,
                 anchorKeyOf: _anchorOf,
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The host's load and memory as a menu bar extra. Its menu carries the
+/// disks and the findings behind a warning or danger color.
+class _HostItem extends ConsumerWidget {
+  const _HostItem({required this.serverId, required this.openMonitor});
+
+  final String serverId;
+  final VoidCallback openMonitor;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.appLocalizations;
+    final colorScheme = context.colorScheme;
+    final health = ref.watch(panelHostHealthProvider(serverId)).value;
+    if (health == null) {
+      return const SizedBox.shrink();
+    }
+    final cpu = panelHostCpuPercent(health);
+    final memory = panelHostMemoryPercent(health);
+    final color = switch (health.level) {
+      'danger' => colorScheme.error,
+      'warn' => colorScheme.warning,
+      _ => null,
+    };
+    String percent(double? value) => value == null ? '--' : '${value.round()}%';
+    return PanelMenuBarItem(
+      label: l.panelHost,
+      menu: () => [
+        PopupMenuItem(
+          glyph: AppGlyphs.speed,
+          label: l.panelActivityMonitor,
+          onPressed: openMonitor,
+        ),
+        for (final disk in health.disks)
+          PopupMenuItem(
+            glyph: AppGlyphs.dataUsage,
+            label: disk.mount,
+            subtitle: l.panelHostDiskValue(
+              disk.free.traffic.show,
+              disk.total.traffic.show,
+            ),
+            section: disk == health.disks.first
+                ? const PopupMenuSection()
+                : null,
+          ),
+        for (final issue in health.issues)
+          PopupMenuItem(
+            glyph: issue.level == 'danger'
+                ? AppGlyphs.error
+                : AppGlyphs.warning,
+            label: panelHostIssueTitle(l, issue),
+            section: health.disks.isEmpty && issue == health.issues.first
+                ? const PopupMenuSection()
+                : null,
+          ),
+      ],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 5,
+        children: [
+          GlyphIcon(AppGlyphs.cpu, size: 14, color: color),
+          Text(percent(cpu), style: TextStyle(color: color)),
+          const SizedBox(width: 3),
+          GlyphIcon(AppGlyphs.memory, size: 14, color: color),
+          Text(percent(memory), style: TextStyle(color: color)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The panel connection as a menu bar extra; once disconnected, its menu says
+/// why and offers a manual reconnect.
+class _ConnectionItem extends StatelessWidget {
+  const _ConnectionItem({
+    required this.status,
+    required this.error,
+    required this.onReconnect,
+  });
+
+  final PanelConnectionStatus status;
+  final Object? error;
+  final VoidCallback? onReconnect;
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final colorScheme = context.colorScheme;
+    final label = switch (status) {
+      PanelConnectionStatus.connected =>
+        appLocalizations.panelConnectionConnected,
+      PanelConnectionStatus.reconnecting =>
+        appLocalizations.panelConnectionReconnecting,
+      PanelConnectionStatus.disconnected =>
+        appLocalizations.panelConnectionDisconnected,
+    };
+    final color = switch (status) {
+      PanelConnectionStatus.connected => colorScheme.success,
+      PanelConnectionStatus.reconnecting => colorScheme.warning,
+      PanelConnectionStatus.disconnected => colorScheme.error,
+    };
+    final reconnecting = status == PanelConnectionStatus.reconnecting;
+    return PanelMenuBarItem(
+      label: label,
+      menu: () => [
+        if (error case final error?)
+          PopupMenuItem(
+            label: appLocalizations.panelConnectionLastError,
+            subtitle: userFacingErrorMessage(error, appLocalizations),
+          ),
+        PopupMenuItem(
+          section: error == null ? null : const PopupMenuSection(),
+          glyph: AppGlyphs.refresh,
+          label: appLocalizations.panelConnectionReconnect,
+          onPressed: reconnecting ? null : onReconnect,
+        ),
+      ],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: const CircleBorder(),
+              color: color,
+            ),
+            child: const SizedBox.square(dimension: 7),
+          ),
+          Text(label),
         ],
       ),
     );

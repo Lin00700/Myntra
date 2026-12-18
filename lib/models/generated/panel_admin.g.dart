@@ -743,6 +743,10 @@ _PanelAuditEntry _$PanelAuditEntryFromJson(Map<String, dynamic> json) =>
       detail: json['detail'] as String? ?? '',
       remoteIp: json['remoteIp'] as String? ?? '',
       actor: json['actor'] as String? ?? '',
+      count: (json['count'] as num?)?.toInt() ?? 1,
+      lastAt: json['lastAt'] == null
+          ? null
+          : DateTime.parse(json['lastAt'] as String),
     );
 
 Map<String, dynamic> _$PanelAuditEntryToJson(_PanelAuditEntry instance) =>
@@ -754,6 +758,8 @@ Map<String, dynamic> _$PanelAuditEntryToJson(_PanelAuditEntry instance) =>
       'detail': instance.detail,
       'remoteIp': instance.remoteIp,
       'actor': instance.actor,
+      'count': instance.count,
+      'lastAt': instance.lastAt?.toIso8601String(),
     };
 
 _PanelTrafficPolicy _$PanelTrafficPolicyFromJson(Map<String, dynamic> json) =>
@@ -799,9 +805,26 @@ Map<String, dynamic> _$PanelConnectionPolicyToJson(
   'handshake': instance.handshake,
 };
 
+_PanelAppOpen _$PanelAppOpenFromJson(Map<String, dynamic> json) =>
+    _PanelAppOpen(
+      kind: json['kind'] as String? ?? '',
+      command: json['command'] as String? ?? '',
+      port: (json['port'] as num?)?.toInt() ?? 0,
+    );
+
+Map<String, dynamic> _$PanelAppOpenToJson(_PanelAppOpen instance) =>
+    <String, dynamic>{
+      'kind': instance.kind,
+      'command': instance.command,
+      'port': instance.port,
+    };
+
 _PanelApp _$PanelAppFromJson(Map<String, dynamic> json) => _PanelApp(
   id: json['id'] as String,
   category: json['category'] as String? ?? '',
+  open: json['open'] == null
+      ? null
+      : PanelAppOpen.fromJson(json['open'] as Map<String, dynamic>),
   ports:
       (json['ports'] as List<dynamic>?)
           ?.map((e) => (e as num).toInt())
@@ -816,6 +839,7 @@ _PanelApp _$PanelAppFromJson(Map<String, dynamic> json) => _PanelApp(
 Map<String, dynamic> _$PanelAppToJson(_PanelApp instance) => <String, dynamic>{
   'id': instance.id,
   'category': instance.category,
+  'open': instance.open,
   'ports': instance.ports,
   'service': instance.service,
   'installed': instance.installed,

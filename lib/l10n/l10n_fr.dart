@@ -2149,6 +2149,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get restoreAllData => 'Restaurer toutes les données';
 
   @override
+  String get restoreOnlyServers => 'Restaurer uniquement les serveurs';
+
+  @override
+  String get restoreNoServers => 'Cette sauvegarde ne contient aucun serveur';
+
+  @override
   String get backupPanelPairings => 'Inclure le jumelage des serveurs';
 
   @override
@@ -2790,6 +2796,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get hideIp => 'Masquer l’IP';
+
+  @override
+  String get unsupportedByConcordCore =>
+      'Non pris en charge par le noyau Concord';
 
   @override
   String get editorUnavailable => 'Éditeur indisponible';
@@ -4405,7 +4415,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get guardExposedDesc =>
-      'Le coupe-circuit ne fonctionne pas. Le trafic peut contourner le tunnel.';
+      'Le coupe-circuit ne fonctionne pas. Le trafic peut contourner le tunnel. Les programmes peuvent voir votre véritable IP.';
+
+  @override
+  String get localProxyUnprotectedDesc =>
+      'Pas de coupe-circuit ici : seuls les programmes réglés pour utiliser ce proxy passent par le serveur. Tout le reste se connecte directement et montre votre véritable IP.';
 
   @override
   String get guardOffDesc =>
@@ -4571,6 +4585,19 @@ class AppLocalizationsFr extends AppLocalizations {
       'Saisissez une adresse ou un sous-réseau du réseau local, par exemple 192.168.1.10 ou 192.168.1.0/24';
 
   @override
+  String get allowAnyway => 'Autoriser quand même';
+
+  @override
+  String lanAllowRouterConfirm(String entries, String router) {
+    return '$entries inclut votre routeur $router. N\'importe quel programme de cet ordinateur pourrait alors lui demander votre véritable IP publique, en contournant la protection. Autoriser quand même ?';
+  }
+
+  @override
+  String lanAllowSubnetConfirm(String entries) {
+    return '$entries est un sous-réseau entier. S\'il contient un routeur, ici ou sur un réseau que vous rejoindrez plus tard, n\'importe quel programme de cet ordinateur pourrait lui demander votre véritable IP publique. Autoriser quand même ?';
+  }
+
+  @override
   String get wslRestart => 'Redémarrer WSL';
 
   @override
@@ -4600,6 +4627,25 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get disconnect => 'Se déconnecter';
+
+  @override
+  String get concordDisconnecting => 'Déconnexion…';
+
+  @override
+  String get concordConnectionFailed =>
+      'Concord n’a pas pu terminer l’opération.';
+
+  @override
+  String get concordSessionEnded =>
+      'La session Concord s’est terminée de façon inattendue.';
+
+  @override
+  String get concordFixtureMode =>
+      'Données de développement simulées — aucun trafic réseau';
+
+  @override
+  String get concordManualProxyOnly =>
+      'Seules les applications dont le proxy est configuré manuellement sont prises en charge. Réimportez après avoir quitté.';
 
   @override
   String exitAddress(String address) {
@@ -4889,6 +4935,21 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get panelNeedsPairingDirect =>
       'Créez un nouveau code de connexion dans le panneau, puis ajoutez à nouveau le serveur.';
+
+  @override
+  String get panelConnectionConnected => 'Connecté';
+
+  @override
+  String get panelConnectionReconnecting => 'Reconnexion';
+
+  @override
+  String get panelConnectionDisconnected => 'Déconnecté';
+
+  @override
+  String get panelConnectionReconnect => 'Reconnecter';
+
+  @override
+  String get panelConnectionLastError => 'Dernière erreur';
 
   @override
   String panelRestoreAdded(int count) {
@@ -5196,6 +5257,9 @@ class AppLocalizationsFr extends AppLocalizations {
       'La mémoire est presque épuisée. htop, dans « Applications », montre ce qui l’utilise ; ajouter du swap aide aussi.';
 
   @override
+  String get panelActivityMonitor => 'Moniteur d’activité';
+
+  @override
   String panelLinesCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -5435,6 +5499,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get panelDesktopZoom => 'Réduire/agrandir';
+
+  @override
+  String get panelDesktopNextWindow => 'Fenêtre suivante';
+
+  @override
+  String get panelDesktopTileWindows => 'Afficher toutes les fenêtres';
 
   @override
   String get panelAppCenter => 'Centre d\'apps';
@@ -7263,6 +7333,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Affiche l’utilisation du processeur, de la mémoire et des processus dans un terminal.';
 
   @override
+  String get panelAppDescFail2ban =>
+      'Bloque les adresses qui essaient sans cesse de deviner le mot de passe SSH : par défaut, 5 échecs de connexion en 10 minutes empêchent une adresse d’accéder à SSH pendant 10 minutes. Ne surveille que SSH, pas les lignes. Si vous vous trompez vous-même trop souvent, vous êtes aussi bloqué ; attendez 10 minutes.';
+
+  @override
   String get panelAppDescClaudeCode =>
       'L’agent de programmation d’Anthropic, à utiliser dans un terminal. Une fois installé, connectez-vous au serveur en SSH et lancez claude pour vous identifier.';
 
@@ -7433,6 +7507,16 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String panelAuditByToken(String name) {
     return 'Jeton : $name';
+  }
+
+  @override
+  String panelAuditByKey(String name) {
+    return 'Clé de connexion : $name';
+  }
+
+  @override
+  String panelAuditRepeated(int count, String time) {
+    return '$count fois, dernière à $time';
   }
 
   @override
@@ -7647,6 +7731,36 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get panelAuditActionAppRestartFail =>
       'Échec du redémarrage d’une application';
+
+  @override
+  String get panelAuditActionLoginKeyAdd => 'Clé de connexion ajoutée';
+
+  @override
+  String get panelAuditActionLoginKeyExchange =>
+      'Jeton échangé contre des clés de connexion';
+
+  @override
+  String get panelAuditActionLoginKeyUpdate => 'Clé de connexion modifiée';
+
+  @override
+  String get panelAuditActionLoginKeyRevoke => 'Clé de connexion supprimée';
+
+  @override
+  String get panelAuditActionCertIssue => 'Certificat émis';
+
+  @override
+  String get panelAuditActionCertIssueFail =>
+      'Échec de l\'émission du certificat';
+
+  @override
+  String get panelAuditActionCertRenew => 'Certificat renouvelé';
+
+  @override
+  String get panelAuditActionCertRenewFail =>
+      'Échec du renouvellement du certificat';
+
+  @override
+  String get panelAuditActionTerminalOpen => 'Terminal ouvert';
 
   @override
   String get panelSettingsGeneral => 'Connexion et abonnements';
@@ -8199,6 +8313,55 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String panelQuotedName(String name) {
     return '« $name »';
+  }
+
+  @override
+  String get panelClock => 'Horloge';
+
+  @override
+  String get panelClockLocalTime => 'Heure locale';
+
+  @override
+  String get panelClockServerTime => 'Heure du serveur';
+
+  @override
+  String get panelClockBothTimes => 'Les deux heures';
+
+  @override
+  String get panelClockSystemFormat => 'Format système';
+
+  @override
+  String get panelClock12Hour => 'Format 12 heures';
+
+  @override
+  String get panelClock24Hour => 'Format 24 heures';
+
+  @override
+  String get panelClockAm => 'AM';
+
+  @override
+  String get panelClockPm => 'PM';
+
+  @override
+  String get closeAllWindows => 'Fermer toutes les fenêtres';
+
+  @override
+  String get panelTerminal => 'Terminal';
+
+  @override
+  String get panelTerminalClosed => 'La connexion du terminal est fermée';
+
+  @override
+  String panelTerminalExited(int code) {
+    return 'Le processus s’est terminé avec le code $code';
+  }
+
+  @override
+  String get panelAppOpen => 'Ouvrir';
+
+  @override
+  String panelAppOpenStartConfirm(String name) {
+    return '$name n’est pas en cours d’exécution. Le démarrer d’abord ?';
   }
 
   @override

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/link.dart';
+import 'package:fl_clash/common/protocol.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,6 +34,28 @@ void main() {
 
   test('LinkManager is a singleton', () {
     expect(LinkManager(), same(linkManager));
+  });
+
+  test('Concord receives only its own valid web profile links', () async {
+    await linkManager.initAppLinksListen(
+      received.add,
+      schemes: concordProtocolSchemes,
+    );
+    await emit('myntra://install-config?url=https://example.com/standard');
+    await emit('myntra-concord://install-config?url=file:///etc/passwd');
+    await emit('myntra-concord://panel?url=https://example.com/panel');
+    await emit(
+      'myntra-concord://install-config?url=https://example.com/concord',
+    );
+    expect(received, ['https://example.com/concord']);
+  });
+
+  test('standard edition ignores Concord links', () async {
+    await listen();
+    await emit(
+      'myntra-concord://install-config?url=https://example.com/concord',
+    );
+    expect(received, isEmpty);
   });
 
   test('an install-config link reports its url', () async {
@@ -144,6 +167,25 @@ void main() {
       '[APP] onAppLink: myntra://pair',
       '[APP] onAppLink: myntra://pair',
     ]);
+  });
+
+  test('Concord fires pairCallBack for its own pair link only', () async {
+    var pairs = 0;
+    final panels = <String>[];
+    await linkManager.initAppLinksListen(
+      received.add,
+      schemes: concordProtocolSchemes,
+      panelCallBack: panels.add,
+      pairCallBack: () => pairs++,
+    );
+
+    await emit('myntra://pair');
+    await emit('myntra-concord://pair?token=mtx_should_never_be_read');
+    await emit('myntra-concord://panel?url=https://example.com/panel');
+
+    expect(pairs, 1);
+    expect(panels, isEmpty);
+    expect(received, isEmpty);
   });
 
   test('a link with a scheme the app does not claim is ignored', () async {

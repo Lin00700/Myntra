@@ -2,12 +2,20 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show FontFeature, ImageFilter;
 
+import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/providers/panel_admin.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:timezone/data/latest_10y.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 
 const panelMenuBarHeight = 32.0;
 const _itemHeight = 24.0;
 const _edgeInset = 10.0;
+
+var _timeZonesReady = false;
 
 /// The bar across the top of the desktop, frosted over the wallpaper: menus
 /// at its start, status items at its end, clear of the window's own controls.
@@ -172,28 +180,59 @@ class _PanelMenuBarItemState extends State<PanelMenuBarItem> {
   }
 }
 
-/// The time on a 24 hour clock, kept to the minute.
-class PanelMenuBarClock extends StatefulWidget {
-  const PanelMenuBarClock({super.key});
+/// The menu-bar clock, kept to the minute. Its server time uses the time
+/// zone saved in the panel's settings, not a fixed offset of the moment.
+class PanelMenuBarClock extends ConsumerStatefulWidget {
+  const PanelMenuBarClock({super.key, required this.serverId});
+
+  final String serverId;
 
   @override
-  State<PanelMenuBarClock> createState() => _PanelMenuBarClockState();
+  ConsumerState<PanelMenuBarClock> createState() => _PanelMenuBarClockState();
 }
 
-class _PanelMenuBarClockState extends State<PanelMenuBarClock> {
+class _PanelMenuBarClockState extends ConsumerState<PanelMenuBarClock> {
   Timer? _timer;
   var _now = DateTime.now();
+  var _mode = PanelClockMode.local;
+  bool? _hour12;
 
   @override
   void initState() {
     super.initState();
     _schedule();
+    unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(PanelMenuBarClock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.serverId != widget.serverId) {
+      setState(() {
+        _mode = PanelClockMode.local;
+        _hour12 = null;
+      });
+      unawaited(_load());
+    }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _load() async {
+    final serverId = widget.serverId;
+    final mode = await preferences.getPanelClockMode(serverId);
+    final hour12 = await preferences.getPanelClockHour12(serverId);
+    if (!mounted || widget.serverId != serverId) {
+      return;
+    }
+    setState(() {
+      _mode = mode ?? PanelClockMode.local;
+      _hour12 = hour12;
+    });
   }
 
   void _schedule() {
@@ -214,13 +253,89 @@ class _PanelMenuBarClockState extends State<PanelMenuBarClock> {
     });
   }
 
+  void _pickMode(PanelClockMode mode) {
+    setState(() => _mode = mode);
+    unawaited(preferences.savePanelClockMode(widget.serverId, mode));
+  }
+
+  void _pickHour12(bool? hour12) {
+    setState(() => _hour12 = hour12);
+    unawaited(preferences.savePanelClockHour12(widget.serverId, hour12));
+  }
+
+  DateTime? _serverTime(String zoneName) {
+    if (_mode == PanelClockMode.local || zoneName.isEmpty) {
+      return null;
+    }
+    try {
+      if (!_timeZonesReady) {
+        tz_data.initializeTimeZones();
+        _timeZonesReady = true;
+      }
+      return tz.TZDateTime.now(tz.getLocation(zoneName));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _format(BuildContext context, DateTime time) {
+    final minute = time.minute.toString().padLeft(2, '0');
+    final use12 = _hour12 ?? !MediaQuery.alwaysUse24HourFormatOf(context);
+    if (!use12) {
+      return '${time.hour.toString().padLeft(2, '0')}:$minute';
+    }
+    final l = context.appLocalizations;
+    final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
+    final meridiem = time.hour < 12 ? l.panelClockAm : l.panelClockPm;
+    return '$hour:$minute $meridiem';
+  }
+
+  List<PopupMenuItem> _items(BuildContext context) {
+    final l = context.appLocalizations;
+    return [
+      for (final mode in PanelClockMode.values)
+        PopupMenuItem(
+          label: mode.label,
+          checked: mode == _mode,
+          onPressed: () => _pickMode(mode),
+        ),
+      PopupMenuItem(
+        label: l.panelClockSystemFormat,
+        checked: _hour12 == null,
+        section: const PopupMenuSection(),
+        onPressed: () => _pickHour12(null),
+      ),
+      PopupMenuItem(
+        label: l.panelClock12Hour,
+        checked: _hour12 == true,
+        onPressed: () => _pickHour12(true),
+      ),
+      PopupMenuItem(
+        label: l.panelClock24Hour,
+        checked: _hour12 == false,
+        onPressed: () => _pickHour12(false),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    String two(int value) => value.toString().padLeft(2, '0');
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+    final l = context.appLocalizations;
+    final settings = ref.watch(panelSettingsProvider(widget.serverId));
+    final serverTime = _serverTime(settings.value?.timeZone ?? '');
+    final local = _format(context, _now);
+    final text = switch (_mode) {
+      PanelClockMode.local => local,
+      PanelClockMode.server =>
+        serverTime == null ? local : _format(context, serverTime),
+      PanelClockMode.both =>
+        serverTime == null ? local : '$local · ${_format(context, serverTime)}',
+    };
+    return PanelMenuBarItem(
+      label: l.panelClock,
+      menu: () => _items(context),
       child: Text(
-        '${two(_now.hour)}:${two(_now.minute)}',
+        text,
         style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
       ),
     );

@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 /// desktop lays out its icons.
 enum PanelFunction {
   overview,
+  activity,
   lines,
   visitors,
   exits,
@@ -18,7 +19,8 @@ enum PanelFunction {
   logs,
   apps,
   settings,
-  account;
+  account,
+  terminal;
 
   static PanelFunction? ofTab(PanelDesktopTab tab) => switch (tab) {
     PanelDesktopTab.overview => overview,
@@ -41,7 +43,7 @@ enum PanelFunction {
 
   /// The management page it opens, for all but the three sections.
   PanelManagePage? get page => switch (this) {
-    overview || lines || visitors => null,
+    overview || activity || lines || visitors => null,
     exits => PanelManagePage.exits,
     rules => PanelManagePage.rules,
     reach => PanelManagePage.reach,
@@ -51,18 +53,22 @@ enum PanelFunction {
     logs => PanelManagePage.logs,
     settings => PanelManagePage.settings,
     account => PanelManagePage.account,
+    terminal => null,
   };
 
   String label(AppLocalizations appLocalizations) => switch (this) {
     overview => appLocalizations.overview,
+    activity => appLocalizations.panelActivityMonitor,
     lines => appLocalizations.panelLines,
     visitors => appLocalizations.panelVisitors,
     apps => appLocalizations.panelAppCenter,
+    terminal => appLocalizations.panelTerminal,
     _ => page!.label(appLocalizations),
   };
 
   PanelIconArt get art => switch (this) {
     overview => PanelIconArt.status,
+    activity => PanelIconArt.activity,
     lines => PanelIconArt.lines,
     visitors => PanelIconArt.visitors,
     exits => PanelIconArt.exits,
@@ -74,14 +80,17 @@ enum PanelFunction {
     apps => PanelIconArt.store,
     settings => PanelIconArt.settings,
     account => PanelIconArt.account,
+    terminal => PanelIconArt.terminal,
   };
 
   Size get windowSize => switch (this) {
     overview => const Size(880, 640),
+    activity => const Size(760, 640),
     lines || visitors => const Size(660, 600),
     attacks || logs => const Size(800, 600),
     apps => const Size(720, 620),
     settings || account => const Size(620, 580),
+    terminal => const Size(760, 520),
     _ => const Size(680, 580),
   };
 }
@@ -148,6 +157,35 @@ final class PanelSoftwareApp extends PanelDesktopApp {
   int get hashCode => Object.hash(PanelSoftwareApp, id);
 }
 
+/// One terminal session. Unlike the launcher's stable identity, [serial]
+/// lets several shells stay open beside one another.
+final class PanelTerminalApp extends PanelDesktopApp {
+  const PanelTerminalApp(this.serial, {this.command = ''});
+
+  final int serial;
+  final String command;
+
+  @override
+  String label(AppLocalizations appLocalizations) =>
+      appLocalizations.panelTerminal;
+
+  @override
+  Widget icon({required double size}) =>
+      PanelAppIcon(art: PanelIconArt.terminal, size: size);
+
+  @override
+  Size get windowSize => const Size(760, 520);
+
+  @override
+  bool operator ==(Object other) =>
+      other is PanelTerminalApp && other.serial == serial;
+
+  @override
+  int get hashCode => Object.hash(PanelTerminalApp, serial);
+}
+
+const panelTerminalLauncher = PanelFunctionApp(PanelFunction.terminal);
+
 /// The functions the dock keeps, in dock order; the rest wait on the desktop.
 const panelDockFunctions = [
   PanelFunction.overview,
@@ -160,4 +198,8 @@ const panelDockFunctions = [
 ];
 
 /// The dock's end, past the software, where macOS keeps its store and settings.
-const panelDockTrailingFunctions = [PanelFunction.apps, PanelFunction.settings];
+const panelDockTrailingFunctions = [
+  PanelFunction.apps,
+  PanelFunction.terminal,
+  PanelFunction.settings,
+];

@@ -39,12 +39,16 @@ class Window implements WindowPort {
   }
 
   Future<void> init(int version, WindowProps props) async {
-    if (!safeModeBuild) {
+    final schemes = desktopProtocolSchemes(
+      isConcord: appPath.isConcord || concordEdition,
+      safeMode: safeModeBuild,
+    );
+    if (schemes.isNotEmpty) {
       if (system.isWindows) {
-        unawaited(protocol.registerWindows(protocolSchemes));
+        unawaited(protocol.registerWindows(schemes));
       }
       if (system.isLinux) {
-        unawaited(protocol.registerLinux(protocolSchemes));
+        unawaited(protocol.registerLinux(schemes));
       }
     }
     await desktopWindow.ensureInitialized();

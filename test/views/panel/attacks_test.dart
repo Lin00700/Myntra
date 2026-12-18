@@ -327,6 +327,29 @@ void main() {
     expect(find.text(l().panelAttackLoadMore), findsNothing);
   });
 
+  testWidgets('every poll reads the loaded pages again with the summary, so '
+      'a source that moved up shows', (tester) async {
+    panels
+      ..attackSummary = _summary(sources: 60)
+      ..attackers = [for (var i = 1; i <= 60; i++) _attacker(i)];
+    await pumpAttacks(tester);
+    await scrollTo(tester, find.text(l().panelAttackLoadMore));
+    await tester.tap(find.text(l().panelAttackLoadMore));
+    await tester.pumpAndSettle();
+    int asked(int offset) =>
+        panels.calls.where((c) => c == 'attackers   50 $offset').length;
+    final (first, second) = (asked(0), asked(50));
+
+    panels
+      ..attackSummary = _summary(sources: 61)
+      ..attackers = [_attacker(200), ...panels.attackers];
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+
+    expect((asked(0), asked(50)), (first + 1, second + 1));
+    await scrollTo(tester, find.text('198.51.100.200'), up: true);
+  });
+
   testWidgets('clearing asks first, says how much goes, then empties the '
       'page', (tester) async {
     await pumpAttacks(tester);

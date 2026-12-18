@@ -60,8 +60,12 @@ class _PanelAttacksViewState extends ConsumerState<PanelAttacksView>
   bool get pollOnStart => false;
 
   @override
+  /// The list pages go with the summary: newer attacks reorder them, and an
+  /// address that moved up would otherwise show on no page loaded.
   Future<void> poll(PollGuard isCurrent) async {
-    ref.invalidate(panelAttackSummaryProvider(_id));
+    ref
+      ..invalidate(panelAttackSummaryProvider(_id))
+      ..invalidate(panelAttackersProvider);
   }
 
   void _refresh() {

@@ -84,6 +84,15 @@ holds a `rust_api` library built from the same sources.
 
 ## Flutter Development
 
+On `main`, `make concord-macos` builds a host-architecture Debug app at
+`build/macos/Build/Products/Debug/Myntra Concord Dev.app`. It embeds the pinned
+upstream Concord executable instead of MyntraCore and uses its own macOS app
+identifier, `io.github.link2theworld.myntra.concord.dev`. It does not register
+the normal app's URL schemes; use the in-app link importer.
+`make concord-macos-test` checks the bundle identity and signature and runs the app's
+loopback HTTP fixture, including a retry after Concord exits. This does not
+run release packaging or change the host proxy, TUN, or DNS settings.
+
 Use the default Flutter SDK directly:
 
 ```bash
@@ -110,6 +119,52 @@ flutter run --dart-define-from-file=env.json --dart-define=SAFE_MODE=true
 (plain run) for Zed. The build is bannered `SAFE MODE`, the tray shows the
 `status_4` bug icon with a menu of only show and exit and no traffic title, and the settings keep their values, so
 nothing has to be flipped back before a normal run. See the safe mode section of `architecture.md` for the owners that consult the flag.
+
+### Concord Edition
+
+`lib/main_concord.dart` opens the shared app on the Concord core, or the standalone preview with `--preview`. It
+builds only as a safe-mode Debug build or, on Windows and macOS, as a release; safe mode leaves the Helper, the TUN
+and the kill switch off. See Concord's Kill Switch in `architecture.md` for the rest.
+
+`.github/workflows/concord.yaml` runs `tool/concord_smoke_test.dart` against the live core on all three systems,
+builds the Windows installer, updates with it and removes it, and runs `tool/e2e/main_concord.dart` on macOS and
+Windows. That entry point takes the machine's routes, kills the Core and the Helper and blocks every other way out
+while it keeps asking from outside the proxy, so it starts only on a GitHub-hosted runner, or on a Windows Compute
+Engine or Azure VM that is deleted afterwards. Never run it on your own machine. Compute Engine cannot run WSL 2;
+an Azure Dv4 VM can. A runner cannot restart, so the VM runs it with
+`CONCORD_E2E_VM=before-restart`, restarts and runs it again with `after-restart`; `CONCORD_E2E_WSL=<distribution>`
+adds WSL probes there.
+The macOS runner's network refuses UDP, so there the test captures the physical interface with `tcpdump` and counts a
+probe that shows on it as a leak, after checking that an unblocked one does.
+
+Use the native packaging targets for a local build:
+
+- Linux: `make run-concord`.
+- Windows (`concord` flavor): run `.\tool\concord_windows.ps1 -SmokeTest` in native PowerShell,
+  then unpack the development ZIP and run `Myntra.exe`.
+- macOS (Concord Debug configuration): run `make concord-macos-test`, then open
+  `build/macos/Build/Products/Debug/Myntra Concord Dev.app`.
+
+For a UI-only fixture, use `flutter test test/main_concord_test.dart` or build the preview with
+`--dart-define=CONCORD_FIXTURES=true` in addition to the platform's normal Concord build settings.
+Fixture mode has its own in-memory profile and node names. It does not open a file picker, start Concord,
+listen on a port, or read or write application profiles. Disconnecting and reconnecting resets the fixture.
+
+Without `CONCORD_FIXTURES`, the screen imports inline YAML proxy nodes and uses the pinned upstream
+Concord executable when you select **Connect**. For local development, set `--dart-define=CONCORD_CORE=<absolute-path>`
+to your Concord executable; otherwise the app looks next to its own executable for `concord.exe` on Windows or
+`concord` on macOS and Linux.
+
+The bundled macOS executable accepts `--check-loopback` without initializing the Flutter window.
+The Windows packaging smoke test passes the bundled `concord.exe` as `CONCORD_CORE` to
+`tool/concord_smoke_test.dart`. Both check paths use local loopback fixtures; neither uses `CONCORD_FIXTURES`.
+
+In the real preview, choose **Import from link**, paste a share link such as
+`socks5://127.0.0.1:1080#Local`, confirm, then select **Connect**. The pinned Concord core
+decodes the links locally. Imports last only for the current app session; reselect the YAML
+or paste the links again after exit. The preview never changes the original YAML or opens the
+normal app's preferences or database. Only apps configured manually to use the local proxy
+send traffic through Concord.
 
 ## Code Generation
 
@@ -293,6 +348,7 @@ service implementation:
 cargo fmt --manifest-path services/helper/Cargo.toml -- --check
 cargo test --manifest-path services/helper/Cargo.toml
 cargo test --manifest-path services/helper/Cargo.toml --features windows-service
+CORE_NAME=concord cargo test --manifest-path services/helper/Cargo.toml   # the Concord edition's Helper
 ```
 
 The last command requires Windows for meaningful service coverage. Native Android lifecycle edits should at minimum

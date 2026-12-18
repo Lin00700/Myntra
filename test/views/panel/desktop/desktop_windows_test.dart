@@ -110,16 +110,16 @@ void main() {
     expect(lines.isClosing, isTrue);
   });
 
-  test('closing by kind takes only the matching windows, sheets or not', () {
+  test('closing all leaves only a window whose sheet is up', () {
     final windows = desktop();
     final lines = windows.open(_lines);
     final nginx = windows.open(_nginx)..sheetsUp = 1;
 
-    windows.closeWhere((app) => app is PanelSoftwareApp);
+    windows.closeAll();
 
-    expect(nginx.isClosing, isTrue);
-    expect(lines.isClosing, isFalse);
-    expect(windows.openApps, [_lines]);
+    expect(lines.isClosing, isTrue);
+    expect(nginx.isClosing, isFalse);
+    expect(windows.openApps, [_nginx]);
   });
 
   test('zoom fills the desktop above the dock and gives the old frame back; '
@@ -187,5 +187,114 @@ void main() {
     windows.layOut(bounds: bounds, zoomArea: zoomArea);
     windows.toggleZoom(visitors);
     expect(visitors.frame.value, const Rect.fromLTWH(298, 68, 660, 552));
+  });
+  test('a snapshot restores order, frames, zoom and minimization, leaving '
+      'software out when the server no longer installs it', () {
+    final windows = desktop();
+    final lines = windows.open(_lines);
+    final visitors = windows.open(_visitors);
+    final nginx = windows.open(_nginx);
+    final linesFrame = lines.frame.value.shift(const Offset(-40, 30));
+    final visitorsFrame = visitors.frame.value;
+    windows
+      ..move(lines, const Offset(-40, 30))
+      ..minimize(nginx)
+      ..toggleZoom(visitors);
+
+    final layout = windows.snapshot();
+    final restored = desktop();
+    restored.restore(layout, includeSoftware: (_) => true);
+
+    expect(restored.openApps, [_lines, _nginx, _visitors]);
+    expect(restored.windows[0].frame.value, linesFrame);
+    expect(restored.windows[1].isMinimized, isTrue);
+    expect(restored.windows[2].isZoomed, isTrue);
+    expect(restored.windows[2].frame.value, _zoomArea);
+    restored.toggleZoom(restored.windows[2]);
+    expect(restored.windows[2].frame.value, visitorsFrame);
+
+    final withoutSoftware = desktop();
+    withoutSoftware.restore(layout, includeSoftware: (_) => false);
+    expect(withoutSoftware.openApps, [_lines, _visitors]);
+
+    final openedFirst = desktop();
+    final overview = openedFirst.open(_overview);
+    openedFirst.restore(layout, includeSoftware: (_) => true);
+    expect(openedFirst.openApps, [_lines, _nginx, _visitors, _overview]);
+    expect(openedFirst.windows.last, overview);
+  });
+
+  test('a drag out of zoom rebuilds the desktop, which shows the grips '
+      'again', () {
+    final windows = desktop();
+    final lines = windows.open(_lines);
+    windows.toggleZoom(lines);
+    var rebuilds = 0;
+    windows.addListener(() => rebuilds++);
+
+    windows.move(lines, const Offset(10, 20));
+    expect(lines.isZoomed, isFalse);
+    expect(rebuilds, 1);
+
+    windows.move(lines, const Offset(10, 20));
+    expect(rebuilds, 1);
+  });
+
+  test('a resize never takes the edges it moves past where a drag could '
+      'bring the window back', () {
+    final windows = desktop();
+    final lines = windows.open(_lines);
+
+    windows.move(lines, const Offset(4000, 4000));
+    expect(lines.frame.value.topLeft, const Offset(1104, 704));
+    windows.resize(lines, Alignment.centerLeft, const Offset(400, 0));
+    expect(lines.frame.value.left, 1104);
+    windows.resize(lines, Alignment.topCenter, const Offset(0, 400));
+    expect(lines.frame.value.top, 704);
+
+    windows.move(lines, const Offset(-4000, 0));
+    final width = lines.frame.value.width;
+    expect(lines.frame.value.left, 96 - width);
+    windows.resize(lines, Alignment.centerRight, const Offset(-400, 0));
+    expect(lines.frame.value.right, 96);
+  });
+
+  test('a layout saved on a larger screen comes back onto this desktop', () {
+    final windows = desktop();
+    windows.restore([
+      {
+        'app': {'type': 'function', 'id': 'lines'},
+        'frame': [2400.0, 1600.0, 660.0, 600.0],
+        'zoomed': false,
+        'minimized': false,
+      },
+      {
+        'app': {'type': 'function', 'id': 'visitors'},
+        'frame': [0.0, 0.0, 3000.0, 2000.0],
+        'zoomed': true,
+        'minimized': false,
+      },
+    ], includeSoftware: (_) => true);
+
+    final [lines, visitors] = windows.windows;
+    expect(lines.frame.value, const Rect.fromLTWH(1104, 704, 660, 600));
+    expect(visitors.frame.value, _zoomArea);
+    windows.toggleZoom(visitors);
+    expect(visitors.frame.value, const Rect.fromLTWH(0, 0, 1152, 752));
+  });
+
+  test('opening a window raises a geometry callback but not a rebuild one', () {
+    final windows = desktop();
+    var rebuilds = 0;
+    var geometry = 0;
+    windows
+      ..addListener(() => rebuilds++)
+      ..onGeometryChanged = () => geometry++;
+    final lines = windows.open(_lines);
+
+    windows.move(lines, const Offset(1, 1));
+
+    expect(geometry, greaterThan(0));
+    expect(rebuilds, 1);
   });
 }

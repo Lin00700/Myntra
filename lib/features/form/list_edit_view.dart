@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/common.dart';
@@ -284,6 +286,7 @@ class ConfigListEditItem extends ConsumerWidget {
     this.subtitle,
     this.leading,
     this.enabled = true,
+    this.confirmAdded,
   });
 
   final ProviderListenable<List<String>> selector;
@@ -297,6 +300,7 @@ class ConfigListEditItem extends ConsumerWidget {
   final ConfigLabel? subtitle;
   final Widget? leading;
   final bool enabled;
+  final Future<bool> Function(List<String> added)? confirmAdded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -322,6 +326,7 @@ class ConfigListEditItem extends ConsumerWidget {
         description: description?.call(appLocalizations),
         items: value,
         itemMaxLength: itemMaxLength,
+        confirmAdded: confirmAdded,
         itemValidator: itemValidator == null
             ? null
             : (item) => itemValidator(item, appLocalizations),
@@ -355,6 +360,9 @@ class ListEditView extends ConsumerStatefulWidget {
   final int? itemMaxLength;
   final String? Function(String item)? itemValidator;
 
+  /// Asked before entries the user adds join the list; those it refuses do not.
+  final Future<bool> Function(List<String> added)? confirmAdded;
+
   const ListEditView({
     super.key,
     required this.title,
@@ -364,6 +372,7 @@ class ListEditView extends ConsumerStatefulWidget {
     this.subtitleBuilder,
     this.itemMaxLength,
     this.itemValidator,
+    this.confirmAdded,
   });
 
   @override
@@ -402,14 +411,39 @@ class _ListEditViewState extends EditViewState<ListEditView, String> {
   Object popResult(List<String> entries) => entries;
 
   @override
-  Future<String?> showEntryEditor(String? entry) {
-    return showListEntryDialog(
+  Future<String?> showEntryEditor(String? entry) async {
+    final next = await showListEntryDialog(
       context,
       entries: _entries,
       entry: entry,
       itemMaxLength: widget.itemMaxLength,
       itemValidator: widget.itemValidator,
     );
+    final confirm = widget.confirmAdded;
+    if (next == null || next == entry || confirm == null) {
+      return next;
+    }
+    return await confirm([next]) ? next : null;
+  }
+
+  Future<void> _confirmQuickEdit(
+    List<String> before,
+    List<String> after,
+    ValueChanged<List<String>> onChanged,
+  ) async {
+    final added = [
+      for (final entry in after)
+        if (!before.contains(entry)) entry,
+    ];
+    final confirm = widget.confirmAdded;
+    if (added.isEmpty || confirm == null || await confirm(added)) {
+      onChanged(after);
+      return;
+    }
+    onChanged([
+      for (final entry in after)
+        if (!added.contains(entry)) entry,
+    ]);
   }
 
   @override
@@ -423,7 +457,8 @@ class _ListEditViewState extends EditViewState<ListEditView, String> {
       items: entries,
       itemMaxLength: widget.itemMaxLength,
       itemValidator: widget.itemValidator,
-      onChanged: onChanged,
+      onChanged: (next) =>
+          unawaited(_confirmQuickEdit(entries, next, onChanged)),
     );
   }
 }

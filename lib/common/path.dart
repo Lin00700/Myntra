@@ -3,18 +3,26 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'concord_home.dart';
+
 class AppPath {
   static AppPath? _instance;
+  final Directory? _concordRoot;
   late ResolveOnce<Directory> _dataDir;
+  late ResolveOnce<Directory> _privateDir;
   late ResolveOnce<Directory?> _downloadDir;
   late ResolveOnce<Directory> _tempDir;
-  Completer<Directory> cacheDir = Completer();
+  late ResolveOnce<Directory> _cacheDir;
 
   @visibleForTesting
-  static Future<Directory> Function() supportDirectory =
+  static Future<Directory> Function() supportDirectory = _supportDirectory;
+
+  @visibleForTesting
+  static Future<Directory> Function() privateDirectory =
       getApplicationSupportDirectory;
 
   @visibleForTesting
@@ -29,22 +37,54 @@ class AppPath {
   static Future<Directory?> Function() downloadDirectory =
       getDownloadsDirectory;
 
-  AppPath._internal() {
+  AppPath._internal([this._concordRoot]) {
     _bind();
   }
 
+  static void configureConcord(Directory root) {
+    if (_instance != null) {
+      throw StateError('Configure Concord before opening application paths');
+    }
+    _instance = AppPath._internal(root);
+  }
+
+  @visibleForTesting
+  AppPath.concord(Directory root) : this._internal(root);
+
+  bool get isConcord => _concordRoot != null;
+  Future<Directory> get cacheDir => _cacheDir.value;
+
   @visibleForTesting
   Future<void> rebind() async {
-    cacheDir = Completer();
     _bind();
     await Future.wait([_dataDir.value, _downloadDir.value, _tempDir.value]);
   }
 
   void _bind() {
+    final root = _concordRoot;
+    if (root != null) {
+      _dataDir = ResolveOnce(() async {
+        await root.create(recursive: true);
+        await protectConcordHome(root);
+        return root;
+      });
+      _privateDir = _dataDir;
+      _tempDir = ResolveOnce(
+        () async =>
+            Directory(join((await _dataDir.value).path, 'tmp')).create(),
+      );
+      _downloadDir = ResolveOnce(() async => null);
+      _cacheDir = ResolveOnce(
+        () async =>
+            Directory(join((await _dataDir.value).path, 'cache')).create(),
+      );
+      return;
+    }
     _dataDir = ResolveOnce(supportDirectory);
+    _privateDir = ResolveOnce(privateDirectory);
     _downloadDir = ResolveOnce(downloadDirectory);
     _tempDir = ResolveOnce(temporaryDirectory);
-    cacheDirectory().then(cacheDir.complete);
+    _cacheDir = ResolveOnce(cacheDirectory);
   }
 
   factory AppPath() {
@@ -62,11 +102,18 @@ class AppPath {
   }
 
   String get corePath {
-    return join(executableDirPath, 'MyntraCore$executableExtension');
+    final name = isConcord ? 'concord' : 'MyntraCore';
+    return join(executableDirPath, '$name$executableExtension');
   }
 
+  /// The China-direct rule sets a Concord package ships beside its Core.
+  String get concordGeodataPath => Platform.isMacOS
+      ? join(dirname(executableDirPath), 'Resources', 'geodata')
+      : join(executableDirPath, 'geodata');
+
   String get helperPath {
-    return join(executableDirPath, '$appHelperService$executableExtension');
+    final name = isConcord ? concordHelperService : appHelperService;
+    return join(executableDirPath, '$name$executableExtension');
   }
 
   Future<String> get downloadDirPath async {
@@ -79,9 +126,13 @@ class AppPath {
     return directory.path;
   }
 
+  /// iOS ends a suspended app that holds a lock in the App Group container,
+  /// as an open SQLite database does, so there it stays in the app's own.
   Future<String> get databasePath async {
-    final mHomeDirPath = await homeDirPath;
-    return join(mHomeDirPath, 'database.sqlite');
+    final directory = system.isIOS
+        ? (await _privateDir.value).path
+        : await homeDirPath;
+    return join(directory, 'database.sqlite');
   }
 
   Future<String> get tempFilePath async {
@@ -94,13 +145,12 @@ class AppPath {
   Future<String> get updateDirPath async {
     final directory = system.isAndroid
         ? await downloadDirPath
-        : (await cacheDir.future).path;
+        : (await cacheDir).path;
     return join(directory, 'update');
   }
 
   Future<String> get lockFilePath async {
-    final homeDirPath = await appPath.homeDirPath;
-    return join(homeDirPath, 'Myntra.lock');
+    return join(await homeDirPath, 'Myntra.lock');
   }
 
   Future<String> get configFilePath async {
@@ -189,7 +239,22 @@ class AppPath {
   }
 }
 
-final appPath = AppPath();
+AppPath get appPath => AppPath();
+
+const _appGroupChannel = MethodChannel('$packageName/app_group');
+
+/// The iOS tunnel reads the profiles, their providers and the Core's files
+/// from the App Group container it shares with the app.
+Future<Directory> _supportDirectory() async {
+  if (!system.isIOS) {
+    return getApplicationSupportDirectory();
+  }
+  final path = await _appGroupChannel.invokeMethod<String>('homeDirectory');
+  if (path == null) {
+    throw StateError('The App Group container is unavailable');
+  }
+  return Directory(path);
+}
 
 String getBackupFileName() {
   return '${appName}_backup_${DateTime.now().show}.zip';

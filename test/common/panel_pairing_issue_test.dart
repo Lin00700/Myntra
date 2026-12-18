@@ -31,6 +31,14 @@ void main() {
         panelPairingIssueOf(const PanelSshException(PanelSshIssue.invalidKey)),
         PanelPairingIssue.rejected,
       );
+      expect(
+        panelPairingIssueOf(const PanelKeyRejectedException()),
+        PanelPairingIssue.rejected,
+      );
+      expect(
+        panelPairingIssueOf(const PanelKeyCannotSignException()),
+        PanelPairingIssue.rejected,
+      );
     });
 
     test('a changed host key or certificate needs pairing again', () {

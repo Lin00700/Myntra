@@ -1,5 +1,6 @@
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:io' as io show exit;
 import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
@@ -38,6 +39,11 @@ class System {
 
   bool get isAndroid => Platform.isAndroid;
 
+  bool get isIOS => Platform.isIOS;
+
+  /// The platforms that load the Core in-process and run it under a VPN.
+  bool get isMobile => isAndroid || isIOS;
+
   bool get isLinux => Platform.isLinux;
 
   bool get isTV => _isTV;
@@ -61,7 +67,7 @@ class System {
     }
   }
 
-  /// The OS major version: the API level on Android, the macOS major
+  /// The OS major version: the API level on Android, the macOS or iOS major
   /// version, 10 on Windows 10 and 11 alike, and 0 elsewhere.
   Future<int> init() async {
     if (isAndroid) {
@@ -69,7 +75,17 @@ class System {
       _isTV = info.isTelevision;
       return info.sdkInt;
     }
+    if (isIOS) {
+      return iOSMajorVersion(Platform.operatingSystemVersion);
+    }
     return rust_api.osMajorVersion();
+  }
+
+  /// Reads `Version 18.2 (Build 22C152)`, the form iOS reports.
+  @visibleForTesting
+  static int iOSMajorVersion(String operatingSystemVersion) {
+    final match = RegExp(r'(\d+)').firstMatch(operatingSystemVersion);
+    return int.tryParse(match?.group(1) ?? '') ?? 0;
   }
 
   Future<AppExitInfo?> lastExitInfo() async {
@@ -161,7 +177,12 @@ class System {
   late final bool _hasSystemd = Directory('/run/systemd/system').existsSync();
 
   bool get hasHelperService =>
-      isWindows || (isLinux && !isAppImage && _hasSystemd);
+      isWindows || hasConcordHelper || (isLinux && !isAppImage && _hasSystemd);
+
+  /// Concord has no kill switch of its own, so its TUN and block both take the
+  /// Helper, which a safe mode build never reaches.
+  bool get hasConcordHelper =>
+      appPath.isConcord && !safeModeBuild && (isWindows || isMacOS);
 
   Future<bool> checkIsAdmin() async {
     if (hasHelperService) {
@@ -326,13 +347,21 @@ class System {
   Future<bool> runCoreAsAdministrator(String flag, String prompt) async {
     if (!isWindows && !isMacOS) return true;
     if (_refusesAdminPrompt()) return false;
+    final program = appPath.isConcord ? appPath.helperPath : appPath.corePath;
     if (isWindows) {
-      final exitCode = await windows?.runasAndWait(appPath.corePath, flag);
-      return exitCode == 0;
+      return await windows?.runasAndWait(program, flag) == 0;
     }
+    return _runAsMacOSAdministrator(program, flag, prompt);
+  }
+
+  Future<bool> _runAsMacOSAdministrator(
+    String program,
+    String arguments,
+    String prompt,
+  ) async {
     final result = await runProcess('osascript', [
       '-e',
-      macOSAdminScript(appPath.corePath, flag, prompt),
+      macOSAdminScript(program, arguments, prompt),
     ]);
     return result.exitCode == 0;
   }
@@ -348,12 +377,15 @@ class System {
   }
 
   Future<AuthorizeCode> authorizeCore({required String prompt}) async {
-    if (system.isAndroid) {
+    if (system.isMobile) {
       return AuthorizeCode.unavailable;
     }
     if (_refusesAdminPrompt()) return AuthorizeCode.unavailable;
     if (system.isWindows) {
       return await windows?.registerService() ?? AuthorizeCode.error;
+    }
+    if (isMacOS && hasConcordHelper) {
+      return installMacOSConcordHelper(appPath.helperPath, prompt);
     }
     if (hasHelperService) {
       return await linux?.registerService() ?? AuthorizeCode.error;
@@ -390,15 +422,36 @@ class System {
       !corePath.startsWith('/Volumes/') &&
       !corePath.contains('/AppTranslocation/');
 
+  bool _installsFrom(String path) {
+    if (onStartupDisk(path)) return true;
+    commonPrint.log(
+      'TUN is not installed for an app run from $path',
+      logLevel: LogLevel.warning,
+    );
+    return false;
+  }
+
+  /// The Helper serves the account that installs it, so unlike the setuid Core
+  /// that account needs no admin group, only an administrator's password.
+  @visibleForTesting
+  Future<AuthorizeCode> installMacOSConcordHelper(
+    String helperPath,
+    String prompt,
+  ) async {
+    if (!_installsFrom(helperPath)) return AuthorizeCode.notInApplications;
+    return registerHelperService(() async {
+      final uid = await runProcess('id', ['-u']);
+      return _runAsMacOSAdministrator(
+        helperPath,
+        'install --owner-uid ${int.parse(uid.stdout.toString().trim())}',
+        prompt,
+      );
+    });
+  }
+
   @visibleForTesting
   Future<AuthorizeCode> installMacOSCore(String corePath, String prompt) async {
-    if (!onStartupDisk(corePath)) {
-      commonPrint.log(
-        'TUN is not installed for an app run from $corePath',
-        logLevel: LogLevel.warning,
-      );
-      return AuthorizeCode.notInApplications;
-    }
+    if (!_installsFrom(corePath)) return AuthorizeCode.notInApplications;
     if (!await _isInAdminGroup()) {
       commonPrint.log(
         'TUN needs an administrator account: only the admin group may run '
@@ -436,9 +489,13 @@ class System {
     await app?.moveTaskToBack();
   }
 
+  /// iOS has no activity to finish, so the app would stay up with its Core
+  /// closed.
   Future<void> exit() async {
     if (system.isAndroid) {
       await SystemNavigator.pop();
+    } else if (system.isIOS) {
+      io.exit(0);
     }
   }
 }

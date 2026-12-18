@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -5,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:fl_clash/common/panel.dart';
 import 'package:fl_clash/common/panel_ssh.dart';
+import 'package:fl_clash/common/panel_tunnel.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
@@ -38,7 +40,12 @@ class PanelException implements Exception {
 
   const PanelException.notPanel() : this(code: notPanelCode);
 
+  const PanelException.outdated()
+    : this(status: 404, code: 'not_found', message: _outdatedMessage);
+
   static const notPanelCode = 'not_panel';
+
+  static const _outdatedMessage = 'no such endpoint';
 
   final int status;
   final String code;
@@ -53,7 +60,7 @@ class PanelException implements Exception {
   bool get isNotApplied => status == 502 && code == 'engine';
 
   /// The panel is older than the endpoint.
-  bool get isOutdated => status == 404 && message == 'no such endpoint';
+  bool get isOutdated => status == 404 && message == _outdatedMessage;
 
   @override
   String toString() => 'PanelException(HTTP $status, $code)';
@@ -165,6 +172,7 @@ class PanelApi {
     HttpClientAdapter? adapter,
   }) : _findProxy = findProxy,
        _keyLogin = keyLogin,
+       _token = token,
        _viaToken = token.isNotEmpty,
        _sshSession = null,
        _panelAddress = null {
@@ -234,6 +242,7 @@ class PanelApi {
   }) : fingerprint = '',
        _findProxy = findProxy,
        _keyLogin = keyLogin,
+       _token = token,
        _viaToken = token.isNotEmpty,
        _panelAddress = panelAddress,
        _sshSession = sshSession {
@@ -245,6 +254,7 @@ class PanelApi {
   final String fingerprint;
   final PanelProxyResolver _findProxy;
   final PanelKeyLogin? _keyLogin;
+  final String _token;
 
   /// The token signs in until the panel refuses it, as once traded for keys.
   bool _viaToken;
@@ -265,6 +275,7 @@ class PanelApi {
 
   final PanelAddress? _panelAddress;
   final PanelSshSession? _sshSession;
+  final _appForwards = <String, PanelTunnelForward>{};
   late final Dio _dio;
   String? _rejected;
 
@@ -769,11 +780,121 @@ class PanelApi {
     }
   }
 
+  /// Pairing accounts may forward to the panel alone, so apps ride its tunnel.
+  Future<Uri> openApp(String appId) async {
+    final existing = _appForwards[appId];
+    if (existing != null && !existing.isClosed) {
+      existing.touch();
+      return existing.uri;
+    }
+    final probe = await appTunnel(appId);
+    unawaited(probe.close());
+    late final PanelTunnelForward forward;
+    forward = await PanelTunnelForward.start(
+      connect: () => appTunnel(appId),
+      onClosed: () {
+        if (identical(_appForwards[appId], forward)) {
+          _appForwards.remove(appId);
+        }
+      },
+    );
+    if (_closed) {
+      await forward.close();
+      throw StateError('the panel client is closed');
+    }
+    _appForwards[appId] = forward;
+    return forward.uri;
+  }
+
+  Future<WebSocket> appTunnel(String appId) =>
+      _socket('api/apps/${Uri.encodeComponent(appId)}/tunnel');
+
   Future<Uri> openBrowserUrl() {
     if (_sshSession case final session?) {
       return session.openBrowserForward(_panelAddress!);
     }
     return Future.value(Uri.parse(url));
+  }
+
+  /// Opens a shell through the panel's terminal WebSocket. An SSH panel first
+  /// gets its loopback forward, so the socket still reuses the one SSH login.
+  Future<WebSocket> terminal({
+    String command = '',
+    int cols = 80,
+    int rows = 24,
+  }) async {
+    // A cheap authenticated call settles whether the pairing token still works
+    // or this client has fallen back to its login key before the upgrade.
+    await _request('GET', 'api/status');
+    return _socket('api/terminal', {
+      if (command.isNotEmpty) 'command': command,
+      'cols': '$cols',
+      'rows': '$rows',
+    });
+  }
+
+  Future<WebSocket> _socket(String path, [Map<String, String>? query]) async {
+    final base = await openBrowserUrl();
+    final prefix = base.path.endsWith('/')
+        ? base.path.substring(0, base.path.length - 1)
+        : base.path;
+    final uri = base.replace(
+      scheme: base.scheme == 'https' ? 'wss' : 'ws',
+      path: '$prefix/$path',
+      queryParameters: query == null || query.isEmpty ? null : query,
+    );
+    final headers = <String, Object>{};
+    if (_viaToken) {
+      headers[HttpHeaders.authorizationHeader] = 'Bearer $_token';
+    } else if (_keyLogin case final login?) {
+      final cookie = await _keyCookie(login, write: true);
+      headers[HttpHeaders.cookieHeader] = '${PanelSession.cookieName}=$cookie';
+    }
+    HttpClient? client;
+    if (_sshSession == null) {
+      client = panelHttpClient(
+        fingerprint,
+        onRejected: (presented) => _rejected = presented,
+      )..findProxy = _findProxy;
+    }
+    try {
+      final socket = await WebSocket.connect(
+        uri.toString(),
+        headers: headers,
+        customClient: client,
+      );
+      if (client != null) {
+        unawaited(socket.done.whenComplete(client.close));
+      }
+      return socket;
+    } on WebSocketException catch (error) {
+      client?.close();
+      await _explainRefusedUpgrade(path, error);
+      rethrow;
+    } catch (_) {
+      client?.close();
+      rethrow;
+    }
+  }
+
+  /// A refused upgrade keeps only its status, so [path] is asked again as plain
+  /// HTTP for why. Mintyx v0.9.0 refused every token's upgrade with a 501.
+  Future<void> _explainRefusedUpgrade(
+    String path,
+    WebSocketException error,
+  ) async {
+    try {
+      await _request('GET', path);
+    } on PanelException catch (e) {
+      if (e.code != PanelException.notPanelCode) {
+        rethrow;
+      }
+    } on Exception {
+      return;
+    }
+    if (error.httpStatusCode == HttpStatus.notImplemented) {
+      throw const PanelException.outdated();
+    }
   }
 
   Future<PanelLogin> login(String username, String password) async {
@@ -1209,6 +1330,10 @@ class PanelApi {
   void close() {
     _closed = true;
     _dio.close(force: true);
+    for (final forward in List.of(_appForwards.values)) {
+      unawaited(forward.close());
+    }
+    _appForwards.clear();
     _sshSession?.close();
   }
 

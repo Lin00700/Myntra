@@ -4,7 +4,7 @@ import 'dart:ffi' show Abi;
 
 const releaseFilePrefix = 'Myntra';
 
-enum ReleaseLine { dev, rs }
+enum ReleaseLine { dev, rs, concord }
 
 enum ReleaseOs { windows, macos, linux, android }
 
@@ -12,10 +12,33 @@ enum ReleaseArch { amd64, arm64, armv7, universal }
 
 enum ReleaseForm { setup, portable }
 
+final _concordTag = RegExp(r'^concord-v\d+\.\d+\.\d+(-pre\.\d+(\+\d+)?)?$');
+
+bool isConcordReleaseTag(String tag) => _concordTag.hasMatch(tag);
+
+bool isConcordTestFeed(Uri uri) =>
+    uri.scheme == 'http' &&
+    uri.host == '127.0.0.1' &&
+    uri.hasPort &&
+    (uri.path.isEmpty || uri.path == '/') &&
+    uri.userInfo.isEmpty &&
+    !uri.hasQuery &&
+    !uri.hasFragment;
+
+ReleaseLine releaseLineOfTag(String tag) => isConcordReleaseTag(tag)
+    ? ReleaseLine.concord
+    : isRsReleaseVersion(releaseVersionOfTag(tag))
+    ? ReleaseLine.rs
+    : ReleaseLine.dev;
+
 /// GitHub rewrites `+` in asset names, so a rebuild tag such as
 /// `v0.9.4-rs.1+2` names its files `0.9.4-rs.1.2`.
 String releaseVersionOfTag(String tag) {
-  final version = tag.startsWith('v') ? tag.substring(1) : tag;
+  final version = switch (tag) {
+    _ when tag.startsWith('concord-v') => tag.substring('concord-v'.length),
+    _ when tag.startsWith('v') => tag.substring(1),
+    _ => tag,
+  };
   return version.replaceAll('+', '.');
 }
 
@@ -59,9 +82,10 @@ String releaseAssetName({
   required ReleaseArch arch,
   ReleaseForm? form,
   required String extension,
+  ReleaseLine line = ReleaseLine.dev,
 }) {
   final parts = [
-    releaseFilePrefix,
+    if (line == ReleaseLine.concord) 'Myntra-Concord' else releaseFilePrefix,
     _checkedVersion(version),
     os.name,
     arch.name,
@@ -70,8 +94,14 @@ String releaseAssetName({
   return '${parts.join('-')}.$extension';
 }
 
-String releaseChecksumsName(String version) {
-  return '$releaseFilePrefix-${_checkedVersion(version)}-SHA256SUMS';
+String releaseChecksumsName(
+  String version, {
+  ReleaseLine line = ReleaseLine.dev,
+}) {
+  final prefix = line == ReleaseLine.concord
+      ? 'Myntra-Concord'
+      : releaseFilePrefix;
+  return '$prefix-${_checkedVersion(version)}-SHA256SUMS';
 }
 
 typedef SelfUpdateAsset = ({
@@ -110,16 +140,21 @@ String updateAssetName(String tag, SelfUpdateAsset asset) {
     arch: asset.arch,
     form: asset.form,
     extension: asset.extension,
+    line: releaseLineOfTag(tag),
   );
 }
 
 /// False for a tag such as `nightly`, `v1.2.0-beta-1` or a stable rebuild
 /// `v1.2.0+1`, which no release file can be named after.
 bool namesReleaseFiles(String tag) =>
+    (!tag.startsWith('concord-') || isConcordReleaseTag(tag)) &&
     _version.hasMatch(releaseVersionOfTag(tag));
 
 String updateChecksumsName(String tag) {
-  return releaseChecksumsName(releaseVersionOfTag(tag));
+  return releaseChecksumsName(
+    releaseVersionOfTag(tag),
+    line: releaseLineOfTag(tag),
+  );
 }
 
 final _checksumLine = RegExp(r'^([0-9a-fA-F]{64}) [ *](.+)$');

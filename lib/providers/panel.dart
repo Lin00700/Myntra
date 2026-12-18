@@ -470,9 +470,11 @@ class PanelActions extends _$PanelActions {
     ref.invalidate(panelApiProvider(server.id));
     try {
       await preferences.clearPanelLineRegion(server.id);
+      await preferences.clearPanelClock(server.id);
+      await preferences.clearPanelWindowLayout(server.id);
     } catch (e) {
       commonPrint.log(
-        'panel line region cleanup failed: $e',
+        'panel preference cleanup failed: $e',
         logLevel: LogLevel.warning,
       );
     }

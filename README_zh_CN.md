@@ -73,8 +73,8 @@ Let's Encrypt 自动申请，到期前自动续签，不用自己准备证书文
   想让国内网站也走服务器、不暴露真实 IP，就在这台服务器的「管理」→「面板设置」里，关掉「流量规则」下的这一项。
   流量经过中转时，路上每台 Mintyx 服务器都要关。切到「国内直连」也能打开，但国内网站会看到你的真实 IP，
   电脑上的 AI Agent 访问它们时也一样。
-- **服务器显示「需要重新配对」。** 打开部署器连上这台服务器，客户端选 Myntra，再点「开始部署」。已经部署过的服务器，
-  面板的账号和线路都不会被改动，只会重新配对到 Myntra。
+- **服务器显示「需要重新配对」。** 打开部署器，用 Myntra 里显示的地址和 SSH 端口连上这台服务器，客户端选 Myntra，
+  勾上「只重新配对」，再点「开始部署」。面板的账号、线路和访客都不会被改动，只会重新配对到 Myntra。
 
 ## 功能
 
@@ -100,7 +100,9 @@ Let's Encrypt 自动申请，到期前自动续签，不用自己准备证书文
 - **按钮越少越好。** 一张状态卡加一个连接按钮、一个分流开关、一个服务器列表。粘贴分享链接就能添加服务器。
 - **在 Myntra 里管理自己的服务器。** 用 [Mintyx](https://github.com/Link2theWorld/mintyx) 部署并配对的服务器出现在
   「订阅」→「服务器」里。概览告诉你服务器是否正常、哪里要修，线路、访客、出口和分流、应用、攻击记录和日志也都在这里管，
-  不用另开浏览器。Mac 上可以改用登录钥匙和 Touch ID 登录面板；备份可以带上服务器配对，用备份密码加密。
+  不用另开浏览器。窗口够宽时，每台服务器是一张像 macOS 的桌面，各项功能和服务器上的应用各开一个窗口，活动监视器画出
+  CPU、内存、磁盘和网络的用量；服务器是 Mintyx v0.9.1 或更新的版本时，还能在桌面上开终端，点图标打开装好的软件。
+  Mac 上可以改用登录钥匙和 Touch ID 登录面板；备份可以带上服务器配对，用备份密码加密，恢复时也可以只恢复服务器。
 
 ## 防泄露是怎么做到的
 
@@ -151,10 +153,10 @@ Myntra 接手。
 开着严格模式就删了 Myntra，或者在 Windows 上没用卸载程序、直接删了文件夹（便携版只能这么删），断网拦截会留在电脑上，
 只剩局域网能用。用另一台设备下载修复工具，拷过去运行：
 
-- **Windows**：下载 [MyntraRepair-windows-amd64.exe](https://github.com/Link2theWorld/Myntra/releases/latest/download/MyntraRepair-windows-amd64.exe)
-  （ARM 电脑用 [arm64 版](https://github.com/Link2theWorld/Myntra/releases/latest/download/MyntraRepair-windows-arm64.exe)），
+- **Windows**：下载 [MyntraRepair-windows-amd64.exe](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-windows-amd64.exe)
+  （ARM 电脑用 [arm64 版](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-windows-arm64.exe)），
   双击运行，在管理员提示里点“是”。弹出“Windows 已保护你的电脑”的话，点“更多信息”→“仍要运行”。
-- **macOS**：下载 [MyntraRepair-macos.zip](https://github.com/Link2theWorld/Myntra/releases/latest/download/MyntraRepair-macos.zip)，
+- **macOS**：下载 [MyntraRepair-macos.zip](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-macos.zip)，
   解压后双击 `MyntraRepair.command`，输入开机密码。系统说打不开的话，打开“终端”，输入 `sudo sh `（末尾有空格），把
   `MyntraRepair.command` 拖进窗口，按回车，再输入开机密码。
 
@@ -168,14 +170,14 @@ Myntra 接手。
 最省事的办法是用 [Mintyx](https://github.com/Link2theWorld/mintyx) 部署，见[快速开始](#快速开始)。用 NaiveProxy 的话，
 最好在同一台机器上再开一个 Hysteria2 或 TUIC 节点承载 UDP。
 
-### 和 FlClash 等 Clash 客户端有什么不同？
+### Myntra 和其他 Clash 客户端有什么不同？
 
-Myntra 从 FlClash 分叉而来，只做一件事。没有系统代理模式，TUN 和严格路由关不掉，漏出 TUN 的流量被防火墙拦下，
-局域网默认拦截，NaiveProxy 内置。
+Myntra 专注于把流量留在隧道内。它不提供系统代理模式：TUN 和严格路由始终开启，防火墙拦截绕过隧道的流量，
+默认禁止访问局域网，并内置 NaiveProxy 支持。
 
 ## 与其他客户端有何不同
 
-| 防护维度 | Myntra | 普通 Clash / FlClash 客户端 | 常见商业 VPN |
+| 防护维度 | Myntra | 普通 Clash 客户端 | 常见商业 VPN |
 | --- | --- | --- | --- |
 | **防火墙级断网保护** | Windows WFP / macOS pf，核心崩溃或开机前仍生效 | 通常仅靠 TUN 路由，程序绑物理网卡可绕过 | 随厂商实现不一 |
 | **NaiveProxy（Chromium 栈）** | 内置 `cronet-go`（HTTP/2 &amp; QUIC） | 通常不内置 | 极少支持 |
@@ -210,6 +212,8 @@ Windows 优先用安装包，便携版少了哪些保护见[局限](#局限)。�
 
 - **macOS：** 打开 dmg，把 Myntra 拖进「应用程序」，再从「应用程序」里打开。直接在 dmg 里打开的话，断网保护不会生效。
 - **Windows：** 安装包没有微软的代码签名，系统可能提示「Windows 已保护你的电脑」。点「更多信息」，再点「仍要运行」。
+- **iOS：** 不提供安装包，App Store 只允许机构上架 VPN 应用。要在 iPhone 或 iPad 上用，需要一台 Mac 和付费的 Apple
+  开发者账号，自己构建、签名，步骤见 [ios/README_zh_CN.md](ios/README_zh_CN.md)。iOS 版没有断网保护，见[局限](#局限)。
 
 ## 从源码构建
 
@@ -227,6 +231,9 @@ dart tool/package.dart --targets=zip      # 只出 Windows 便携版，不需要
 产物在 `dist/` 目录。Go 核心、NaiveProxy 库和 Rust Helper 会在 Flutter 构建时一起编译。Windows 安装包需要
 [Inno Setup](https://jrsoftware.org/isinfo.php) 6；macOS 需要 Xcode 和 Node.js。
 
+iOS 版不提供下载：App Store 只允许机构上架 VPN 应用。[ios/README_zh_CN.md](ios/README_zh_CN.md) 说明了怎样自己构建
+iOS 版，并用自己的 Apple 开发者账号签名。
+
 ## 局限
 
 - 安装防火墙规则需要管理员权限，拥有同样权限的进程也能删掉它们。请用普通用户身份运行 Agent 和不可信的工具。
@@ -240,6 +247,8 @@ dart tool/package.dart --targets=zip      # 只出 Windows 便携版，不需要
   Helper 服务就会改用便携版目录里的那一份。即便装在 Program Files，这道检查也只认得发指令的是哪个程序，认不出程序里
   跑的是谁的代码，所以以你的身份运行的程序仍然可以把自己的代码放进 Myntra 里运行，再从那里指挥拥有管理员权限的核心。
   macOS 上不管装在哪里，这道检查都挡不住以你的身份运行的程序。
+- iOS 不给应用防火墙，所以 iOS 版没有断网保护和严格模式：连接时流量走隧道，断开时直连。其他不同之处见
+  [iOS 版的说明](ios/README_zh_CN.md#ios-版的不同之处)。
 - 国内直连模式下，中国大陆的目标会看到你的真实 IP，这是这个模式本来的设计。介意的话请用全局模式。
 - 不开严格模式时，断开连接、退出，或者没开自动连接时启动 Myntra，流量都会直接连出，直到下次重启，而且不需要
   管理员授权。能点 Myntra 自己按钮的程序也能这么做。
@@ -266,7 +275,8 @@ dart tool/package.dart --targets=zip      # 只出 Windows 便携版，不需要
 
 ## 致谢
 
-Myntra fork 自 [FlClash](https://github.com/chen08209/FlClash)，内核是 [mihomo](https://github.com/MetaCubeX/mihomo)。
+感谢 [FlClash](https://github.com/chen08209/FlClash) 贡献者提供以 GPL-3.0 发布的原始代码，
+以及 [mihomo](https://github.com/MetaCubeX/mihomo) 提供代理内核。
 NaiveProxy 支持来自 [NaiveProxy](https://github.com/klzgrad/naiveproxy) 和
 [cronet-go](https://github.com/SagerNet/cronet-go)。
 

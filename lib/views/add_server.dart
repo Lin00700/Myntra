@@ -141,17 +141,7 @@ class _AddServerFormState extends ConsumerState<AddServerForm> {
         if (!existing.contains(url)) url,
     ];
     Navigator.of(context).pop();
-    if (lines.shareLinks.isNotEmpty) {
-      await profilesAction.addShareLinks(lines.shareLinks);
-    }
-    switch (urls) {
-      case []:
-        break;
-      case [final single]:
-        await profilesAction.addProfileFromLink(single, navigate: false);
-      default:
-        await profilesAction.addProfilesFromLinks(urls, navigate: false);
-    }
+    await profilesAction.addServerSubmission(lines.shareLinks, urls);
   }
 
   String? _summary(AppLocalizations appLocalizations) {

@@ -100,7 +100,10 @@ String writeManifest(String directory, List<ManifestEntry> entries) {
       'one manifest holds one line and version, these artifacts have $lines',
     );
   }
-  final checksums = releaseChecksumsName(lines.single.$2);
+  final checksums = releaseChecksumsName(
+    lines.single.$2,
+    line: lines.single.$1,
+  );
   final sorted = [...entries]..sort((a, b) => a.name.compareTo(b.name));
   File(p.join(directory, checksums)).writeAsStringSync(checksumsText(sorted));
   File(p.join(directory, manifestName)).writeAsStringSync(
@@ -118,6 +121,14 @@ String releaseVersionIn(String directory) {
     throw PackageError('$directory holds versions $versions, not one');
   }
   return versions.single;
+}
+
+ReleaseLine releaseLineIn(String directory) {
+  final lines = {for (final entry in readManifest(directory)) entry.line};
+  if (lines.length != 1) {
+    throw PackageError('$directory holds editions $lines, not one');
+  }
+  return lines.single;
 }
 
 List<ManifestEntry> readManifest(String directory) {

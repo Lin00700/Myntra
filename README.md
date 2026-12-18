@@ -85,8 +85,9 @@ automatically**. Tap the banner that appears once a line is made to use it on th
   revealing your real IP, open that server's **Manage › Panel settings** and turn it off under **Traffic rules**; if
   traffic passes through a relay, turn it off on every Mintyx server along the way. **China direct** opens them too,
   but those sites then see your real IP, including when an AI agent on this computer visits them.
-- **A server reads Needs pairing again.** Open the deployer, connect to that server, leave the client on Myntra and
-  click **Deploy**. An already deployed panel keeps its accounts and lines; it is only paired with Myntra again.
+- **A server reads Needs pairing again.** Open the deployer, connect to that server with the address and SSH port
+  Myntra shows, leave the client on Myntra, tick **Re-pair only** and click **Deploy**. The panel keeps its accounts,
+  lines and visitors; it is only paired with Myntra again.
 
 ## Features
 
@@ -120,8 +121,12 @@ automatically**. Tap the banner that appears once a line is made to use it on th
   server by pasting a share link.
 - **Your own servers, managed in Myntra.** Servers deployed and paired with [Mintyx](https://github.com/Link2theWorld/mintyx)
   appear in Profiles › Servers. The overview says whether a server is fine and what needs fixing, and its lines,
-  visitors, exits and routing, apps, attack records and logs are managed there too, with no browser. On a Mac, sign
-  in to panels with a login key and Touch ID; backups can carry the server pairings, sealed with a backup password.
+  visitors, exits and routing, apps, attack records and logs are managed there too, with no browser. On a wide
+  window each server is a desktop like macOS, where each function and each of the server's apps opens in its own
+  window and Activity Monitor charts CPU, memory, disk and network use; on Mintyx v0.9.1 or later the desktop also
+  opens terminals and starts installed software from its icon. On a Mac, sign in to panels with a login key and
+  Touch ID; backups can carry the server pairings, sealed with a backup password, and a restore can bring back the
+  servers alone.
 
 ## How the leak protection works
 
@@ -139,7 +144,7 @@ and the core's own connections, to your server and the few listed under [Limitat
 
 ## How Myntra compares
 
-| Capability | Myntra | Standard Clash / FlClash clients | Typical commercial VPN |
+| Capability | Myntra | Standard Clash clients | Typical commercial VPN |
 | --- | --- | --- | --- |
 | **Bypass-proof firewall kill switch** | OS-level WFP (Windows) &amp; pf (macOS), survives core crash &amp; boot | Usually TUN routing only; apps can bind physical NIC | App-managed, varies by vendor |
 | **NaiveProxy (Chromium stack)** | Built-in via `cronet-go` (HTTP/2 &amp; QUIC) | Usually not built in | Rarely supported |
@@ -187,11 +192,11 @@ Removing Myntra with strict mode on, or on Windows without its uninstaller (the 
 leaves its block in place, so nothing but the LAN gets through. Download the repair tool on another device and run it
 on this one:
 
-- **Windows**: download [MyntraRepair-windows-amd64.exe](https://github.com/Link2theWorld/Myntra/releases/latest/download/MyntraRepair-windows-amd64.exe)
-  ([arm64](https://github.com/Link2theWorld/Myntra/releases/latest/download/MyntraRepair-windows-arm64.exe) on an ARM
+- **Windows**: download [MyntraRepair-windows-amd64.exe](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-windows-amd64.exe)
+  ([arm64](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-windows-arm64.exe) on an ARM
   PC), run it and choose Yes at the administrator prompt. If "Windows protected your PC" appears, choose More info,
   then Run anyway.
-- **macOS**: download [MyntraRepair-macos.zip](https://github.com/Link2theWorld/Myntra/releases/latest/download/MyntraRepair-macos.zip),
+- **macOS**: download [MyntraRepair-macos.zip](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-macos.zip),
   unzip it, double-click `MyntraRepair.command` and enter your login password. If macOS will not open it, open
   Terminal, type `sudo sh ` with a trailing space, drag `MyntraRepair.command` into the window, press Return and enter
   your password.
@@ -208,10 +213,10 @@ switch does. It brings no servers, so you need one of your own. The easiest way 
 [Mintyx](https://github.com/Link2theWorld/mintyx), as [Quick start](#quick-start) shows. For NaiveProxy, add a
 Hysteria2 or TUIC node on the same host to carry UDP.
 
-### How is it different from FlClash or other Clash clients?
+### How is Myntra different from other Clash clients?
 
-Myntra is a fork of FlClash cut down to one job. There is no system-proxy mode, TUN and strict route cannot be turned
-off, the firewall blocks what escapes the TUN, the LAN is blocked by default, and NaiveProxy is built in.
+Myntra is built to keep traffic inside the tunnel. It has no system-proxy mode: TUN and strict routing stay on, the
+firewall blocks traffic that escapes the tunnel, and LAN access is blocked by default. NaiveProxy is built in.
 
 ## Prohibited use
 
@@ -245,6 +250,9 @@ carries a `SHA256SUMS` file and its signature.
   cannot turn on the kill switch.
 - **Windows:** the installer has no Microsoft code signature, so Windows may say "Windows protected your PC". Click
   **More info**, then **Run anyway**.
+- **iOS:** there is no download, because the App Store lists VPN apps only from organizations. To use Myntra on an
+  iPhone or iPad, build and sign it yourself with a Mac and a paid Apple developer account, as
+  [ios/README.md](ios/README.md) explains. The iOS app has no kill switch; see [Limitations](#limitations).
 
 ## Build from source
 
@@ -261,6 +269,9 @@ dart tool/package.dart --targets=zip      # Windows portable zip only, no Inno S
 
 Packages land in `dist/`. The Go core, the NaiveProxy library and the Rust helper are compiled as part of the Flutter
 build. The Windows installer needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6; macOS needs Xcode and Node.js.
+
+There is no iOS download: the App Store lists VPN apps only from organizations. [ios/README.md](ios/README.md) explains
+how to build the iOS app and sign it with your own Apple developer account.
 
 ## Limitations
 
@@ -281,6 +292,9 @@ build. The Windows installer needs [Inno Setup](https://jrsoftware.org/isinfo.ph
   Program Files, the check sees which program is asking, not what code runs inside it, so a program running as you can
   still run its own code inside Myntra and command the core, which has administrator rights, from there. On macOS no
   install location makes the check hold against a program running as you.
+- iOS gives apps no firewall, so the iOS app has no kill switch and no strict mode: traffic goes through the tunnel
+  while connected and straight out while disconnected. [The iOS notes](ios/README.md#how-ios-differs) list the other
+  differences.
 - In China direct mode, mainland-China destinations see your real IP by design. Use Global mode when that matters.
 - Without strict mode, disconnecting, quitting, or starting Myntra without auto-connect lets traffic out directly until
   the next restart, with no administrator prompt. A program that can click Myntra's own buttons can do the same.
@@ -308,11 +322,12 @@ build. The Windows installer needs [Inno Setup](https://jrsoftware.org/isinfo.ph
   `sudo rm -rf "/Library/Application Support/Myntra/Core"`. If the app is already gone and the machine is offline,
   the repair tool in the FAQ does all of this on either system.
 
-## Credits
+## Acknowledgements
 
-Myntra is a fork of [FlClash](https://github.com/chen08209/FlClash) and runs the
-[mihomo](https://github.com/MetaCubeX/mihomo) core. NaiveProxy support comes from
-[NaiveProxy](https://github.com/klzgrad/naiveproxy) and [cronet-go](https://github.com/SagerNet/cronet-go).
+Thanks to the [FlClash](https://github.com/chen08209/FlClash) contributors for the original GPL-3.0 code and to
+[mihomo](https://github.com/MetaCubeX/mihomo) for the proxy core.
+NaiveProxy support comes from [NaiveProxy](https://github.com/klzgrad/naiveproxy) and
+[cronet-go](https://github.com/SagerNet/cronet-go).
 
 ## License
 

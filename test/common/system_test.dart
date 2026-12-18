@@ -574,6 +574,17 @@ void main() {
     );
   });
 
+  test('the Concord Helper is not installed from a disk image', () async {
+    expect(
+      await system.installMacOSConcordHelper(
+        '/Volumes/Myntra/Myntra.app/Contents/MacOS/MyntraConcordHelper',
+        'prompt',
+      ),
+      AuthorizeCode.notInApplications,
+    );
+    expect(processes.ran('osascript'), isFalse);
+  });
+
   group('installMacOSCore', () {
     const bundled = '/Applications/Myntra.app/Contents/MacOS/MyntraCore';
 
@@ -658,6 +669,11 @@ void main() {
       );
       expect(processes.runs, isEmpty);
     });
+  });
+
+  test('iOSMajorVersion reads the major version iOS reports', () {
+    expect(System.iOSMajorVersion('Version 18.2 (Build 22C152)'), 18);
+    expect(System.iOSMajorVersion('unknown'), 0);
   });
 
   group('Windows installArguments', () {

@@ -2127,6 +2127,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoreAllData => 'Restore all data';
 
   @override
+  String get restoreOnlyServers => 'Restore servers only';
+
+  @override
+  String get restoreNoServers => 'This backup has no servers';
+
+  @override
   String get backupPanelPairings => 'Include server pairings';
 
   @override
@@ -2755,6 +2761,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hideIp => 'Hide IP';
+
+  @override
+  String get unsupportedByConcordCore => 'Not supported by Concord core';
 
   @override
   String get editorUnavailable => 'Editor unavailable';
@@ -4353,7 +4362,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guardExposedDesc =>
-      'The kill switch isn\'t working. Traffic may bypass the tunnel.';
+      'The kill switch isn\'t working. Traffic may bypass the tunnel. Programs can see your real IP.';
+
+  @override
+  String get localProxyUnprotectedDesc =>
+      'No kill switch here: only programs set to use this proxy go through the server. Everything else connects directly and shows your real IP.';
 
   @override
   String get guardOffDesc =>
@@ -4517,6 +4530,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enter a local network address or subnet, such as 192.168.1.10 or 192.168.1.0/24';
 
   @override
+  String get allowAnyway => 'Allow anyway';
+
+  @override
+  String lanAllowRouterConfirm(String entries, String router) {
+    return '$entries includes your router $router. Any program on this computer could then ask the router for your real public IP, outside the protection. Allow it anyway?';
+  }
+
+  @override
+  String lanAllowSubnetConfirm(String entries) {
+    return '$entries is a whole subnet. If it holds a router, here or on a network you join later, any program on this computer could ask that router for your real public IP. Allow it anyway?';
+  }
+
+  @override
   String get wslRestart => 'Restart WSL';
 
   @override
@@ -4546,6 +4572,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get disconnect => 'Disconnect';
+
+  @override
+  String get concordDisconnecting => 'Disconnecting…';
+
+  @override
+  String get concordConnectionFailed =>
+      'Concord could not complete the operation.';
+
+  @override
+  String get concordSessionEnded => 'The Concord session ended unexpectedly.';
+
+  @override
+  String get concordFixtureMode =>
+      'Synthetic development data — no network traffic';
+
+  @override
+  String get concordManualProxyOnly =>
+      'Only apps configured to use the proxy manually are supported. Import again after quitting.';
 
   @override
   String exitAddress(String address) {
@@ -4833,6 +4877,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get panelNeedsPairingDirect =>
       'Create a new connection code in the panel, then add the server again.';
+
+  @override
+  String get panelConnectionConnected => 'Connected';
+
+  @override
+  String get panelConnectionReconnecting => 'Reconnecting';
+
+  @override
+  String get panelConnectionDisconnected => 'Disconnected';
+
+  @override
+  String get panelConnectionReconnect => 'Reconnect';
+
+  @override
+  String get panelConnectionLastError => 'Last error';
 
   @override
   String panelRestoreAdded(int count) {
@@ -5138,6 +5197,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Memory is almost used up. htop from “Apps” shows what is using it; adding swap also helps.';
 
   @override
+  String get panelActivityMonitor => 'Activity Monitor';
+
+  @override
   String panelLinesCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -5375,6 +5437,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get panelDesktopZoom => 'Zoom';
+
+  @override
+  String get panelDesktopNextWindow => 'Next Window';
+
+  @override
+  String get panelDesktopTileWindows => 'Show All Windows';
 
   @override
   String get panelAppCenter => 'App Center';
@@ -7195,6 +7263,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Shows CPU, memory and process usage in a terminal.';
 
   @override
+  String get panelAppDescFail2ban =>
+      'Shuts out addresses that keep guessing SSH passwords: by default, 5 failed logins within 10 minutes keep an address off SSH for 10 minutes. It watches SSH only, not the lines. Get your own password wrong too often and you are shut out as well; wait 10 minutes.';
+
+  @override
   String get panelAppDescClaudeCode =>
       'Anthropic\'s coding agent for the terminal. Once installed, connect to the server over SSH and run claude to sign in.';
 
@@ -7364,6 +7436,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String panelAuditByToken(String name) {
     return 'Token: $name';
+  }
+
+  @override
+  String panelAuditByKey(String name) {
+    return 'Login key: $name';
+  }
+
+  @override
+  String panelAuditRepeated(int count, String time) {
+    return '$count times, last at $time';
   }
 
   @override
@@ -7566,6 +7648,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get panelAuditActionAppRestartFail => 'App restart failed';
+
+  @override
+  String get panelAuditActionLoginKeyAdd => 'Added a login key';
+
+  @override
+  String get panelAuditActionLoginKeyExchange =>
+      'Traded a token for login keys';
+
+  @override
+  String get panelAuditActionLoginKeyUpdate => 'Changed a login key';
+
+  @override
+  String get panelAuditActionLoginKeyRevoke => 'Removed a login key';
+
+  @override
+  String get panelAuditActionCertIssue => 'Issued a certificate';
+
+  @override
+  String get panelAuditActionCertIssueFail => 'Certificate issue failed';
+
+  @override
+  String get panelAuditActionCertRenew => 'Renewed a certificate';
+
+  @override
+  String get panelAuditActionCertRenewFail => 'Certificate renewal failed';
+
+  @override
+  String get panelAuditActionTerminalOpen => 'Opened a terminal';
 
   @override
   String get panelSettingsGeneral => 'Connection & subscriptions';
@@ -8110,6 +8220,55 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String panelQuotedName(String name) {
     return '“$name”';
+  }
+
+  @override
+  String get panelClock => 'Clock';
+
+  @override
+  String get panelClockLocalTime => 'Local time';
+
+  @override
+  String get panelClockServerTime => 'Server time';
+
+  @override
+  String get panelClockBothTimes => 'Both times';
+
+  @override
+  String get panelClockSystemFormat => 'System format';
+
+  @override
+  String get panelClock12Hour => '12-hour clock';
+
+  @override
+  String get panelClock24Hour => '24-hour clock';
+
+  @override
+  String get panelClockAm => 'AM';
+
+  @override
+  String get panelClockPm => 'PM';
+
+  @override
+  String get closeAllWindows => 'Close All Windows';
+
+  @override
+  String get panelTerminal => 'Terminal';
+
+  @override
+  String get panelTerminalClosed => 'Terminal connection closed';
+
+  @override
+  String panelTerminalExited(int code) {
+    return 'Process exited with code $code';
+  }
+
+  @override
+  String get panelAppOpen => 'Open';
+
+  @override
+  String panelAppOpenStartConfirm(String name) {
+    return '$name is not running. Start it first?';
   }
 
   @override

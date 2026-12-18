@@ -527,7 +527,9 @@ abstract class PanelAttackReport with _$PanelAttackReport {
       _$PanelAttackReportFromJson(json);
 }
 
-/// [actor] is "" for the panel's admin and `token:NAME` for an API token.
+/// [actor] is "" for the panel's admin, `key:NAME` for a login key's session
+/// and `token:NAME` for an API token. The panel keeps identical entries within
+/// an hour as one: [count] times, the first [at] and the last [lastAt].
 @freezed
 abstract class PanelAuditEntry with _$PanelAuditEntry {
   const factory PanelAuditEntry({
@@ -538,6 +540,8 @@ abstract class PanelAuditEntry with _$PanelAuditEntry {
     @Default('') String detail,
     @Default('') String remoteIp,
     @Default('') String actor,
+    @Default(1) int count,
+    DateTime? lastAt,
   }) = _PanelAuditEntry;
 
   factory PanelAuditEntry.fromJson(Map<String, Object?> json) =>
@@ -575,6 +579,20 @@ abstract class PanelConnectionPolicy with _$PanelConnectionPolicy {
 
 const panelAppActions = ['install', 'remove', 'start', 'stop', 'restart'];
 
+/// How the panel says an installed app can be used: `cli` runs [command] in
+/// a terminal and `web` forwards [port] to a browser.
+@freezed
+abstract class PanelAppOpen with _$PanelAppOpen {
+  const factory PanelAppOpen({
+    @Default('') String kind,
+    @Default('') String command,
+    @Default(0) int port,
+  }) = _PanelAppOpen;
+
+  factory PanelAppOpen.fromJson(Map<String, Object?> json) =>
+      _$PanelAppOpenFromJson(json);
+}
+
 /// [status] is `running`, `stopped`, `failed`, or "" for a tool or an app
 /// that is not installed.
 @freezed
@@ -582,6 +600,7 @@ abstract class PanelApp with _$PanelApp {
   const factory PanelApp({
     required String id,
     @Default('') String category,
+    PanelAppOpen? open,
     @Default([]) List<int> ports,
     @Default(false) bool service,
     @Default(false) bool installed,

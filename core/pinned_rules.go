@@ -44,12 +44,13 @@ func currentPins() []string {
 	return nil
 }
 
-// The pins decide after the LAN and China-direct rules and before the UDP
-// carrier and the final MATCH, the last two of lockdownRules.
+// The safeguarded set decides after the LAN rules and the pins after it and
+// the China-direct set, before the UDP carrier and the final MATCH, the last
+// two of lockdownRules.
 func routedRules(r routing, pinned []string) []string {
 	rules := lockdownRules(r)
 	tail := len(rules) - 2
-	return slices.Concat(rules[:tail], pinned, rules[tail:])
+	return slices.Concat(rules[:tail], safeguardRuleLines(), pinned, rules[tail:])
 }
 
 type pinTargets struct {

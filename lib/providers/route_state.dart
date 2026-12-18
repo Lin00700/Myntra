@@ -181,17 +181,23 @@ class RouteTracker extends _$RouteTracker {
         _dropSync();
       }
     });
-    return RouteState(proxied: safeMode && _hostProxied);
+    return RouteState(proxied: _isConcord || safeMode && _hostProxied);
   }
+
+  /// Concord answers no probe without a route, so none goes to DIRECT instead.
+  bool get _isConcord => ref.read(coreHandlerProvider).isConcord;
 
   /// Followed only in safe mode, where the Core never starts its listeners.
   bool get _hostProxied =>
-      ref.read(isStartProvider) && !ref.read(suspendProvider);
+      _isConcord || ref.read(isStartProvider) && !ref.read(suspendProvider);
 
   bool get _ready =>
       _watchers > 0 &&
       ref.read(appVisibleProvider) &&
       ref.read(initProvider) &&
+      _canWatchRoute;
+
+  bool get _canWatchRoute =>
       ref.read(coreStatusProvider) == CoreStatus.connected;
 
   void attach() {
@@ -217,7 +223,9 @@ class RouteTracker extends _$RouteTracker {
     state = state.copyWith(
       coreEpoch: snapshot.coreEpoch,
       routeVersion: snapshot.routeVersion,
-      proxied: ref.read(safeModeProvider) ? null : snapshot.running,
+      proxied: _isConcord || ref.read(safeModeProvider)
+          ? null
+          : snapshot.running,
       hostEpoch: state.synced ? state.hostEpoch : state.hostEpoch + 1,
       synced: true,
       live: true,
@@ -313,7 +321,7 @@ class RouteTracker extends _$RouteTracker {
         state = state.copyWith(live: false);
       }
     });
-    if (ref.read(coreStatusProvider) != CoreStatus.connected) {
+    if (!_canWatchRoute) {
       return;
     }
     unawaited(

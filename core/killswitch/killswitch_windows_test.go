@@ -79,6 +79,20 @@ func ids(rules []*wf.Rule) []wf.RuleID {
 	return out
 }
 
+func TestConcordsBlockIsToldApart(t *testing.T) {
+	session := &fakeSession{t: t}
+	if err := swap(session, ruleSet()); err != nil {
+		t.Fatal(err)
+	}
+	if set, err := setByConcord(session); set || err != nil {
+		t.Fatalf("own rules read as Concord's: %v %v", set, err)
+	}
+	session.rules = append(session.rules, &wf.Rule{Sublayer: sublayerID, Name: concordRule})
+	if set, err := setByConcord(session); !set || err != nil {
+		t.Fatalf("Concord's rules not recognized: %v %v", set, err)
+	}
+}
+
 func TestSwapNeverLeavesTheMachineWithoutABlock(t *testing.T) {
 	session := &fakeSession{t: t}
 	if err := swap(session, ruleSet("192.168.1.10/32")); err != nil {

@@ -45,6 +45,7 @@ class PanelWindowView extends StatefulWidget {
     required this.title,
     required this.pageBuilder,
     required this.dockTargetOf,
+    required this.desktopPoint,
   });
 
   final PanelWindow window;
@@ -62,6 +63,10 @@ class PanelWindowView extends StatefulWidget {
   /// Where on the desktop the window shrinks into as it minimizes.
   final Rect? Function() dockTargetOf;
 
+  /// Converts a pointer's global position to the desktop layer the frame's
+  /// coordinates live in.
+  final Offset Function(Offset global) desktopPoint;
+
   @override
   State<PanelWindowView> createState() => _PanelWindowViewState();
 }
@@ -72,6 +77,7 @@ class _PanelWindowViewState extends State<PanelWindowView>
   var _leaving = _Leaving.none;
   Rect? _dockTarget;
   var _travelled = 0.0;
+  Offset? _pointer;
   Duration? _pressedAt;
   Duration? _lastClick;
 
@@ -106,7 +112,8 @@ class _PanelWindowViewState extends State<PanelWindowView>
       _dockTarget = widget.dockTargetOf();
     }
     _leaving = leaving;
-    if (scaled == Duration.zero) {
+    // A window restored minimized is already there and must still go offstage.
+    if (scaled == Duration.zero || _presence.value == target) {
       _presence.value = target;
       _onPresence(_presence.status);
       return;
@@ -171,22 +178,33 @@ class _PanelWindowViewState extends State<PanelWindowView>
 
   void _onDragStart(DragStartDetails details) {
     _travelled = 0;
+    _pointer = details.globalPosition;
     _pressedAt = details.sourceTimeStamp;
     _focus();
   }
 
   void _onDragUpdate(DragUpdateDetails details) {
     _travelled += details.delta.distance;
+    _pointer = details.globalPosition;
     widget.windows.move(_window, details.delta);
+    widget.windows.previewSnap(widget.desktopPoint(details.globalPosition));
   }
 
   /// A click on the title strip that went nowhere counts toward a double
   /// click, which zooms the window as macOS does.
   void _onDragEnd(DragEndDetails details) {
+    final pointer = _pointer;
+    _pointer = null;
     if (_travelled > kTouchSlop) {
+      if (pointer != null) {
+        widget.windows.dropSnap(_window, widget.desktopPoint(pointer));
+      } else {
+        widget.windows.cancelSnap();
+      }
       _lastClick = null;
       return;
     }
+    widget.windows.cancelSnap();
     final now = _pressedAt;
     final last = _lastClick;
     if (now != null && last != null && now - last <= kDoubleTapTimeout) {
@@ -263,6 +281,7 @@ class _PanelWindowViewState extends State<PanelWindowView>
                 child: _WindowContent(
                   key: ValueKey(widget.serverId),
                   window: _window,
+                  focused: widget.focused,
                   pageBuilder: widget.pageBuilder,
                 ),
               ),
@@ -419,10 +438,12 @@ class _WindowContent extends StatefulWidget {
   const _WindowContent({
     super.key,
     required this.window,
+    required this.focused,
     required this.pageBuilder,
   });
 
   final PanelWindow window;
+  final bool focused;
   final WidgetBuilder pageBuilder;
 
   @override
@@ -432,11 +453,23 @@ class _WindowContent extends StatefulWidget {
 class _WindowContentState extends State<_WindowContent> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final _sheets = _SheetObserver(widget.window);
+  final _scope = FocusScopeNode(debugLabel: 'panel window');
 
   @override
   void initState() {
     super.initState();
     widget.window.attachNavigator(_navigatorKey);
+    if (widget.focused) {
+      _takeKeys();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_WindowContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focused && !oldWidget.focused) {
+      _takeKeys();
+    }
   }
 
   @override
@@ -444,7 +477,16 @@ class _WindowContentState extends State<_WindowContent> {
     widget.window
       ..detachNavigator(_navigatorKey)
       ..sheetsUp = 0;
+    _scope.dispose();
     super.dispose();
+  }
+
+  void _takeKeys() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.focused && !_scope.hasFocus) {
+        _scope.requestFocus();
+      }
+    });
   }
 
   Route<void> _firstRoute() => PageRouteBuilder<void>(
@@ -462,6 +504,7 @@ class _WindowContentState extends State<_WindowContent> {
       builder: (context, constraints) {
         final size = constraints.biggest;
         return FocusScope(
+          node: _scope,
           child: PanelInWindow(
             child: ViewScope(
               size: size,

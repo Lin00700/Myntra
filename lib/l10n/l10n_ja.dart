@@ -2028,6 +2028,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get restoreAllData => 'すべてのデータを復元';
 
   @override
+  String get restoreOnlyServers => 'サーバーのみ復元';
+
+  @override
+  String get restoreNoServers => 'このバックアップにはサーバーがありません';
+
+  @override
   String get backupPanelPairings => 'サーバーのペアリングを含める';
 
   @override
@@ -2634,6 +2640,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get hideIp => 'IP を隠す';
+
+  @override
+  String get unsupportedByConcordCore => 'Concord コアではサポートされていません';
 
   @override
   String get editorUnavailable => 'エディターを利用できません';
@@ -4147,7 +4156,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get guardBlockedDesc => 'トンネルの準備ができていないため、すべての通信を止めています。';
 
   @override
-  String get guardExposedDesc => 'キルスイッチが動作していません。通信がトンネルを迂回するおそれがあります。';
+  String get guardExposedDesc =>
+      'キルスイッチが動作していません。通信がトンネルを迂回するおそれがあります。実際の IP が見えてしまいます。';
+
+  @override
+  String get localProxyUnprotectedDesc =>
+      'ここではキルスイッチが働きません。このプロキシを使うよう設定したプログラムだけがサーバーを経由し、それ以外は直接接続して実際の IP を明かします。';
 
   @override
   String get guardOffDesc => '接続すると、すべての通信がトンネル経由でしか外に出られなくなります。';
@@ -4304,6 +4318,19 @@ class AppLocalizationsJa extends AppLocalizations {
       '192.168.1.10 や 192.168.1.0/24 のような、ローカルネットワークのアドレスまたはサブネットを入力してください';
 
   @override
+  String get allowAnyway => 'それでも許可';
+
+  @override
+  String lanAllowRouterConfirm(String entries, String router) {
+    return '$entries にはルーター $router が含まれます。このコンピューター上のどのプログラムも、保護を迂回してルーターから実際のグローバル IP を取得できるようになります。それでも許可しますか？';
+  }
+
+  @override
+  String lanAllowSubnetConfirm(String entries) {
+    return '$entries はサブネット全体です。ここ、または今後接続するネットワークでルーターが含まれる場合、このコンピューター上のどのプログラムもそのルーターから実際のグローバル IP を取得できます。それでも許可しますか？';
+  }
+
+  @override
   String get wslRestart => 'WSL を再起動';
 
   @override
@@ -4332,6 +4359,22 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get disconnect => '切断';
+
+  @override
+  String get concordDisconnecting => '切断中…';
+
+  @override
+  String get concordConnectionFailed => 'Concord は操作を完了できませんでした。';
+
+  @override
+  String get concordSessionEnded => 'Concord セッションが予期せず終了しました。';
+
+  @override
+  String get concordFixtureMode => '開発用の合成データ — ネットワーク通信なし';
+
+  @override
+  String get concordManualProxyOnly =>
+      '手動でプロキシを設定したアプリのみが対象です。終了後は再度インポートしてください。';
 
   @override
   String exitAddress(String address) {
@@ -4592,6 +4635,21 @@ class AppLocalizationsJa extends AppLocalizations {
   String get panelNeedsPairingDirect => 'パネルで新しい接続コードを作成し、サーバーを追加し直してください。';
 
   @override
+  String get panelConnectionConnected => '接続中';
+
+  @override
+  String get panelConnectionReconnecting => '再接続中';
+
+  @override
+  String get panelConnectionDisconnected => '切断されました';
+
+  @override
+  String get panelConnectionReconnect => '再接続';
+
+  @override
+  String get panelConnectionLastError => '最近のエラー';
+
+  @override
   String panelRestoreAdded(int count) {
     return 'サーバーを $count 台追加し直しました。';
   }
@@ -4823,6 +4881,9 @@ class AppLocalizationsJa extends AppLocalizations {
       '空きメモリがほぼありません。「アプリ」から htop を入れると何がメモリを使っているか確認できます。スワップの追加も有効です。';
 
   @override
+  String get panelActivityMonitor => 'アクティビティモニタ';
+
+  @override
   String panelLinesCount(int count) {
     return 'ライン $count 件';
   }
@@ -5039,6 +5100,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get panelDesktopZoom => '拡大／縮小';
+
+  @override
+  String get panelDesktopNextWindow => '次のウインドウ';
+
+  @override
+  String get panelDesktopTileWindows => 'すべてのウインドウを表示';
 
   @override
   String get panelAppCenter => 'アプリセンター';
@@ -6774,6 +6841,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get panelAppDescHtop => 'CPU・メモリ・プロセスの使用状況をターミナルで表示します。';
 
   @override
+  String get panelAppDescFail2ban =>
+      'SSH のパスワードを何度も試す IP を締め出します。初期設定では、10 分以内にログインに 5 回失敗した IP は 10 分間 SSH に接続できません。見張るのは SSH だけで、ラインは対象外です。自分で何度も入力を間違えた場合も締め出されるので、10 分待ってください。';
+
+  @override
   String get panelAppDescClaudeCode =>
       'ターミナルで使う Anthropic のコーディングエージェントです。インストール後は SSH でサーバーに接続し、claude を実行してサインインします。';
 
@@ -6941,6 +7012,16 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String panelAuditByToken(String name) {
     return 'トークン: $name';
+  }
+
+  @override
+  String panelAuditByKey(String name) {
+    return 'ログインキー: $name';
+  }
+
+  @override
+  String panelAuditRepeated(int count, String time) {
+    return '$count 回、最後は $time';
   }
 
   @override
@@ -7134,6 +7215,33 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get panelAuditActionAppRestartFail => 'アプリの再起動に失敗';
+
+  @override
+  String get panelAuditActionLoginKeyAdd => 'ログインキーを追加';
+
+  @override
+  String get panelAuditActionLoginKeyExchange => 'トークンをログインキーに交換';
+
+  @override
+  String get panelAuditActionLoginKeyUpdate => 'ログインキーを変更';
+
+  @override
+  String get panelAuditActionLoginKeyRevoke => 'ログインキーを削除';
+
+  @override
+  String get panelAuditActionCertIssue => '証明書を発行';
+
+  @override
+  String get panelAuditActionCertIssueFail => '証明書の発行に失敗';
+
+  @override
+  String get panelAuditActionCertRenew => '証明書を更新';
+
+  @override
+  String get panelAuditActionCertRenewFail => '証明書の更新に失敗';
+
+  @override
+  String get panelAuditActionTerminalOpen => 'ターミナルを開く';
 
   @override
   String get panelSettingsGeneral => '接続とサブスクリプション';
@@ -7652,6 +7760,55 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String panelQuotedName(String name) {
     return '「$name」';
+  }
+
+  @override
+  String get panelClock => '時計';
+
+  @override
+  String get panelClockLocalTime => 'このデバイスの時刻';
+
+  @override
+  String get panelClockServerTime => 'サーバーの時刻';
+
+  @override
+  String get panelClockBothTimes => '両方の時刻';
+
+  @override
+  String get panelClockSystemFormat => 'システムの形式';
+
+  @override
+  String get panelClock12Hour => '12時間制';
+
+  @override
+  String get panelClock24Hour => '24時間制';
+
+  @override
+  String get panelClockAm => '午前';
+
+  @override
+  String get panelClockPm => '午後';
+
+  @override
+  String get closeAllWindows => 'すべてのウインドウを閉じる';
+
+  @override
+  String get panelTerminal => 'ターミナル';
+
+  @override
+  String get panelTerminalClosed => 'ターミナル接続が閉じられました';
+
+  @override
+  String panelTerminalExited(int code) {
+    return 'プロセスはコード $code で終了しました';
+  }
+
+  @override
+  String get panelAppOpen => '開く';
+
+  @override
+  String panelAppOpenStartConfirm(String name) {
+    return '$name は実行されていません。先に起動しますか？';
   }
 
   @override

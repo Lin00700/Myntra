@@ -174,6 +174,22 @@ class SetupAction extends _$SetupAction {
   @protected
   Future<DateTime?> serviceStartTime() async => service?.getRunTime();
 
+  /// The tunnel's Core starts on the profile last saved for it, which pushing
+  /// again only rebuilds; the app's Core missed whatever went to the tunnel. A
+  /// tunnel connected from Settings joins the run.
+  Future<void> adoptCore({required bool tunnel}) async {
+    if (!tunnel) {
+      await globalState.safeRun(() => applyProfile(force: true, silence: true));
+      return;
+    }
+    if (!ref.read(isStartProvider)) {
+      await setRunning(true);
+    }
+    globalState.lastConfigMd5 = await preferences.getAppliedConfigMd5();
+    await globalState.safeRun(() => applyProfile(silence: true));
+    await ref.read(proxiesActionProvider.notifier).updateGroups();
+  }
+
   Future<void> initStatus() async {
     if (_initialRun == null) {
       await _restoreStatus();
@@ -197,14 +213,14 @@ class SetupAction extends _$SetupAction {
     if (running) {
       globalState.lastConfigMd5 = digest;
       await _run(true, initialize: true, resume: true);
-    } else if (resumeAfterUpdate) {
+    } else if (resumeAfterUpdate && _core.guardsTraffic) {
       await _resumeAfterUpdate();
     } else if (ref.read(appSettingProvider).autoRun &&
         !ref.read(appSettingProvider).protectionPaused) {
       await setRunning(true, initialize: true);
     } else {
       await globalState.safeRun(() => applyProfile(force: true));
-      if (system.isDesktop) {
+      if (system.isDesktop && _core.guardsTraffic) {
         await globalState.safeRun(releaseKillSwitch);
       }
     }
@@ -277,7 +293,7 @@ class SetupAction extends _$SetupAction {
     );
     _latestRunRequest = request;
     _resumeOnRestart = false;
-    _setLocalRunning(running);
+    if (!running || !_core.isConcord) _setLocalRunning(running);
     final task = running ? _start(request) : _stop(request);
     if (initialize || _initialRun != null && !ref.read(initProvider)) {
       // The caller reports the outcome. Bootstrap waits for the transition to settle.
@@ -287,10 +303,10 @@ class SetupAction extends _$SetupAction {
   }
 
   Future<bool> _start(_RunRequest request) async {
-    if (ref.read(appSettingProvider).protectionPaused) {
+    if (_core.guardsTraffic && ref.read(appSettingProvider).protectionPaused) {
       await resumeProtection();
     }
-    if (request.initialize) {
+    if (request.initialize || _core.isConcord) {
       var applied = false;
       try {
         applied = await applyProfile(
@@ -306,7 +322,15 @@ class SetupAction extends _$SetupAction {
         }
       }
       if (!applied && _isCurrent(request)) {
-        await globalState.safeRun(() => setRunning(false));
+        await globalState.safeRun(
+          _core.isConcord ? _failConcordStart : () => setRunning(false),
+        );
+      }
+      if (applied &&
+          _core.isConcord &&
+          _isCurrent(request) &&
+          _core.concordMixedPort != null) {
+        _setLocalRunning(true);
       }
       return applied;
     }
@@ -322,6 +346,24 @@ class SetupAction extends _$SetupAction {
       applyProfileDebounce(force: true, silence: true);
     }
     return true;
+  }
+
+  /// Only the user's own stop opens a block, so a start that fails behind one
+  /// stays on for its button to stop.
+  Future<void> _failConcordStart() async {
+    try {
+      await _core.failConcordRun();
+    } finally {
+      _setLocalRunning(!_core.concordStopped);
+      _clearTraffic();
+    }
+  }
+
+  void _clearTraffic() {
+    resetCoreTraffic();
+    ref.read(trafficsProvider.notifier).clear();
+    ref.read(totalTrafficProvider.notifier).value = const Traffic();
+    ref.read(nodeSpeedsProvider.notifier).value = const {};
   }
 
   Future<void> _startCoreRunning(_RunRequest request) async {
@@ -348,10 +390,7 @@ class SetupAction extends _$SetupAction {
     if (!_isCurrent(request)) {
       return true;
     }
-    resetCoreTraffic();
-    ref.read(trafficsProvider.notifier).clear();
-    ref.read(totalTrafficProvider.notifier).value = const Traffic();
-    ref.read(nodeSpeedsProvider.notifier).value = const {};
+    _clearTraffic();
     // A silent Core is gone or hung; running again would proxy traffic to it.
     if (unanswered case (final error, final stackTrace)) {
       Error.throwWithStackTrace(error, stackTrace);
@@ -363,7 +402,7 @@ class SetupAction extends _$SetupAction {
     return _listenerScheduler.run(() async {
       if (!_isCurrent(request) ||
           request.running && ref.read(suspendProvider) ||
-          ref.read(safeModeProvider)) {
+          (ref.read(safeModeProvider) && !_core.isConcord)) {
         return;
       }
       await _setListening(request.running);
@@ -371,6 +410,17 @@ class SetupAction extends _$SetupAction {
   }
 
   Future<void> _setListening(bool running) async {
+    if (_core.isConcord) {
+      await setCoreRunning(running);
+      if (running && _core.concordMixedPort == null) {
+        await setCoreRunning(false);
+        throw const CoreMethodException(
+          code: 'concord_service_fault',
+          message: 'Concord has no running mixed listener',
+        );
+      }
+      return;
+    }
     final vpnOptions = await ref.read(vpnOptionsProvider.future);
     try {
       await setCoreRunning(running);
@@ -393,7 +443,8 @@ class SetupAction extends _$SetupAction {
   void syncSuspend() {
     debouncer.call(FunctionTag.suspend, () {
       return _listenerScheduler.run(() async {
-        if (!ref.read(isStartProvider) || ref.read(safeModeProvider)) {
+        if (!ref.read(isStartProvider) ||
+            (ref.read(safeModeProvider) && !_core.isConcord)) {
           return;
         }
         try {
@@ -417,6 +468,10 @@ class SetupAction extends _$SetupAction {
 
   void _rollbackRunning(_RunRequest request) {
     if (!_isCurrent(request)) {
+      return;
+    }
+    if (_core.concordStopped) {
+      _setLocalRunning(false);
       return;
     }
     _startTime = request.previousStartTime;
@@ -448,15 +503,26 @@ class SetupAction extends _$SetupAction {
         await _restartCoreAfterAuthorization();
         return;
       }
-      final networkSetting = ref.read(networkSettingProvider);
-      await _core.updateConfig(
-        _effectivePatchConfig(patchConfig).toUpdateParams(
-          authentication: networkSetting.authentication.credentials,
-          options: ref.read(coreOptionsProvider),
-        ),
-      );
+      final params = _hostUpdateParams(patchConfig);
+      if (system.isIOS) {
+        await service?.syncUpdateParams(params);
+      }
+      try {
+        await _core.updateConfig(params);
+      } finally {
+        if (_core.concordStopped) _setLocalRunning(false);
+      }
     });
   }
+
+  UpdateParams _hostUpdateParams(PatchClashConfig patchConfig) =>
+      _effectivePatchConfig(patchConfig).toUpdateParams(
+        authentication: ref
+            .read(networkSettingProvider)
+            .authentication
+            .credentials,
+        options: ref.read(coreOptionsProvider),
+      );
 
   @protected
   Duration get minApplyDebounce => const Duration(seconds: 2);
@@ -572,6 +638,8 @@ class SetupAction extends _$SetupAction {
     if (result != _SetupTaskResult.handoffToCoreRestart) {
       return result;
     }
+    // Concord shows a run only once it is up, so the restart is told of one.
+    if (preloadInvoke != null) resumeOnRestart();
     // Release the current serial task before restartCore reapplies the profile.
     final restarted = await _restartCoreAfterAuthorization();
     return restarted ? _SetupTaskResult.completed : _SetupTaskResult.failed;
@@ -618,20 +686,33 @@ class SetupAction extends _$SetupAction {
   }) async {
     final profileId = setupState.profileId;
     if (profileId == null) {
-      final yaml = await encodeYamlTask(
-        inboundConfigOf(
-          patchConfig,
+      final yaml = await encodeYamlTask({
+        ...inboundConfigOf(
+          _core.isConcord ? _effectivePatchConfig(patchConfig) : patchConfig,
           authentication: ref
               .read(networkSettingProvider)
               .authentication
               .credentials,
         ),
-      );
+        if (_core.isConcord) ...{
+          ..._hostUpdateParams(
+            patchConfig,
+          ).concordSettings(savedProfile: false),
+          'rules': const ['MATCH,REJECT'],
+        },
+      });
       return (
         yaml: yaml,
         md5: yaml.toMd5(),
         counts: configCountsOf(const {}),
         base: null,
+      );
+    }
+    if (_core.isConcord) {
+      return _buildConcordProfile(
+        profileId,
+        setupState,
+        _effectivePatchConfig(patchConfig),
       );
     }
     final defaultUA = globalState.packageInfo.ua;
@@ -721,6 +802,215 @@ class SetupAction extends _$SetupAction {
     );
   }
 
+  Future<BuiltProfile> _buildConcordProfile(
+    int profileId,
+    SetupState state,
+    PatchClashConfig patchConfig,
+  ) async {
+    if (state.mitmModules.isNotEmpty) {
+      throw const CoreMethodException(
+        code: 'unsupported_profile',
+        message: 'Concord does not support app-managed MITM modules yet',
+      );
+    }
+    final custom = state.profileType == ProfileType.custom;
+    final script = custom ? null : await state.script?.content;
+    final generated = custom || script?.isNotEmpty == true;
+    final saved = generated ? null : await _core.getProfileBase(profileId);
+    final overlay = custom
+        ? <String, dynamic>{
+            'proxies': appProxiesPayload(
+              state.appProxies,
+              dialers: state.proxyDialers,
+              groups: state.proxyGroups,
+            ),
+            'proxy-groups': state.proxyGroups
+                .map((group) => group.definition)
+                .toList(),
+            'rules': state.rules.map((rule) => rule.rawValue).toList(),
+          }
+        : generated
+        ? await handleEvaluate(script!, await _core.readConfig(profileId))
+        : <String, dynamic>{
+            for (final MapEntry(:key, :value) in saved!.base.config.entries)
+              if (value != null && key != 'rules') key: value,
+          };
+    for (final key in const [
+      'tunnels',
+      'ss-config',
+      'vmess-config',
+      'tuic-server',
+      'iptables',
+    ]) {
+      if (overlay[key] case final value?
+          when value != '' &&
+              !(value is Iterable && value.isEmpty) &&
+              !(value is Map && value.isEmpty)) {
+        throw CoreMethodException(
+          code: 'unsupported_profile',
+          message: 'Concord desktop does not activate $key from a profile',
+        );
+      }
+    }
+    final authentication = ref
+        .read(networkSettingProvider)
+        .authentication
+        .credentials;
+    overlay.addAll({
+      ...inboundConfigOf(patchConfig, authentication: authentication),
+      ..._hostUpdateParams(patchConfig).concordSettings(savedProfile: true),
+      'bind-address': '127.0.0.1',
+      'external-controller-tls': '',
+      'external-controller-unix': '',
+      'external-controller-pipe': '',
+      'external-ui': '',
+      'external-ui-url': '',
+    });
+    for (final (key, overrides) in [
+      (
+        'dns',
+        state.overrides.dns.overrideJson(state.overrides.dnsOverrideKeys),
+      ),
+      (
+        'ntp',
+        state.overrides.ntp.overrideJson(state.overrides.ntpOverrideKeys),
+      ),
+      (
+        'sniffer',
+        state.overrides.sniffer.overrideJson(
+          state.overrides.snifferOverrideKeys,
+        ),
+      ),
+    ]) {
+      if (overrides.isNotEmpty) {
+        overlay[key] = {
+          if (overlay[key] case final Map original) ...original,
+          ...overrides,
+        };
+      }
+    }
+    if (overlay['listeners'] case final List listeners) {
+      overlay['listeners'] = [
+        for (final listener in listeners)
+          if (listener is Map)
+            {...listener, 'listen': '127.0.0.1'}
+          else
+            listener,
+      ];
+    }
+    if (overlay['dns'] case final Map dns) {
+      if (dns['listen'] case final String listen when listen.isNotEmpty) {
+        final port = int.tryParse(listen.split(':').last);
+        if (port == null || port < 1 || port > 65535) {
+          throw const CoreMethodException(
+            code: 'invalid_profile',
+            message: 'Concord profile DNS listener needs a valid port',
+          );
+        }
+        overlay['dns'] = {...dns, 'listen': '127.0.0.1:$port'};
+      }
+    }
+    final injected = await _resolveInjectedProviders(
+      state,
+      proxyGroups: custom ? state.proxyGroups : const [],
+      rules: [...state.rules, ...state.addedRules],
+    );
+    for (final (section, providers) in [
+      ('proxy-providers', injected.proxies),
+      ('rule-providers', injected.rules),
+    ]) {
+      if (providers.isNotEmpty) {
+        overlay[section] = {
+          if (overlay[section] case final Map existing) ...existing,
+          ...providers,
+        };
+      }
+    }
+    for (final (section, folder) in [
+      ('proxy-providers', proxiesProviderDirectoryName),
+      ('rule-providers', rulesProviderDirectoryName),
+    ]) {
+      if (overlay[section] case final Map providers) {
+        final confined = <String, dynamic>{};
+        final home = await appPath.homeDirPath;
+        final directory = await appPath.getProviderDirPath(profileId, folder);
+        for (final MapEntry(:key, :value) in providers.entries) {
+          if (value is! Map) {
+            confined[key as String] = value;
+            continue;
+          }
+          final provider = Map<String, dynamic>.from(value);
+          if (provider['type'] == 'http') {
+            provider['path'] = join(
+              directory,
+              '$key@${provider['url']}'.toMd5(),
+            );
+          } else if ((provider['type'], provider['path']) case (
+            'file',
+            final String path,
+          )) {
+            final local = normalize(join(home, path));
+            if (!isWithin(home, local) ||
+                !isWithin(
+                  await Directory(home).resolveSymbolicLinks(),
+                  await File(local).resolveSymbolicLinks(),
+                )) {
+              throw CoreMethodException(
+                code: 'unsupported_profile',
+                message:
+                    '$section.$key must use a file inside the Concord data directory',
+              );
+            }
+            provider['path'] = local;
+          }
+          confined[key as String] = provider;
+        }
+        overlay[section] = confined;
+      }
+    }
+    final generatedRules = (overlay['rules'] as List? ?? const [])
+        .cast<String>();
+    if (state.addedRules.isNotEmpty) {
+      final hasCustomExit = state.addedRules.any((rule) => rule.customExit);
+      final resolveExit = exitTargetResolver(
+        targets: state.exitTargets,
+        outbounds: !hasCustomExit
+            ? const {}
+            : saved == null
+            ? outboundNamesOf(overlay)
+            : await _outboundNamesOf(profileId, saved.base.digest),
+        fallback:
+            lastMatchTarget(saved?.base.matchRules ?? generatedRules) ??
+            RuleTarget.REJECT.value,
+      );
+      overlay['rules'] = [
+        for (final rule in state.addedRules)
+          (rule.customExit && rule.ruleTarget != null
+                  ? rule.copyWith(ruleTarget: resolveExit(rule.ruleTarget!))
+                  : rule)
+              .rawValue,
+        ...generatedRules,
+      ];
+    }
+    final yaml = await encodeYamlTask(overlay);
+    return (
+      yaml: yaml,
+      md5: '$profileId:${yaml.toMd5()}:${saved?.base.digest ?? ''}'.toMd5(),
+      counts: saved == null
+          ? configCountsOf(overlay)
+          : (
+              groups: saved.base.proxyGroups,
+              proxies: saved.base.proxies,
+              rules: saved.base.rules + state.addedRules.length,
+            ),
+      base: SetupBase(
+        path: saved?.path ?? await appPath.getProfilePath(profileId.toString()),
+        overlay: yaml,
+        generated: generated ? true : null,
+      ),
+    );
+  }
+
   Future<Set<String>> _outboundNamesOf(int profileId, String digest) async {
     final cached = _outboundNames;
     if (cached != null && cached.digest == digest) {
@@ -801,15 +1091,27 @@ class SetupAction extends _$SetupAction {
   }
 
   PatchClashConfig _effectivePatchConfig(PatchClashConfig patchConfig) {
+    final authorized =
+        ref.read(authorizedTunEnableProvider) ==
+        TunAuthorizationState.authorized;
+    if (_core.isConcord) {
+      return patchConfig.copyWith(
+        tun: patchConfig.tun.copyWith(enable: coreForcesTun && authorized),
+        allowLan: false,
+        port: 0,
+        socksPort: 0,
+        redirPort: 0,
+        tproxyPort: 0,
+        externalController: ExternalControllerStatus.close,
+        secret: '',
+      );
+    }
     if (ref.read(safeModeProvider)) {
       return patchConfig.copyWith(
         tun: patchConfig.tun.copyWith(enable: false),
         externalController: ExternalControllerStatus.close,
       );
     }
-    final authorized =
-        ref.read(authorizedTunEnableProvider) ==
-        TunAuthorizationState.authorized;
     return patchConfig.copyWith(
       tun: patchConfig.tun.copyWith(
         enable: needsTun(patchConfig) && authorized,
@@ -829,14 +1131,16 @@ class SetupAction extends _$SetupAction {
 
   /// The desktop Core opens TUN whatever the setting says (`core/lockdown.go`).
   @protected
-  bool get coreForcesTun => system.isDesktop;
+  bool get coreForcesTun => system.isDesktop && _core.guardsTraffic;
 
   @visibleForTesting
   bool needsTun(PatchClashConfig patchConfig) =>
-      coreForcesTun || patchConfig.tun.enable;
+      coreForcesTun || !_core.isConcord && patchConfig.tun.enable;
 
   Future<void> reauthorizeCore() async {
-    if (ref.read(safeModeProvider) || _authorizing) return;
+    if (!_core.guardsTraffic || ref.read(safeModeProvider) || _authorizing) {
+      return;
+    }
     await globalState.safeRun(() async {
       _forgetTunAuthorization();
       await requestAdmin(needsTun(ref.read(patchClashConfigProvider)));
@@ -938,11 +1242,13 @@ class SetupAction extends _$SetupAction {
   }) async {
     var profile = ref.read(currentProfileProvider) ?? recoverMissingProfile();
     // A refresh failure is surfaced by safeRun; setup keeps the old profile.
-    final nextProfile = await globalState.safeRun(
-      () => profile?.checkAndUpdateAndCopy(
-        validate: (path, key) => _core.validateProfile(path, key),
-      ),
-    );
+    final nextProfile = _core.isConcord
+        ? null
+        : await globalState.safeRun(
+            () => profile?.checkAndUpdateAndCopy(
+              validate: (path, key) => _core.validateProfile(path, key),
+            ),
+          );
     if (nextProfile != null) {
       profile = nextProfile;
       ref.read(profilesProvider.notifier).put(nextProfile);
@@ -963,6 +1269,9 @@ class SetupAction extends _$SetupAction {
       return getProfile(setupState: state, patchConfig: realPatchConfig);
     }, title: 'build profile');
     final profileFailed = realProfile == null;
+    if (_core.isConcord && profile?.id != ref.read(currentProfileIdProvider)) {
+      return _SetupTaskResult.failed;
+    }
     final setupParams = _setupParams.copyWith(base: realProfile?.base);
     final inputs = switch (setupState) {
       final state? when !profileFailed => (
@@ -975,10 +1284,21 @@ class SetupAction extends _$SetupAction {
     };
     final yamlString = realProfile?.yaml ?? '';
     final yamlMd5 = realProfile?.md5 ?? '';
+    final startAfterApply = preloadInvoke == null || !_core.isConcord
+        ? preloadInvoke
+        : () {
+            if (profile?.id != ref.read(currentProfileIdProvider)) {
+              throw const CoreMethodException(
+                code: 'core_unavailable',
+                message: 'The selected Concord profile changed during setup',
+              );
+            }
+            return preloadInvoke();
+          };
     if (!profileFailed && yamlMd5 == globalState.lastConfigMd5 && !force) {
       _appliedInputs = inputs;
       globalState.lastConfigCounts = realProfile.counts;
-      await preloadInvoke?.call();
+      await startAfterApply?.call();
       return _SetupTaskResult.completed;
     }
     // Go answers a config it rejects by running its built-in default, which
@@ -986,10 +1306,14 @@ class SetupAction extends _$SetupAction {
     _appliedInputs = null;
     globalState.lastConfigMd5 = null;
     globalState.lastConfigCounts = null;
-    if (system.isAndroid) {
+    if (system.isMobile) {
       await ref.read(vpnOptionsProvider.future);
-      await preferences.saveShareState(ref.read(sharedStateProvider));
+      final sharedState = ref.read(sharedStateProvider);
+      await preferences.saveShareState(sharedState);
       await preferences.saveAppliedConfigMd5(null);
+      if (system.isIOS) {
+        await service?.syncState(sharedState);
+      }
     }
     // Recaptured so _start's catch can roll back after safeRun swallows it.
     (Object, StackTrace)? handoffFailure;
@@ -997,6 +1321,16 @@ class SetupAction extends _$SetupAction {
     await globalState.loadingRun(
       () async {
         try {
+          if (profileFailed && _core.isConcord) {
+            try {
+              await _core.failConcordRun();
+            } finally {
+              if (_core.concordStopped) _setLocalRunning(false);
+              ref.read(groupsProvider.notifier).value = [];
+            }
+            setupFailed = true;
+            return;
+          }
           if (setupParams.base == null) {
             final configFilePath = await appPath.configFilePath;
             await File(configFilePath).writeAsStringAtomically(yamlString);
@@ -1017,7 +1351,7 @@ class SetupAction extends _$SetupAction {
           try {
             await _core.setupConfig(
               params: setupParams,
-              preloadInvoke: preloadInvoke,
+              preloadInvoke: startAfterApply,
             );
           } on CoreMethodException catch (error) {
             if (error.code != 'config_rejected') {
@@ -1028,9 +1362,18 @@ class SetupAction extends _$SetupAction {
             throw MessageException(error.message);
           }
         } catch (e, s) {
+          if (_core.isConcord && _core.concordMixedPort == null) {
+            if (_core.concordStopped) _setLocalRunning(false);
+            ref.read(groupsProvider.notifier).value = [];
+          }
           setupFailed = true;
           if (preloadInvoke != null) {
             handoffFailure = (e, s);
+          } else if (_core.isConcord) {
+            dialogs.showBanner(
+              userFacingErrorMessage(e, currentAppLocalizations),
+              level: BannerLevel.error,
+            );
           }
           rethrow;
         }
@@ -1039,7 +1382,7 @@ class SetupAction extends _$SetupAction {
         globalState.lastConfigCounts =
             realProfile?.counts ?? configCountsOf(const {});
         _appliedInputs = inputs;
-        if (system.isAndroid) {
+        if (system.isMobile) {
           await preferences.saveAppliedConfigMd5(yamlMd5);
         }
         await onUpdated?.call();

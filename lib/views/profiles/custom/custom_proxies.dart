@@ -1162,10 +1162,17 @@ class _EditCustomProxyViewState extends ConsumerState<_EditCustomProxyView> {
 
   Future<void> _handleSelectType() async {
     final capabilities = ref.read(coreCapabilitiesStateProvider);
+    final concord = ref.read(coreHandlerProvider).isConcord;
+    final types = [...customProxyTypes, if (concord) 'naive'];
+    final unavailable = {
+      for (final type in types)
+        if (!capabilities.supportsProxyType(type)) type,
+    };
     final res = await _selectChoice(
       title: context.appLocalizations.proxyType,
-      items: customProxyTypes.where(capabilities.supportsProxyType).toList(),
+      items: types,
       selectedOf: (state) => state.type,
+      disabled: unavailable,
     );
     if (res == null) {
       return;
@@ -1194,13 +1201,22 @@ class _EditCustomProxyViewState extends ConsumerState<_EditCustomProxyView> {
     required String title,
     required List<String> items,
     required String? Function(CustomProxy state) selectedOf,
+    Set<String> disabled = const {},
   }) {
     return Navigator.of(context).push(
       PagedSheetRoute(
         builder: (context) => SelectionSheet<String>(
           title: title,
-          sections: [SelectionSection(items: items)],
+          sections: [
+            SelectionSection(
+              items: items,
+              subtitleBuilder: (context, item) => disabled.contains(item)
+                  ? context.appLocalizations.unsupportedByConcordCore
+                  : null,
+            ),
+          ],
           labelBuilder: (item) => item,
+          enabledOf: (item) => !disabled.contains(item),
           selectedOf: (ref) =>
               ref.watch(customProxyProvider.select(selectedOf)),
           onSelected: (item) => Navigator.of(context).pop(item),

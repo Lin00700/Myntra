@@ -38,10 +38,14 @@ Future<ProviderContainer> pumpOpsPage(
   List<PanelServer> servers = const [opsServer],
   List<Override> overrides = const [],
   List<ProviderObserver>? observers,
+  Map<String, Object> preferenceValues = const {},
 }) async {
   final store = FakeSecretStore()
     ..secrets.addAll({for (final server in servers) server.id: fakePanelToken});
-  await mockPreferences({'panel_servers': json.encode(servers)});
+  await mockPreferences({
+    'panel_servers': json.encode(servers),
+    ...preferenceValues,
+  });
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);

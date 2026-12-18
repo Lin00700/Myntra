@@ -49,8 +49,31 @@ endfunction()
 set(FLUTTER_MANAGED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/flutter")
 add_subdirectory(${FLUTTER_MANAGED_DIR})
 
+get_directory_property(FLUTTER_ENV DIRECTORY "${FLUTTER_MANAGED_DIR}"
+  DEFINITION FLUTTER_TOOL_ENVIRONMENT)
+string(REPLACE "\\" "/" FLUTTER_ENV "${FLUTTER_ENV}")
+set(CONCORD_TARGET_PATTERN "(^|;)FLUTTER_TARGET=([^;]*/)?main_concord[.]dart(;|$)")
+if(FLUTTER_APP_FLAVOR STREQUAL "concord")
+  if(NOT "${FLUTTER_ENV}" MATCHES "${CONCORD_TARGET_PATTERN}")
+    message(FATAL_ERROR "The concord flavor requires lib/main_concord.dart")
+  endif()
+  file(TO_CMAKE_PATH "$ENV{MYNTRA_CONCORD_EXE}" CONCORD_EXE)
+  file(TO_CMAKE_PATH "$ENV{MYNTRA_CONCORD_HELPER}" CONCORD_HELPER)
+  foreach(program IN ITEMS "${CONCORD_EXE}" "${CONCORD_HELPER}")
+    if(NOT EXISTS "${program}" OR IS_DIRECTORY "${program}")
+      message(FATAL_ERROR "Build the Windows Concord bundle with tool/concord_windows.ps1")
+    endif()
+  endforeach()
+elseif("${FLUTTER_ENV}" MATCHES "${CONCORD_TARGET_PATTERN}")
+  message(FATAL_ERROR "Build the Windows Concord bundle with tool/concord_windows.ps1")
+endif()
+
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
+if(FLUTTER_APP_FLAVOR STREQUAL "concord")
+  target_compile_definitions(${BINARY_NAME} PRIVATE MYNTRA_CONCORD_DESKTOP)
+  set_target_properties(${BINARY_NAME} PROPERTIES OUTPUT_NAME_RELEASE "Myntra Concord")
+endif()
 
 
 # Generated plugin build rules, which manage building the plugins and adding
@@ -71,6 +94,14 @@ endif()
 set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 
+if(FLUTTER_APP_FLAVOR STREQUAL "concord")
+  install(CODE [[
+    if(NOT CMAKE_INSTALL_CONFIG_NAME MATCHES "^(Debug|Release)$")
+      message(FATAL_ERROR "The Windows Concord bundle requires Debug or Release")
+    endif()
+  ]] COMPONENT Runtime)
+endif()
+
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 
@@ -80,18 +111,35 @@ install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
-install(FILES "EnableLoopback.exe" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
-  COMPONENT Runtime)
-
 # Ship the MSVC runtime next to the executable. Neither the installer nor the
 # portable archive can assume a machine already carries VCRedist, and without
 # these the app cannot start at all.
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+if(FLUTTER_APP_FLAVOR STREQUAL "concord")
+  set(CMAKE_INSTALL_UCRT_LIBRARIES TRUE)
+endif()
 include(InstallRequiredSystemLibraries)
 if(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
   install(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
+endif()
+
+function(install_concord_debug_runtime)
+  set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS "")
+  set(CMAKE_INSTALL_DEBUG_LIBRARIES TRUE)
+  set(CMAKE_INSTALL_DEBUG_LIBRARIES_ONLY TRUE)
+  include(InstallRequiredSystemLibraries)
+  if(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+    install(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
+      DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+      CONFIGURATIONS Debug
+      COMPONENT Runtime)
+  endif()
+endfunction()
+
+if(FLUTTER_APP_FLAVOR STREQUAL "concord")
+  install_concord_debug_runtime()
 endif()
 
 if(PLUGIN_BUNDLED_LIBRARIES)
@@ -100,33 +148,54 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     COMPONENT Runtime)
 endif()
 
-# Produced by the setup build hook during flutter_assemble.
-set(CORE_ARTIFACTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../libclash/windows")
-# A running Debug Helper holds its exe open and the copy below fails behind an
-# opaque MSB3073; only a Debug install with a changed Helper stops it, matched
-# by path so a Helper registered from an installed release is left alone.
-install(CODE "
-  set(helper_src \"${CORE_ARTIFACTS_DIR}/MyntraHelperService.exe\")
-  set(helper_dst \"${INSTALL_BUNDLE_LIB_DIR}/MyntraHelperService.exe\")
-  if(\"\${CMAKE_INSTALL_CONFIG_NAME}\" STREQUAL \"Debug\" AND EXISTS \"\${helper_dst}\")
-    file(SHA256 \"\${helper_src}\" helper_src_hash)
-    file(SHA256 \"\${helper_dst}\" helper_dst_hash)
-    if(NOT helper_src_hash STREQUAL helper_dst_hash)
-      message(STATUS \"Stopping the Helper running from \${helper_dst} before installing the Debug build\")
-      file(TO_NATIVE_PATH \"\${helper_dst}\" helper_dst_native)
-      execute_process(COMMAND powershell -NoProfile -NonInteractive -Command
-        \"Get-Process -Name MyntraHelperService -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '\${helper_dst_native}' } | Stop-Process -Force\"
-        OUTPUT_QUIET ERROR_QUIET)
+if(FLUTTER_APP_FLAVOR STREQUAL "concord")
+  install(PROGRAMS "${CONCORD_EXE}"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    RENAME "concord.exe"
+    CONFIGURATIONS Debug Release
+    COMPONENT Runtime)
+  install(PROGRAMS "${CONCORD_HELPER}"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    RENAME "MyntraConcordHelper.exe"
+    CONFIGURATIONS Debug Release
+    COMPONENT Runtime)
+  install(FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/../core/geodata/cn_domain.mrs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../core/geodata/cn_ip.mrs"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}/geodata"
+    COMPONENT Runtime)
+else()
+  install(FILES "EnableLoopback.exe" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+
+  # Produced by the setup build hook during flutter_assemble.
+  set(CORE_ARTIFACTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../libclash/windows")
+  # A running Debug Helper holds its exe open and the copy below fails behind an
+  # opaque MSB3073; only a Debug install with a changed Helper stops it, matched
+  # by path so a Helper registered from an installed release is left alone.
+  install(CODE "
+    set(helper_src \"${CORE_ARTIFACTS_DIR}/MyntraHelperService.exe\")
+    set(helper_dst \"${INSTALL_BUNDLE_LIB_DIR}/MyntraHelperService.exe\")
+    if(\"\${CMAKE_INSTALL_CONFIG_NAME}\" STREQUAL \"Debug\" AND EXISTS \"\${helper_dst}\")
+      file(SHA256 \"\${helper_src}\" helper_src_hash)
+      file(SHA256 \"\${helper_dst}\" helper_dst_hash)
+      if(NOT helper_src_hash STREQUAL helper_dst_hash)
+        message(STATUS \"Stopping the Helper running from \${helper_dst} before installing the Debug build\")
+        file(TO_NATIVE_PATH \"\${helper_dst}\" helper_dst_native)
+        execute_process(COMMAND powershell -NoProfile -NonInteractive -Command
+          \"Get-Process -Name MyntraHelperService -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '\${helper_dst_native}' } | Stop-Process -Force\"
+          OUTPUT_QUIET ERROR_QUIET)
+      endif()
     endif()
-  endif()
-" COMPONENT Runtime)
-install(FILES
-  "${CORE_ARTIFACTS_DIR}/MyntraCore.exe"
-  "${CORE_ARTIFACTS_DIR}/libcronet.dll"
-  "${CORE_ARTIFACTS_DIR}/MyntraHelperService.exe"
-  "${CORE_ARTIFACTS_DIR}/manifest.json"
-  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
-  COMPONENT Runtime)
+  " COMPONENT Runtime)
+  install(FILES
+    "${CORE_ARTIFACTS_DIR}/MyntraCore.exe"
+    "${CORE_ARTIFACTS_DIR}/libcronet.dll"
+    "${CORE_ARTIFACTS_DIR}/MyntraHelperService.exe"
+    "${CORE_ARTIFACTS_DIR}/manifest.json"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+endif()
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")

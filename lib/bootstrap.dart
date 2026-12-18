@@ -7,9 +7,12 @@ import 'package:fl_clash/common/color_seeds.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/launch.dart';
 import 'package:fl_clash/common/migration.dart';
+import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/common/tray.dart';
 import 'package:fl_clash/common/window.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/database/database.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -33,7 +36,10 @@ class Bootstrap {
   BootDecision _bootDecision = const BootDecision();
   Object? _resetMixedPort;
 
-  Future<ProviderContainer> init(int version) async {
+  Future<ProviderContainer> init(
+    int version, {
+    CoreController? concordCore,
+  }) async {
     globalState.appEnv = const String.fromEnvironment(
       'APP_ENV',
       defaultValue: 'pre',
@@ -41,7 +47,7 @@ class Bootstrap {
     windowPort = window;
     trayPort = appTray;
     navigationPort = navigation;
-    return _initData(version);
+    return _initData(version, concordCore);
   }
 
   /// Runs before migration and the database: a copy started from another
@@ -54,7 +60,11 @@ class Bootstrap {
     exit(0);
   }
 
-  Future<ProviderContainer> _initData(int version) async {
+  Future<ProviderContainer> _initData(
+    int version,
+    CoreController? concordCore,
+  ) async {
+    if (concordCore != null) await appPath.homeDirPath;
     await _claimDataDirectory();
     final (dynamicColor, packageInfo, storedConfig) = await (
       readColorSeeds(),
@@ -70,6 +80,15 @@ class Bootstrap {
     );
     if (_bootDecision.recovery == BootRecovery.clearProfile) {
       config = config.copyWith(currentProfileId: null);
+      shouldSaveConfig = true;
+    }
+    if (storedConfig == null &&
+        concordCore != null &&
+        (ReleaseVersion.tryParse(builtReleaseTag ?? '')?.isPrerelease ??
+            false)) {
+      config = config.copyWith.appSettingProps(
+        updateChannel: UpdateChannel.pre,
+      );
       shouldSaveConfig = true;
     }
     final patchClashConfig = config.patchClashConfig.ensureControllerSecret();
@@ -93,7 +112,12 @@ class Bootstrap {
     final appStateOverrides = buildAppStateOverrides(appState);
     final configOverrides = buildConfigOverrides(config);
     final container = ProviderContainer(
-      overrides: [...appStateOverrides, ...configOverrides],
+      overrides: [
+        ...appStateOverrides,
+        ...configOverrides,
+        if (concordCore != null)
+          coreHandlerProvider.overrideWithValue(concordCore),
+      ],
     );
     globalState.container = container;
     container
@@ -127,6 +151,7 @@ class Bootstrap {
   ProviderContainer get _container => globalState.container;
 
   Future<void> _initApp() async {
+    final concord = _container.read(coreHandlerProvider).isConcord;
     unawaited(_container.read(systemActionProvider.notifier).updateTray());
     unawaited(
       _container.read(profilesActionProvider.notifier).autoUpdateProfiles(),
@@ -160,8 +185,12 @@ class Bootstrap {
       await _container.read(setupActionProvider.notifier).initStatus();
     }
     _container.read(initProvider.notifier).value = true;
-    unawaited(_container.read(resourcesActionProvider.notifier).autoUpdate());
-    unawaited(_container.read(mitmModulesActionProvider.notifier).autoUpdate());
+    if (!concord) {
+      unawaited(_container.read(resourcesActionProvider.notifier).autoUpdate());
+      unawaited(
+        _container.read(mitmModulesActionProvider.notifier).autoUpdate(),
+      );
+    }
     await bootGuard.markRunning();
     unawaited(_container.read(locationPermissionsProvider.notifier).refresh());
   }

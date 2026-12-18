@@ -1,3 +1,5 @@
+//go:build !ios
+
 package killswitch
 
 import (
@@ -5,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"html"
 	"net"
 	"net/netip"
 	"os"
@@ -22,6 +25,8 @@ const (
 	tokenFile  = "/var/run/myntra-killswitch.token"
 	bootDaemon = "/Library/LaunchDaemons/io.github.link2theworld.myntra.bootguard.plist"
 	bootRules  = "/Library/Application Support/Myntra/boot-guard.conf"
+	// The Concord edition's Core, wherever its app is.
+	concordCore = "concord"
 )
 
 var tokenPattern = regexp.MustCompile(`(?m)^Token\s*:\s*(\d+)`)
@@ -45,7 +50,9 @@ func pfctl(stdin string, args ...string) (string, error) {
 // running as the user does not.
 func rules(tun *net.Interface, lan []netip.Prefix, root bool) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "pass quick on lo0 all\n")
+	// With state, pf passes a TCP connection by its first packet alone, which
+	// would cut every older one between two programs on this Mac.
+	fmt.Fprintf(&b, "pass quick on lo0 all no state\n")
 	if tun != nil {
 		fmt.Fprintf(&b, "pass out quick on %s all\n", tun.Name)
 	}
@@ -133,6 +140,33 @@ func installBootGuard(lan []netip.Prefix, root bool) error {
 func bootScript(core string) string {
 	return fmt.Sprintf("[ -e %s ] || [ -e %s ] || exit 0\n/sbin/pfctl -E -f /etc/pf.conf\n/sbin/pfctl -a %s -f %s\n",
 		shellQuote(core), shellQuote(strictFlag), anchor, shellQuote(bootRules))
+}
+
+var bootCorePattern = regexp.MustCompile(`\[ -e (?:&#39;|&apos;)(.+?)(?:&#39;|&apos;) \] \|\|`)
+
+// bootCore is the Core whose edition wrote the boot guard last.
+func bootCore(daemon string) string {
+	match := bootCorePattern.FindStringSubmatch(daemon)
+	if match == nil {
+		return ""
+	}
+	return html.UnescapeString(match[1])
+}
+
+func foreign() (bool, error) {
+	daemon, err := os.ReadFile(bootDaemon)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	core := bootCore(string(daemon))
+	if filepath.Base(core) != concordCore {
+		return false, nil
+	}
+	_, err = os.Stat(core)
+	return err == nil, nil
 }
 
 func installed() (bool, error) {

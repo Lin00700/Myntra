@@ -43,7 +43,7 @@ ReleaseVersion? rollbackTarget({
 }) {
   if (retained == null ||
       retained.compareTo(installed) >= 0 ||
-      retained < rollbackFloor) {
+      !retained.concord && retained < rollbackFloor) {
     return null;
   }
   return retained;

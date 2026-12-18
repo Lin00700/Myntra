@@ -103,29 +103,34 @@ List<SSHHostkeyType> sshHostkeyAlgorithmsFor(String keyType) =>
 
 typedef _ParsedProxy = ({String host, int port, String? userInfo});
 
-_ParsedProxy? _parseProxySpec(String spec) {
-  for (final raw in spec.split(';')) {
-    final entry = raw.trim();
-    if (entry.isEmpty || entry.toUpperCase() == 'DIRECT') {
-      return null;
-    }
-    final upper = entry.toUpperCase();
-    if (!upper.startsWith('PROXY ')) {
-      continue;
-    }
-    var rest = entry.substring(6).trim();
-    String? userInfo;
-    final at = rest.lastIndexOf('@');
-    if (at != -1) {
-      userInfo = rest.substring(0, at);
-      rest = rest.substring(at + 1);
-    }
-    final address = PanelAddress.tryParse(rest);
-    if (address != null) {
-      return (host: address.host, port: address.port, userInfo: userInfo);
-    }
+_ParsedProxy? _resolveProxySpec(String spec) {
+  final entries = spec
+      .split(';')
+      .map((raw) => raw.trim())
+      .where((entry) => entry.isNotEmpty);
+  if (entries.isEmpty) {
+    return null;
   }
-  return null;
+  final entry = entries.first;
+  final upper = entry.toUpperCase();
+  if (upper == 'DIRECT') {
+    return null;
+  }
+  if (!upper.startsWith('PROXY ')) {
+    throw const PanelSshException(PanelSshIssue.connection);
+  }
+  var rest = entry.substring(6).trim();
+  String? userInfo;
+  final at = rest.lastIndexOf('@');
+  if (at != -1) {
+    userInfo = rest.substring(0, at);
+    rest = rest.substring(at + 1);
+  }
+  final address = PanelAddress.tryParse(rest);
+  if (address == null) {
+    throw const PanelSshException(PanelSshIssue.connection);
+  }
+  return (host: address.host, port: address.port, userInfo: userInfo);
 }
 
 Future<SSHSocket> connectSshSocket(
@@ -135,7 +140,7 @@ Future<SSHSocket> connectSshSocket(
   Duration timeout = const Duration(seconds: 10),
 }) async {
   final proxySpec = findProxy(Uri(scheme: 'ssh', host: host, port: port));
-  final proxy = _parseProxySpec(proxySpec);
+  final proxy = _resolveProxySpec(proxySpec);
   if (proxy == null) {
     return SSHSocket.connect(host, port, timeout: timeout);
   }
@@ -376,7 +381,7 @@ class PanelSshSession {
   Timer? _idleTimer;
   var _activeChannels = 0;
   var _closed = false;
-  _BrowserForward? _browserForward;
+  final _browserForwards = <String, _BrowserForward>{};
 
   bool get isConnected => _client != null && !_client!.isClosed;
 
@@ -429,7 +434,7 @@ class PanelSshSession {
         unawaited(channel.close().catchError((Object _) {}));
       }
       _activeChannels--;
-      if (_activeChannels == 0 && !_closed && _browserForward == null) {
+      if (_activeChannels == 0 && !_closed && _browserForwards.isEmpty) {
         _scheduleIdleClose();
       }
     }
@@ -543,7 +548,7 @@ class PanelSshSession {
   void _scheduleIdleClose() {
     _idleTimer?.cancel();
     _idleTimer = Timer(idleTimeout, () {
-      if (_activeChannels == 0 && _browserForward == null) {
+      if (_activeChannels == 0 && _browserForwards.isEmpty) {
         final client = _client;
         _client = null;
         if (client != null) {
@@ -553,20 +558,21 @@ class PanelSshSession {
     });
   }
 
-  Future<Uri> openBrowserForward(PanelAddress panelAddress) async {
+  Future<Uri> openBrowserForward(PanelAddress address) async {
     await _ensureConnected();
-    final existing = _browserForward;
+    final key = '${address.host}:${address.port}';
+    final existing = _browserForwards[key];
     if (existing != null && !existing.isClosed) {
       existing.touch();
       return existing.uri;
     }
     late final _BrowserForward forward;
     forward = await _BrowserForward.start(
-      openChannel: () => _openRawChannel(panelAddress.host, panelAddress.port),
+      openChannel: () => _openRawChannel(address.host, address.port),
       idleTimeout: browserIdleTimeout,
       onClosed: () {
-        if (identical(_browserForward, forward)) {
-          _browserForward = null;
+        if (identical(_browserForwards[key], forward)) {
+          _browserForwards.remove(key);
           if (_activeChannels == 0 && !_closed) {
             _scheduleIdleClose();
           }
@@ -579,7 +585,7 @@ class PanelSshSession {
     }
     _idleTimer?.cancel();
     _idleTimer = null;
-    _browserForward = forward;
+    _browserForwards[key] = forward;
     return forward.uri;
   }
 
@@ -610,9 +616,9 @@ class PanelSshSession {
     _closed = true;
     _idleTimer?.cancel();
     _idleTimer = null;
-    final forward = _browserForward;
-    _browserForward = null;
-    if (forward != null) {
+    final forwards = _browserForwards.values.toList();
+    _browserForwards.clear();
+    for (final forward in forwards) {
       unawaited(forward.close());
     }
     final client = _client;

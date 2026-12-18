@@ -248,8 +248,8 @@ func TestLockdownChinaRulesFollowTheAllowedLAN(t *testing.T) {
 		return rule.RuleType() == C.GEOSITE && rule.Payload() == "cn"
 	})
 	lanEnd := len(lockdownLanRules())
-	if geosite != lanEnd {
-		t.Fatalf("China rules start at %d, want right after the %d LAN rules", geosite, lanEnd)
+	if geosite != lanEnd+len(safeguardRuleLines()) {
+		t.Fatalf("China rules start at %d, want after the %d LAN and %d safeguard rules", geosite, lanEnd, len(safeguardRuleLines()))
 	}
 	for _, rule := range china[:lanEnd] {
 		if rule.RuleType() != C.IPCIDR {
@@ -263,7 +263,10 @@ func TestLockdownChinaRulesFollowTheAllowedLAN(t *testing.T) {
 		}
 	}
 	if last := china[lanEnd-1]; last.Payload() != lastLocal.String() {
-		t.Errorf("rule before the China ones is %s, want the last local prefix %s", last.Payload(), lastLocal)
+		t.Errorf("last LAN rule is %s, want the last local prefix %s", last.Payload(), lastLocal)
+	}
+	if last := china[geosite-1]; last.Adapter() != safeguardGroup {
+		t.Errorf("rule before the China ones is %s,%s, want a Safeguard one", last.RuleType(), last.Payload())
 	}
 }
 

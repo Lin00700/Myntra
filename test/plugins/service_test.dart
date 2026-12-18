@@ -31,6 +31,13 @@ class _RecordingStopListener with ServiceListener {
   }
 }
 
+class _RecordingCoreListener with ServiceListener {
+  final changes = <bool>[];
+
+  @override
+  void onCoreChanged({required bool tunnel}) => changes.add(tunnel);
+}
+
 class _ThrowingListener with ServiceListener {
   var called = false;
 
@@ -173,6 +180,27 @@ void main() {
       expect(sent['onlyStatisticsProxy'], isTrue);
       expect(sent, isNot(contains('setupParams')));
     });
+
+    test('syncUpdateParams sends the live settings alone', () async {
+      mockChannel((_) async => 'ok');
+      const params = UpdateParams(
+        tun: Tun(),
+        mixedPort: 7891,
+        allowLan: false,
+        findProcessMode: FindProcessMode.strict,
+        mode: Mode.rule,
+        logLevel: LogLevel.info,
+        externalController: ExternalControllerStatus.close,
+        options: CoreOptions(testUrl: 'http://x.com'),
+      );
+
+      expect(await Service().syncUpdateParams(params), 'ok');
+
+      expect(calls.single.method, 'syncState');
+      final sent = json.decode(calls.single.arguments as String) as Map;
+      expect(sent.keys, ['updateParams']);
+      expect(sent['updateParams']['mixed-port'], 7891);
+    });
   });
 
   group('stop reports', () {
@@ -262,6 +290,23 @@ void main() {
 
       expect(listener.stops, 1);
     });
+  });
+
+  test('a Core change names whether the tunnel answers now', () async {
+    final listener = _RecordingCoreListener();
+    Service().addListener(listener);
+    addTearDown(() => Service().removeListener(listener));
+
+    for (final tunnel in [true, false]) {
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            channelName,
+            codec.encodeMethodCall(MethodCall('coreChanged', tunnel)),
+            null,
+          );
+    }
+
+    expect(listener.changes, [true, false]);
   });
 
   group('getRunTime', () {

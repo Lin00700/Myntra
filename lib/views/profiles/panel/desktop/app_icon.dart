@@ -6,6 +6,7 @@ import 'package:prism_ui/typography.dart';
 /// The art of a desktop app's icon.
 enum PanelIconArt {
   status,
+  activity,
   lines,
   visitors,
   exits,
@@ -17,12 +18,14 @@ enum PanelIconArt {
   logs,
   settings,
   account,
+  terminal,
   nginx,
   caddy,
   docker,
   vnstat,
   iperf3,
   htop,
+  fail2ban,
   claude,
   hermes,
   chatgpt,
@@ -38,6 +41,7 @@ PanelIconArt? panelSoftwareArt(String id) => switch (id) {
   'vnstat' => PanelIconArt.vnstat,
   'iperf3' => PanelIconArt.iperf3,
   'htop' => PanelIconArt.htop,
+  'fail2ban' => PanelIconArt.fail2ban,
   'claude-code' => PanelIconArt.claude,
   'hermes-agent' => PanelIconArt.hermes,
   'codex' => PanelIconArt.chatgpt,
@@ -275,6 +279,7 @@ final _drawings = <(PanelIconArt, bool), _Drawing>{};
 _Drawing _drawingOf(PanelIconArt art, {required bool compact}) =>
     _drawings[(art, compact)] ??= switch (art) {
       PanelIconArt.status => _status(compact),
+      PanelIconArt.activity => _activity(compact),
       PanelIconArt.lines => _lines(compact),
       PanelIconArt.visitors => _visitors(compact),
       PanelIconArt.exits => _exits(compact),
@@ -286,12 +291,14 @@ _Drawing _drawingOf(PanelIconArt art, {required bool compact}) =>
       PanelIconArt.logs => _logs(compact),
       PanelIconArt.settings => _settings(compact),
       PanelIconArt.account => _account(compact),
+      PanelIconArt.terminal => _terminal(compact),
       PanelIconArt.nginx => _nginx(compact),
       PanelIconArt.caddy => _caddy(compact),
       PanelIconArt.docker => _docker(compact),
       PanelIconArt.vnstat => _vnstat(compact),
       PanelIconArt.iperf3 => _iperf3(compact),
       PanelIconArt.htop => _htop(compact),
+      PanelIconArt.fail2ban => _fail2ban(compact),
       PanelIconArt.claude => _claude(compact),
       PanelIconArt.hermes => _whitePlate,
       PanelIconArt.chatgpt => _chatgpt(compact),
@@ -354,6 +361,27 @@ Path _turned(Path path, double degrees, Offset pivot) => path
 Path _minus(Path path, Path cut) =>
     Path.combine(PathOperation.difference, path, cut);
 
+_Drawing _terminal(bool compact) {
+  final width = compact ? 64.0 : 46.0;
+  final green = Paint()
+    ..color = const Color(0xFF42D77D)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  final prompt = Path()
+    ..moveTo(318, 376)
+    ..lineTo(454, 512)
+    ..lineTo(318, 648);
+  final dash = Path()
+    ..moveTo(516, 636)
+    ..lineTo(700, 636);
+  return _Drawing(const Color(0xFF31343B), const Color(0xFF101216), [
+    _Mark(prompt, green),
+    _Mark(dash, green),
+  ]);
+}
+
 _Drawing _status(bool compact) {
   final grid = Path();
   for (var at = 203.0; at < 924; at += 103) {
@@ -386,6 +414,28 @@ _Drawing _status(bool compact) {
       _stroke(const Color(0xFF3BE06B), compact ? 78 : 36),
       casts: false,
     ),
+  ], lift: 0);
+}
+
+_Drawing _activity(bool compact) {
+  const floor = 776.0;
+  final width = compact ? 112.0 : 92.0;
+  Path bar(double left, double top, Color color) =>
+      _rounded(Rect.fromLTRB(left, top, left + width, floor), width * 0.3);
+  final bars = [
+    (226.0, 526.0, const Color(0xFF64D2FF)),
+    (382.0, 356.0, const Color(0xFF30D158)),
+    (538.0, 452.0, const Color(0xFFFFD60A)),
+    (694.0, 262.0, const Color(0xFFFF9F0A)),
+  ];
+  return _Drawing(const Color(0xFFF4F6FB), const Color(0xFFDDE2EC), [
+    _Mark(
+      _pill(const Rect.fromLTRB(186, 792, 838, 830)),
+      _fill(const Color(0xFFC6CCD8)),
+      casts: false,
+    ),
+    for (final (left, top, color) in bars)
+      _Mark(bar(left, top, color), _fill(color), casts: false),
   ], lift: 0);
 }
 
@@ -958,6 +1008,20 @@ _Drawing _htop(bool compact) {
     for (final MapEntry(key: color, value: path) in inks.entries)
       _Mark(path, _fill(color), casts: false),
   ], lift: 0);
+}
+
+_Drawing _fail2ban(bool compact) {
+  final bar = Rect.fromCenter(
+    center: _middle,
+    width: 420,
+    height: compact ? 150 : 124,
+  );
+  return _Drawing(_white, const Color(0xFFE1E4EA), [
+    _Mark(
+      _minus(_disc(_middle, 300), _pill(bar)),
+      _ink(const Color(0xFFFF5A4F), const Color(0xFFCF1C2C)),
+    ),
+  ], lift: 0.12);
 }
 
 Path _ray(

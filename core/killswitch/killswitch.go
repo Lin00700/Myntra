@@ -260,6 +260,15 @@ func Installed() (bool, error) {
 	return installed()
 }
 
+// Foreign reports whether the Concord edition set the block last and is still
+// there to lift it. The editions share one block, so it is not this one's to
+// open or hold.
+func Foreign() (bool, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	return foreign()
+}
+
 // RemoveWSLGuard gives WSL back the settings it had before the first engage.
 func RemoveWSLGuard() error {
 	mu.Lock()

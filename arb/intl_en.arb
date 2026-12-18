@@ -707,6 +707,8 @@
   "restoreSuccess": "Restore successful",
   "restoreOnlyConfig": "Restore profiles only",
   "restoreAllData": "Restore all data",
+  "restoreOnlyServers": "Restore servers only",
+  "restoreNoServers": "This backup has no servers",
   "backupPanelPairings": "Include server pairings",
   "backupPanelPairingsDesc": "The backup always lists your servers. Turn this on to also put the tokens and keys they connect with into it, sealed with a backup password, so the servers work after a restore without pairing again.",
   "backupPassword": "Backup password",
@@ -910,6 +912,7 @@
   "ipSourceRateLimited": "Rate limited",
   "ipSourceIpMismatch": "Different outbound IP",
   "hideIp": "Hide IP",
+  "unsupportedByConcordCore": "Not supported by Concord core",
   "editorUnavailable": "Editor unavailable",
   "replace": "Replace",
   "replaceAll": "Replace all",
@@ -1440,7 +1443,8 @@
   "mintyxDeployHint": "No server yet? Mintyx deploys one on your own VPS in one click and adds it here when it's done. Keep Myntra open while it deploys, as the deployer adds the server on this computer directly.",
   "guardProtectedDesc": "Traffic can only leave through the tunnel.",
   "guardBlockedDesc": "The tunnel isn't ready, so everything is held back.",
-  "guardExposedDesc": "The kill switch isn't working. Traffic may bypass the tunnel.",
+  "guardExposedDesc": "The kill switch isn't working. Traffic may bypass the tunnel. Programs can see your real IP.",
+  "localProxyUnprotectedDesc": "No kill switch here: only programs set to use this proxy go through the server. Everything else connects directly and shows your real IP.",
   "guardOffDesc": "Once connected, all traffic can only leave through the tunnel.",
   "guardOffUnprotectedDesc": "Myntra isn't carrying traffic, so it may go out directly, outside the tunnel. Connect to protect it again, or pause protection if you mean to go direct.",
   "pauseProtection": "Pause protection",
@@ -1485,6 +1489,26 @@
   "lanAllowList": "LAN allowlist",
   "lanAllowListDesc": "Devices on your local network are blocked too. Add the ones you use, such as a NAS at 192.168.1.10 or a whole subnet like 192.168.1.0/24. Finding screen casting targets, AirPlay devices and printers also needs 224.0.0.251 and 239.255.255.250, and AirDrop needs fe80::/10. Allowing the router, or a subnet that includes it, also lets programs ask it for your real public IP.",
   "lanAllowListInvalid": "Enter a local network address or subnet, such as 192.168.1.10 or 192.168.1.0/24",
+  "allowAnyway": "Allow anyway",
+  "lanAllowRouterConfirm": "{entries} includes your router {router}. Any program on this computer could then ask the router for your real public IP, outside the protection. Allow it anyway?",
+  "@lanAllowRouterConfirm": {
+    "placeholders": {
+      "entries": {
+        "type": "String"
+      },
+      "router": {
+        "type": "String"
+      }
+    }
+  },
+  "lanAllowSubnetConfirm": "{entries} is a whole subnet. If it holds a router, here or on a network you join later, any program on this computer could ask that router for your real public IP. Allow it anyway?",
+  "@lanAllowSubnetConfirm": {
+    "placeholders": {
+      "entries": {
+        "type": "String"
+      }
+    }
+  },
   "wslRestart": "Restart WSL",
   "wslRestartMessage": "WSL may still be running with its old networking, which gets around the protection whenever the tunnel is down, such as when Myntra closes unexpectedly. After a restart, Windows carries its traffic and it is protected like any other program. Restarting ends every program running in WSL. If WSL has no network after the restart, update it with wsl --update.",
   "wslRestartPending": "WSL is taking a while to stop and keeps its old networking until it restarts. Myntra asks again the next time it connects.",
@@ -1494,6 +1518,11 @@
   "protectionPausedDesc": "Traffic goes out directly, even after a restart. Connect to resume protection.",
   "connect": "Connect",
   "disconnect": "Disconnect",
+  "concordDisconnecting": "Disconnecting…",
+  "concordConnectionFailed": "Concord could not complete the operation.",
+  "concordSessionEnded": "The Concord session ended unexpectedly.",
+  "concordFixtureMode": "Synthetic development data — no network traffic",
+  "concordManualProxyOnly": "Only apps configured to use the proxy manually are supported. Import again after quitting.",
   "exitAddress": "Exit {address}",
   "@exitAddress": {
     "placeholders": {
@@ -1705,6 +1734,11 @@
   "mintyxGetDeployer": "Get the Mintyx deployer",
   "panelRepairTerminal": "If you use a terminal, you can run this on this computer instead:",
   "panelNeedsPairingDirect": "Create a new connection code in the panel, then add the server again.",
+  "panelConnectionConnected": "Connected",
+  "panelConnectionReconnecting": "Reconnecting",
+  "panelConnectionDisconnected": "Disconnected",
+  "panelConnectionReconnect": "Reconnect",
+  "panelConnectionLastError": "Last error",
   "panelRestoreAdded": "{count, plural, =1{1 server was added back.} other{{count} servers were added back.}}",
   "@panelRestoreAdded": {
     "placeholders": {
@@ -1941,6 +1975,7 @@
   "panelHostLoadHigh": "High load",
   "panelHostDiskFullHint": "A disk is almost full. Running journalctl --vacuum-size=100M on the server clears old logs.",
   "panelHostMemoryOutHint": "Memory is almost used up. htop from “Apps” shows what is using it; adding swap also helps.",
+  "panelActivityMonitor": "Activity Monitor",
   "panelLinesCount": "{count, plural, =1{1 line} other{{count} lines}}",
   "@panelLinesCount": {
     "placeholders": {
@@ -2083,6 +2118,8 @@
   "panelAddVisitor": "Add visitor",
   "panelDesktopWindow": "Window",
   "panelDesktopZoom": "Zoom",
+  "panelDesktopNextWindow": "Next Window",
+  "panelDesktopTileWindows": "Show All Windows",
   "panelAppCenter": "App Center",
   "panelQuickOpen": "Quick open",
   "panelQuickOpenHint": "Go to a page, line, visitor or server",
@@ -3058,6 +3095,7 @@
   "panelAppDescVnstat": "Keeps daily and monthly traffic totals for the whole server.",
   "panelAppDescIperf3": "Measures the bandwidth between this server and another machine.",
   "panelAppDescHtop": "Shows CPU, memory and process usage in a terminal.",
+  "panelAppDescFail2ban": "Shuts out addresses that keep guessing SSH passwords: by default, 5 failed logins within 10 minutes keep an address off SSH for 10 minutes. It watches SSH only, not the lines. Get your own password wrong too often and you are shut out as well; wait 10 minutes.",
   "panelAppDescClaudeCode": "Anthropic's coding agent for the terminal. Once installed, connect to the server over SSH and run claude to sign in.",
   "panelAppDescCodex": "OpenAI's coding agent for the terminal; it accepts a ChatGPT account. Once installed, connect to the server over SSH and run codex.",
   "panelAppDescHermesAgent": "An open-source agent from Nous Research that you can also reach from chat apps like Telegram. Once installed, connect to the server over SSH and run hermes setup to set it up; to keep it running for chat apps, also run hermes gateway install.",
@@ -3201,6 +3239,25 @@
       }
     }
   },
+  "panelAuditByKey": "Login key: {name}",
+  "@panelAuditByKey": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelAuditRepeated": "{count} times, last at {time}",
+  "@panelAuditRepeated": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "panelAuditByCli": "Server command line",
   "panelAuditByServer": "On the server",
   "panelAuditActionSetup": "Admin account created",
@@ -3265,6 +3322,15 @@
   "panelAuditActionAppStopFail": "App stop failed",
   "panelAuditActionAppRestart": "App restarted",
   "panelAuditActionAppRestartFail": "App restart failed",
+  "panelAuditActionLoginKeyAdd": "Added a login key",
+  "panelAuditActionLoginKeyExchange": "Traded a token for login keys",
+  "panelAuditActionLoginKeyUpdate": "Changed a login key",
+  "panelAuditActionLoginKeyRevoke": "Removed a login key",
+  "panelAuditActionCertIssue": "Issued a certificate",
+  "panelAuditActionCertIssueFail": "Certificate issue failed",
+  "panelAuditActionCertRenew": "Renewed a certificate",
+  "panelAuditActionCertRenewFail": "Certificate renewal failed",
+  "panelAuditActionTerminalOpen": "Opened a terminal",
   "panelSettingsGeneral": "Connection & subscriptions",
   "panelSettingsPublicHost": "Public address",
   "panelSettingsPublicHostTip": "The domain or IP clients use to reach this server. It goes into share links.",
@@ -3508,6 +3574,35 @@
   },
   "panelQuotedName": "“{name}”",
   "@panelQuotedName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelClock": "Clock",
+  "panelClockLocalTime": "Local time",
+  "panelClockServerTime": "Server time",
+  "panelClockBothTimes": "Both times",
+  "panelClockSystemFormat": "System format",
+  "panelClock12Hour": "12-hour clock",
+  "panelClock24Hour": "24-hour clock",
+  "panelClockAm": "AM",
+  "panelClockPm": "PM",
+  "closeAllWindows": "Close All Windows",
+  "panelTerminal": "Terminal",
+  "panelTerminalClosed": "Terminal connection closed",
+  "panelTerminalExited": "Process exited with code {code}",
+  "@panelTerminalExited": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "panelAppOpen": "Open",
+  "panelAppOpenStartConfirm": "{name} is not running. Start it first?",
+  "@panelAppOpenStartConfirm": {
     "placeholders": {
       "name": {
         "type": "String"

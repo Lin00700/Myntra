@@ -144,6 +144,17 @@ jobs:
             plugins/rust_api/rust
           cache-directories: .dart_tool/hooks_runner
 
+      # Git for Windows 2.56.1.windows.2 no longer puts unzip on Git Bash's PATH,
+      # which subosito/flutter-action needs to unpack the Windows SDK zip.
+      - name: Ensure unzip for Flutter (Windows)
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --version 6.0.0.20250209 --yes --no-progress
+            echo "C:/ProgramData/chocolatey/bin" >> "$GITHUB_PATH"
+          fi
+
       - name: Setup Flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
@@ -345,6 +356,7 @@ jobs:
       - name: Run tests
         run: |
           cargo test --manifest-path services/helper/Cargo.toml
+          CORE_NAME=concord cargo test --manifest-path services/helper/Cargo.toml
           cargo test --manifest-path plugins/rust_api/rust/Cargo.toml
 
   windows-helper-test:
@@ -367,6 +379,11 @@ jobs:
         run: cargo fmt --manifest-path services/helper/Cargo.toml -- --check
 
       - name: Run Windows service tests
+        run: cargo test --manifest-path services/helper/Cargo.toml --features windows-service
+
+      - name: Run Windows service tests of the Concord Helper
+        env:
+          CORE_NAME: concord.exe
         run: cargo test --manifest-path services/helper/Cargo.toml --features windows-service
 
       - name: Run Windows IPC tests
@@ -459,6 +476,17 @@ jobs:
       - name: Enable git long paths (Windows)
         if: startsWith(matrix.os, 'windows')
         run: git config --global core.longpaths true
+
+      # Git for Windows 2.56.1.windows.2 no longer puts unzip on Git Bash's PATH,
+      # which subosito/flutter-action needs to unpack the Windows SDK zip.
+      - name: Ensure unzip for Flutter (Windows)
+        if: startsWith(matrix.platform, 'windows')
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --version 6.0.0.20250209 --yes --no-progress
+            echo "C:/ProgramData/chocolatey/bin" >> "$GITHUB_PATH"
+          fi
 
       # Stable publishes no Windows arm64 archive; master makes the action
       # clone the SDK at the pinned tag and let it fetch the host's own Dart SDK.

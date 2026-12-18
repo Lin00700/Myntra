@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/mintyx.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -22,10 +23,12 @@ const _other = 'https://example.com/other';
 
 class _RecordingProfilesAction extends ProfilesAction {
   Completer<void>? shareCompletion;
+  Profile? currentProfile;
   final single = <String>[];
   final batches = <List<String>>[];
   final shared = <List<String>>[];
   final navigated = <bool>[];
+  final directDownloads = <bool?>[];
 
   @override
   Future<void> addProfileFromLink(
@@ -33,18 +36,22 @@ class _RecordingProfilesAction extends ProfilesAction {
     String? label,
     String ageSecretKey = '',
     bool navigate = true,
+    bool? directOnboarding,
   }) async {
     single.add(link);
     navigated.add(navigate);
+    directDownloads.add(directOnboarding);
   }
 
   @override
   Future<void> addProfilesFromLinks(
     List<String> links, {
     bool navigate = true,
+    bool? directOnboarding,
   }) async {
     batches.add(links);
     navigated.add(navigate);
+    directDownloads.add(directOnboarding);
   }
 
   @override
@@ -55,6 +62,8 @@ class _RecordingProfilesAction extends ProfilesAction {
     shared.add(links);
     navigated.add(navigate);
     await shareCompletion?.future;
+    currentProfile ??= Profile.normal();
+    ref.invalidate(currentProfileProvider);
   }
 }
 
@@ -62,6 +71,7 @@ Widget _app(
   _RecordingProfilesAction action, {
   List<Profile> profiles = const [],
   bool panels = false,
+  bool concord = false,
 }) {
   return TestApp(
     locale: const Locale('en'),
@@ -69,6 +79,13 @@ Widget _app(
       profilesActionProvider.overrideWith(() => action),
       profilesProvider.overrideWithValue(profiles),
       secretStoreProvider.overrideWithValue(panels ? FakeSecretStore() : null),
+      if (concord) ...[
+        coreHandlerProvider.overrideWithValue(
+          CoreController.concord('concord'),
+        ),
+        isStartProvider.overrideWithValue(true),
+        currentProfileProvider.overrideWith((ref) => action.currentProfile),
+      ],
     ],
     child: Builder(
       builder: (context) => Center(
@@ -86,8 +103,9 @@ Future<void> _add(
   _RecordingProfilesAction action,
   String text, {
   List<Profile> profiles = const [],
+  bool concord = false,
 }) async {
-  await tester.pumpWidget(_app(action, profiles: profiles));
+  await tester.pumpWidget(_app(action, profiles: profiles, concord: concord));
   await tester.tap(find.text('open'));
   await tester.pumpAndSettle();
   await tester.enterText(find.byType(TextField), text);
@@ -188,6 +206,29 @@ void main() {
     shareCompletion.complete();
     await tester.pumpAndSettle();
     expect(action.single, [_subscription]);
+  });
+
+  for (final urls in [_subscription, '$_subscription\n$_other']) {
+    testWidgets(
+      'Concord keeps first-import routing across mixed input: $urls',
+      (tester) async {
+        final action = _RecordingProfilesAction();
+        await _add(tester, action, '$_naive\n$urls', concord: true);
+
+        expect(action.currentProfile, isNotNull);
+        expect(action.directDownloads, [true]);
+      },
+    );
+  }
+
+  testWidgets('Concord mixed input with an active profile remains routed', (
+    tester,
+  ) async {
+    final action = _RecordingProfilesAction()
+      ..currentProfile = Profile.normal();
+    await _add(tester, action, '$_naive\n$_subscription', concord: true);
+
+    expect(action.directDownloads, [false]);
   });
 
   testWidgets('a subscription already in the list is not added twice', (

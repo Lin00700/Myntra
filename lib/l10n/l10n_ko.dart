@@ -2077,6 +2077,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get restoreAllData => '모든 데이터 복원';
 
   @override
+  String get restoreOnlyServers => '서버만 복원';
+
+  @override
+  String get restoreNoServers => '이 백업에는 서버가 없습니다';
+
+  @override
   String get backupPanelPairings => '서버 연결 정보 포함';
 
   @override
@@ -2683,6 +2689,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get hideIp => 'IP 숨기기';
+
+  @override
+  String get unsupportedByConcordCore => 'Concord 코어에서 지원하지 않음';
 
   @override
   String get editorUnavailable => '편집기를 사용할 수 없음';
@@ -4225,7 +4234,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get guardBlockedDesc => '터널이 준비되지 않아 모든 트래픽을 막고 있습니다.';
 
   @override
-  String get guardExposedDesc => '킬 스위치가 작동하지 않습니다. 트래픽이 터널을 우회할 수 있습니다.';
+  String get guardExposedDesc =>
+      '킬 스위치가 작동하지 않습니다. 트래픽이 터널을 우회할 수 있습니다. 프로그램이 실제 IP를 알 수 있습니다.';
+
+  @override
+  String get localProxyUnprotectedDesc =>
+      '여기서는 킬 스위치가 없습니다. 이 프록시를 쓰도록 설정한 프로그램만 서버를 거치고, 나머지는 직접 연결되어 실제 IP가 드러납니다.';
 
   @override
   String get guardOffDesc => '연결하면 모든 트래픽은 터널을 통해서만 나갑니다.';
@@ -4382,6 +4396,19 @@ class AppLocalizationsKo extends AppLocalizations {
       '192.168.1.10이나 192.168.1.0/24처럼 로컬 네트워크 주소나 서브넷을 입력하세요';
 
   @override
+  String get allowAnyway => '그래도 허용';
+
+  @override
+  String lanAllowRouterConfirm(String entries, String router) {
+    return '$entries에 라우터 $router가 포함됩니다. 이 컴퓨터의 어떤 프로그램이든 보호를 우회해 라우터에서 실제 공인 IP를 알아낼 수 있게 됩니다. 그래도 허용할까요?';
+  }
+
+  @override
+  String lanAllowSubnetConfirm(String entries) {
+    return '$entries는 서브넷 전체입니다. 여기나 나중에 연결할 네트워크에서 라우터가 포함되면, 이 컴퓨터의 어떤 프로그램이든 그 라우터에서 실제 공인 IP를 알아낼 수 있습니다. 그래도 허용할까요?';
+  }
+
+  @override
   String get wslRestart => 'WSL 다시 시작';
 
   @override
@@ -4410,6 +4437,21 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get disconnect => '연결 해제';
+
+  @override
+  String get concordDisconnecting => '연결 해제 중…';
+
+  @override
+  String get concordConnectionFailed => 'Concord가 작업을 완료하지 못했습니다.';
+
+  @override
+  String get concordSessionEnded => 'Concord 세션이 예기치 않게 종료되었습니다.';
+
+  @override
+  String get concordFixtureMode => '합성 개발 데이터 — 네트워크 트래픽 없음';
+
+  @override
+  String get concordManualProxyOnly => '프록시를 수동으로 설정한 앱만 지원됩니다. 종료 후 다시 가져오세요.';
 
   @override
   String exitAddress(String address) {
@@ -4670,6 +4712,21 @@ class AppLocalizationsKo extends AppLocalizations {
   String get panelNeedsPairingDirect => '패널에서 새 연결 코드를 만든 뒤 서버를 다시 추가하세요.';
 
   @override
+  String get panelConnectionConnected => '연결됨';
+
+  @override
+  String get panelConnectionReconnecting => '다시 연결 중';
+
+  @override
+  String get panelConnectionDisconnected => '연결 끊김';
+
+  @override
+  String get panelConnectionReconnect => '다시 연결';
+
+  @override
+  String get panelConnectionLastError => '최근 오류';
+
+  @override
   String panelRestoreAdded(int count) {
     return '서버 $count대를 다시 추가했습니다.';
   }
@@ -4902,6 +4959,9 @@ class AppLocalizationsKo extends AppLocalizations {
       '메모리가 거의 소진되었습니다. \'앱\'에서 htop을 설치하면 무엇이 메모리를 쓰는지 볼 수 있고, 스왑을 추가해도 도움이 됩니다.';
 
   @override
+  String get panelActivityMonitor => '활성 상태 보기';
+
+  @override
   String panelLinesCount(int count) {
     return '라인 $count개';
   }
@@ -5119,6 +5179,12 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get panelDesktopZoom => '확대/축소';
+
+  @override
+  String get panelDesktopNextWindow => '다음 윈도우';
+
+  @override
+  String get panelDesktopTileWindows => '모든 윈도우 보기';
 
   @override
   String get panelAppCenter => '앱 센터';
@@ -6859,6 +6925,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get panelAppDescHtop => '터미널에서 CPU, 메모리, 프로세스 사용량을 보여 줍니다.';
 
   @override
+  String get panelAppDescFail2ban =>
+      'SSH 비밀번호를 계속 추측하는 IP를 막습니다. 기본 설정에서는 10분 안에 로그인에 5번 실패한 IP가 10분 동안 SSH에 접속할 수 없습니다. SSH만 지키고 라인은 대상이 아닙니다. 직접 비밀번호를 여러 번 틀려도 막히니, 그때는 10분 기다리세요.';
+
+  @override
   String get panelAppDescClaudeCode =>
       '터미널에서 쓰는 Anthropic의 코딩 에이전트입니다. 설치한 뒤 SSH로 서버에 접속해 claude를 실행하고 로그인하세요.';
 
@@ -7026,6 +7096,16 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String panelAuditByToken(String name) {
     return '토큰: $name';
+  }
+
+  @override
+  String panelAuditByKey(String name) {
+    return '로그인 키: $name';
+  }
+
+  @override
+  String panelAuditRepeated(int count, String time) {
+    return '$count회, 마지막 $time';
   }
 
   @override
@@ -7219,6 +7299,33 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get panelAuditActionAppRestartFail => '앱 다시 시작 실패';
+
+  @override
+  String get panelAuditActionLoginKeyAdd => '로그인 키 추가';
+
+  @override
+  String get panelAuditActionLoginKeyExchange => '토큰을 로그인 키로 교환';
+
+  @override
+  String get panelAuditActionLoginKeyUpdate => '로그인 키 변경';
+
+  @override
+  String get panelAuditActionLoginKeyRevoke => '로그인 키 삭제';
+
+  @override
+  String get panelAuditActionCertIssue => '인증서 발급';
+
+  @override
+  String get panelAuditActionCertIssueFail => '인증서 발급 실패';
+
+  @override
+  String get panelAuditActionCertRenew => '인증서 갱신';
+
+  @override
+  String get panelAuditActionCertRenewFail => '인증서 갱신 실패';
+
+  @override
+  String get panelAuditActionTerminalOpen => '터미널 열기';
 
   @override
   String get panelSettingsGeneral => '연결 및 구독';
@@ -7742,6 +7849,55 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String panelQuotedName(String name) {
     return '“$name”';
+  }
+
+  @override
+  String get panelClock => '시계';
+
+  @override
+  String get panelClockLocalTime => '이 기기 시간';
+
+  @override
+  String get panelClockServerTime => '서버 시간';
+
+  @override
+  String get panelClockBothTimes => '둘 다';
+
+  @override
+  String get panelClockSystemFormat => '시스템 형식';
+
+  @override
+  String get panelClock12Hour => '12시간제';
+
+  @override
+  String get panelClock24Hour => '24시간제';
+
+  @override
+  String get panelClockAm => '오전';
+
+  @override
+  String get panelClockPm => '오후';
+
+  @override
+  String get closeAllWindows => '모든 창 닫기';
+
+  @override
+  String get panelTerminal => '터미널';
+
+  @override
+  String get panelTerminalClosed => '터미널 연결이 닫혔습니다';
+
+  @override
+  String panelTerminalExited(int code) {
+    return '프로세스가 코드 $code(으)로 종료되었습니다';
+  }
+
+  @override
+  String get panelAppOpen => '열기';
+
+  @override
+  String panelAppOpenStartConfirm(String name) {
+    return '$name이(가) 실행 중이 아닙니다. 먼저 시작할까요?';
   }
 
   @override

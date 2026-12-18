@@ -166,6 +166,89 @@ class Preferences {
     await preferences?.remove('$panelLineRegionKey.$serverId');
   }
 
+  /// The clock mode saved for [serverId], null until its menu bar picks one.
+  Future<PanelClockMode?> getPanelClockMode(String serverId) async {
+    final preferences = await _store.value;
+    final saved = preferences?.getString('$panelClockModeKey.$serverId');
+    for (final mode in PanelClockMode.values) {
+      if (mode.name == saved) return mode;
+    }
+    return null;
+  }
+
+  Future<void> savePanelClockMode(String serverId, PanelClockMode mode) async {
+    final preferences = await _store.value;
+    await preferences?.setString('$panelClockModeKey.$serverId', mode.name);
+  }
+
+  /// Whether [serverId]'s clock uses twelve hours, null for the system's.
+  Future<bool?> getPanelClockHour12(String serverId) async {
+    final preferences = await _store.value;
+    return preferences?.getBool('$panelClockHour12Key.$serverId');
+  }
+
+  Future<void> savePanelClockHour12(String serverId, bool? hour12) async {
+    final preferences = await _store.value;
+    final key = '$panelClockHour12Key.$serverId';
+    if (hour12 == null) {
+      await preferences?.remove(key);
+    } else {
+      await preferences?.setBool(key, hour12);
+    }
+  }
+
+  Future<void> clearPanelClock(String serverId) async {
+    final preferences = await _store.value;
+    await preferences?.remove('$panelClockModeKey.$serverId');
+    await preferences?.remove('$panelClockHour12Key.$serverId');
+  }
+
+  /// The saved window layout of [serverId]'s desktop, already decoded but not
+  /// yet interpreted; corrupt or newer entries come back empty.
+  Future<List<Map<String, Object?>>> getPanelWindowLayout(
+    String serverId,
+  ) async {
+    final preferences = await _store.value;
+    final saved = preferences?.getString('$panelWindowLayoutKey.$serverId');
+    if (saved == null) {
+      return const [];
+    }
+    try {
+      final decoded = json.decode(saved);
+      if (decoded is! List) {
+        return const [];
+      }
+      return [
+        for (final item in decoded)
+          if (item is Map) Map<String, Object?>.from(item),
+      ];
+    } on FormatException catch (e) {
+      commonPrint.log(
+        'getPanelWindowLayout error $e',
+        logLevel: LogLevel.warning,
+      );
+      return const [];
+    }
+  }
+
+  Future<void> savePanelWindowLayout(
+    String serverId,
+    List<Map<String, Object?>> layout,
+  ) async {
+    final preferences = await _store.value;
+    final key = '$panelWindowLayoutKey.$serverId';
+    if (layout.isEmpty) {
+      await preferences?.remove(key);
+    } else {
+      await preferences?.setString(key, json.encode(layout));
+    }
+  }
+
+  Future<void> clearPanelWindowLayout(String serverId) async {
+    final preferences = await _store.value;
+    await preferences?.remove('$panelWindowLayoutKey.$serverId');
+  }
+
   Future<void> saveShareState(SharedState shareState) async {
     final preferences = await _store.value;
     await preferences?.setString('sharedState', json.encode(shareState));
@@ -223,6 +306,28 @@ class Preferences {
   Future<void> saveSkippedUpdate(String tag) async {
     final preferences = await _store.value;
     await preferences?.setString(skippedUpdateKey, tag);
+  }
+
+  /// The release the Windows Concord edition's last update replaced.
+  Future<String?> getPreviousRelease() async {
+    final preferences = await _store.value;
+    return preferences?.getString(previousReleaseKey);
+  }
+
+  Future<void> savePreviousRelease(String tag) async {
+    final preferences = await _store.value;
+    await preferences?.setString(previousReleaseKey, tag);
+  }
+
+  /// The release the Windows Concord edition last ran as.
+  Future<String?> getInstalledRelease() async {
+    final preferences = await _store.value;
+    return preferences?.getString(installedReleaseKey);
+  }
+
+  Future<void> saveInstalledRelease(String tag) async {
+    final preferences = await _store.value;
+    await preferences?.setString(installedReleaseKey, tag);
   }
 
   Future<Map<String, Object?>?> getConfigMap() async {

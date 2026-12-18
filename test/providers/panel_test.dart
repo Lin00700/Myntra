@@ -429,27 +429,38 @@ void main() {
     expect(container.read(panelServersProvider), [first]);
   });
 
-  test('removing a panel deletes its token and line region too', () async {
-    final container = buildContainer();
-    container.read(panelServersProvider);
-    await pumpEventQueue();
-    final actions = container.read(panelActionsProvider.notifier);
-    final server = await actions.pair(
-      _pairing(fingerprint: _presented),
-      trustCertificate: (_) async => true,
-    );
-    await preferences.savePanelLineRegion(server!.id, 'jp');
-    await preferences.savePanelLineRegion('osaka', 'kr');
+  test(
+    'removing a panel deletes its token and per-server preferences too',
+    () async {
+      final container = buildContainer();
+      container.read(panelServersProvider);
+      await pumpEventQueue();
+      final actions = container.read(panelActionsProvider.notifier);
+      final server = await actions.pair(
+        _pairing(fingerprint: _presented),
+        trustCertificate: (_) async => true,
+      );
+      await preferences.savePanelLineRegion(server!.id, 'jp');
+      await preferences.savePanelLineRegion('osaka', 'kr');
+      await preferences.savePanelWindowLayout(server.id, [
+        {'app': 'lines'},
+      ]);
+      await preferences.savePanelWindowLayout('osaka', [
+        {'app': 'lines'},
+      ]);
 
-    await actions.remove(server);
-    await pumpEventQueue();
+      await actions.remove(server);
+      await pumpEventQueue();
 
-    expect(store.secrets, isEmpty);
-    expect(container.read(panelServersProvider), isEmpty);
-    expect(await preferences.getPanelServers(), isEmpty);
-    expect(await preferences.getPanelLineRegion(server.id), isNull);
-    expect(await preferences.getPanelLineRegion('osaka'), 'kr');
-  });
+      expect(store.secrets, isEmpty);
+      expect(container.read(panelServersProvider), isEmpty);
+      expect(await preferences.getPanelServers(), isEmpty);
+      expect(await preferences.getPanelLineRegion(server.id), isNull);
+      expect(await preferences.getPanelLineRegion('osaka'), 'kr');
+      expect(await preferences.getPanelWindowLayout(server.id), isEmpty);
+      expect(await preferences.getPanelWindowLayout('osaka'), hasLength(1));
+    },
+  );
 
   test('the overview reads the token from the credential store', () async {
     final container = buildContainer();
@@ -1244,6 +1255,7 @@ class _CapturingProfilesAction extends ProfilesAction {
     String? label,
     String ageSecretKey = '',
     bool navigate = true,
+    bool? directOnboarding,
   }) async {
     links.add(link);
   }

@@ -9,15 +9,17 @@ import 'package:flutter/foundation.dart';
 typedef DAVClientFactory = DAVClient Function(DAVProps props);
 
 class DAVClient {
-  DAVClient(DAVProps dav)
+  DAVClient(DAVProps dav, {String? root})
     : _transport = DAVTransport(
         uri: dav.uri,
         user: dav.user,
         password: dav.password,
       ),
+      _root = root,
       fileName = dav.fileName;
 
   final DAVTransport _transport;
+  final String? _root;
   final String fileName;
 
   Future<bool> ping() async {
@@ -33,7 +35,7 @@ class DAVClient {
     }
   }
 
-  String get root => '/$appName';
+  String get root => _root ?? davBackupRoot();
 
   String get backupFile => '$root/$fileName';
 

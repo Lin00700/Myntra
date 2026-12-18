@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
@@ -17,9 +18,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path/path.dart' show join;
 import 'package:riverpod/misc.dart' show Override;
 import 'package:riverpod/riverpod.dart';
 
+import '../helpers/app_paths.dart';
 import '../helpers/preferences.dart';
 import '../helpers/test_app.dart';
 
@@ -429,6 +432,28 @@ void main() {
       verifyNever(() => core.pauseGuard(any()));
     });
 
+    test('Concord pause does not change protection or connection', () async {
+      final container = ProviderContainer(
+        overrides: [
+          coreHandlerProvider.overrideWithValue(
+            CoreController.concord('unused'),
+          ),
+          setupActionProvider.overrideWith(() => _RecordingSetupAction()),
+          isStartProvider.overrideWithValue(true),
+        ],
+      );
+      addTearDown(container.dispose);
+      final action = container.read(commonActionProvider.notifier);
+      await action.setProtectionPaused(true);
+      await action.setProtectionPaused(false);
+      expect(container.read(appSettingProvider).protectionPaused, isFalse);
+      expect(
+        (container.read(setupActionProvider.notifier) as _RecordingSetupAction)
+            .runs,
+        isEmpty,
+      );
+    });
+
     test('strict mode turns off only through an administrator', () async {
       final common = _StrictCommonAction();
       final container = strictContainer(running: false, common: common);
@@ -607,6 +632,44 @@ void main() {
 
       expect(action.installs, isEmpty);
     });
+
+    test('only an update that was installed moves the rollback on', () async {
+      await mockPreferences();
+      for (final (installed, previous) in [
+        ('concord-v0.1.0', null),
+        ('concord-v0.2.0', 'concord-v0.1.0'),
+        ('concord-v0.2.0', 'concord-v0.1.0'),
+        ('concord-v0.3.0', 'concord-v0.2.0'),
+      ]) {
+        await action.noteReplacedRelease(installed);
+        expect(await preferences.getPreviousRelease(), previous);
+      }
+    });
+
+    test('an installer changed since it was verified is thrown away', () async {
+      final directory = await Directory.systemTemp.createTemp('update-');
+      addTearDown(() => directory.delete(recursive: true));
+      await useAppPaths(directory);
+      final installer = File(join(directory.path, 'setup.exe'));
+      await installer.writeAsString('verified');
+      final plain = buildContainer();
+      final download = UpdateReady(
+        'v9.9.9',
+        installer.path,
+        sha256: await fileSha256(installer.path),
+      );
+      plain.read(updateDownloadStateProvider.notifier).value = download;
+      Future<bool> install() => plain
+          .read(commonActionProvider.notifier)
+          .startInstall(download, relaunch: true, unattended: false);
+
+      await install();
+      expect(plain.read(updateDownloadStateProvider), download);
+      await installer.writeAsString('swapped');
+      // Its failure dialog finds no window here.
+      await expectLater(install(), throwsA(isA<TypeError>()));
+      expect(plain.read(updateDownloadStateProvider), isNull);
+    }, skip: system.isWindows);
 
     test('without automatic updates only the user installs', () async {
       setAutoUpdate(false);

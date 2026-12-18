@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/panel.dart';
 import 'package:fl_clash/common/panel_overview.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/panel_admin.dart';
@@ -29,6 +32,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderBase;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xterm2/xterm.dart';
 
 import '../../helpers/fake_panel.dart';
 import 'ops_harness.dart';
@@ -43,6 +47,7 @@ const _servers = [opsServer, _osaka];
 const _desktop = Size(1280, 900);
 const _phone = Size(430, 932);
 const _overview = PanelFunctionApp(PanelFunction.overview);
+const _activity = PanelFunctionApp(PanelFunction.activity);
 const _lines = PanelFunctionApp(PanelFunction.lines);
 const _visitors = PanelFunctionApp(PanelFunction.visitors);
 const _logs = PanelFunctionApp(PanelFunction.logs);
@@ -242,6 +247,113 @@ void main() {
       expect(_inWindow(_nginx, find.byType(PanelAppView)), findsOneWidget);
     });
 
+    testWidgets('⌘` cycles the desktop windows, with the shortcut in the '
+        'window menu', (tester) async {
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+      for (final app in [l.panelLines, l.panelVisitors, l.overview]) {
+        await tester.tap(_onDock(app));
+        await tester.pumpAndSettle();
+      }
+      expect(_windows(tester).focused?.app, _overview);
+
+      await _press(tester, LogicalKeyboardKey.backquote);
+      expect(_windows(tester).focused?.app, _lines);
+      await _press(tester, LogicalKeyboardKey.backquote);
+      expect(_windows(tester).focused?.app, _visitors);
+      await _press(tester, LogicalKeyboardKey.backquote);
+      expect(_windows(tester).focused?.app, _overview);
+
+      await openPanelMenu(tester, l.panelDesktopWindow);
+      expect(find.text(l.panelDesktopNextWindow), findsOneWidget);
+      expect(find.text(l.panelDesktopTileWindows), findsOneWidget);
+    });
+
+    testWidgets('dragging a window to the left edge previews and drops it '
+        'on the desktop\'s left half above the dock', (tester) async {
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+      await tester.tap(_onDock(l.panelLines));
+      await tester.pumpAndSettle();
+      final window = _window(tester, _lines);
+      final start =
+          tester.getTopLeft(_windowOf(_lines)) + const Offset(260, 19);
+      final gesture = await tester.startGesture(
+        start,
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveTo(const Offset(2, 200));
+      await tester.pump();
+      final menuBottom = tester.getBottomLeft(find.byType(PanelMenuBar)).dy;
+      final expected = Rect.fromLTWH(
+        0,
+        0,
+        _desktop.width / 2,
+        _desktop.height - menuBottom - panelDockExtent - 6,
+      );
+      expect(_windows(tester).snapPreview, rectMoreOrLessEquals(expected));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_windows(tester).snapPreview, isNull);
+      expect(window.frame.value, rectMoreOrLessEquals(expected));
+
+      final leftHalfTitle =
+          tester.getTopLeft(_windowOf(_lines)) + const Offset(260, 19);
+      await tester.dragFrom(
+        leftHalfTitle,
+        Offset(
+          0,
+          tester.getBottomLeft(find.byType(PanelMenuBar)).dy -
+              100 -
+              leftHalfTitle.dy,
+        ),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(window.isZoomed, isTrue);
+      expect(
+        window.frame.value,
+        rectMoreOrLessEquals(
+          Rect.fromLTWH(0, 0, _desktop.width, expected.height),
+        ),
+      );
+    });
+
+    testWidgets('showing all windows tiles them, and picking one raises it '
+        'and brings every window back', (tester) async {
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+      for (final app in [l.panelLines, l.panelVisitors, l.overview]) {
+        await tester.tap(_onDock(app));
+        await tester.pumpAndSettle();
+      }
+      final before = {
+        for (final app in [_lines, _visitors, _overview])
+          app: _window(tester, app).frame.value,
+      };
+      await openPanelMenu(tester, l.panelDesktopWindow);
+      await tester.tap(find.text(l.panelDesktopTileWindows));
+      await tester.pumpAndSettle();
+
+      expect(_windows(tester).isTiled, isTrue);
+      for (final app in before.keys) {
+        expect(
+          _window(tester, app).frame.value,
+          isNot(rectMoreOrLessEquals(before[app]!)),
+        );
+      }
+
+      final visitorsTitle =
+          tester.getTopLeft(_windowOf(_visitors)) + const Offset(260, 19);
+      await tester.tapAt(visitorsTitle, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(_windows(tester).isTiled, isFalse);
+      expect(_windows(tester).focused?.app, _visitors);
+      for (final MapEntry(key: app, value: frame) in before.entries) {
+        expect(_window(tester, app).frame.value, rectMoreOrLessEquals(frame));
+      }
+    });
+
     testWidgets('a window moves by its title, resizes by its edge, zooms to '
         'the desktop above the dock and back, and minimizes into the dock '
         'with its page kept still', (tester) async {
@@ -317,10 +429,98 @@ void main() {
       expect(_onDock(l.panelLines), findsOneWidget);
     });
 
+    testWidgets('the menu bar reads the host load and memory, warning in '
+        'color, and its menu lists disks and findings', (tester) async {
+      panels.hostHealth = const PanelHostHealth(
+        load: [2, 1, 1],
+        cpus: 4,
+        memTotal: 1000,
+        memAvailable: 400,
+        disks: [
+          PanelHostDisk(mount: '/', total: 1000, free: 100),
+          PanelHostDisk(mount: '/data', total: 2000, free: 1000),
+        ],
+        level: 'warn',
+        issues: [PanelHostIssue(kind: 'disk', level: 'warn', target: '/')],
+      );
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+
+      expect(_inMenuBar(find.text('50%')), findsOneWidget);
+      expect(_inMenuBar(find.text('60%')), findsOneWidget);
+      final reading = tester.widget<Text>(_inMenuBar(find.text('50%')).first);
+      expect(
+        reading.style?.color,
+        tester.element(find.byType(PanelMenuBar)).colorScheme.warning,
+      );
+
+      await tester.tap(_inMenuBar(find.text('50%')).first);
+      await tester.pumpAndSettle();
+      final menu = find.byType(PopupMenu);
+      expect(
+        find.descendant(of: menu, matching: find.text(l.panelActivityMonitor)),
+        findsOneWidget,
+      );
+      expect(find.text('/'), findsOneWidget);
+      expect(find.text('/data'), findsOneWidget);
+      expect(find.text(l.panelHostDiskLow('/')), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(of: menu, matching: find.text(l.panelActivityMonitor)),
+      );
+      await tester.pumpAndSettle();
+      expect(_windowOf(_activity), findsOneWidget);
+    });
+
+    testWidgets('the activity monitor samples fast only while its window is '
+        'active', (tester) async {
+      panels.hostHealth = const PanelHostHealth(
+        load: [1, 1, 1],
+        cpus: 4,
+        memTotal: 1000,
+        memAvailable: 500,
+        disks: [PanelHostDisk(mount: '/', total: 1000, free: 500)],
+      );
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+      await _doubleClick(
+        tester,
+        tester.getCenter(_onDesktop(l.panelActivityMonitor)),
+      );
+      expect(find.text('CPU'), findsOneWidget);
+      final (status0, host0) = (asked('status'), asked('hostHealth'));
+
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(asked('status'), status0 + 1);
+      expect(asked('hostHealth'), host0 + 1);
+
+      await _control(tester, _activity, l.minimize);
+      final (status1, host1) = (asked('status'), asked('hostHealth'));
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(asked('status'), status1);
+      expect(asked('hostHealth'), host1);
+
+      await tester.tap(_onDock(l.panelActivityMonitor));
+      await tester.pumpAndSettle();
+      final (status2, host2) = (asked('status'), asked('hostHealth'));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(asked('status'), status2 + 1);
+      expect(asked('hostHealth'), host2 + 1);
+
+      await _control(tester, _activity, l.close);
+      final (status3, host3) = (asked('status'), asked('hostHealth'));
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(asked('status'), status3);
+      expect(asked('hostHealth'), host3);
+    });
+
     testWidgets('a window asks the panel again only while it shows, and the '
-        'menu bar keeps Xray\'s state while no overview window does', (
-      tester,
-    ) async {
+        'menu bar keeps Xray\'s state and the host readings while no overview '
+        'window does', (tester) async {
       await pumpDesktop(tester);
       final l = currentAppLocalizations;
       final (status, host) = (asked('status'), asked('hostHealth'));
@@ -333,7 +533,7 @@ void main() {
       await tester.pump(const Duration(seconds: 30));
       await tester.pumpAndSettle();
       expect(asked('status'), status + 1);
-      expect(asked('hostHealth'), host);
+      expect(asked('hostHealth'), host + 1);
       expect(_inMenuBar(findLabeled('Xray ${l.notRunning}')), findsOneWidget);
 
       await tester.tap(_onDock(l.overview));
@@ -352,7 +552,7 @@ void main() {
       await tester.pump(const Duration(seconds: 30));
       await tester.pumpAndSettle();
       expect(asked('status'), shown + 2);
-      expect(asked('hostHealth'), hostShown + 1);
+      expect(asked('hostHealth'), hostShown + 2);
 
       await tester.tap(_onDock(l.panelLines));
       await tester.pumpAndSettle();
@@ -399,6 +599,89 @@ void main() {
       expect(_onDock(l.panelLines), findsOneWidget);
       expect(_onDesktop(l.panelLines), findsOneWidget);
       expect(_inMenuBar(find.text(l.panelDesktopWindow)), findsOneWidget);
+    });
+
+    testWidgets('a lost connection reconnects with backoff, refreshing the '
+        'open windows when it returns', (tester) async {
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+      expect(_inMenuBar(find.text(l.panelConnectionConnected)), findsOneWidget);
+      await tester.tap(_onDock(l.panelLines));
+      await tester.pumpAndSettle();
+      final lines = asked('lines');
+
+      panels.failures['Tokyo status'] = DioException(
+        requestOptions: RequestOptions(),
+        type: DioExceptionType.connectionTimeout,
+      );
+      await _press(tester, LogicalKeyboardKey.keyR);
+      expect(
+        _inMenuBar(find.text(l.panelConnectionReconnecting)),
+        findsOneWidget,
+      );
+
+      panels.failures.remove('Tokyo status');
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      expect(_inMenuBar(find.text(l.panelConnectionConnected)), findsOneWidget);
+      expect(asked('lines'), greaterThan(lines));
+    });
+
+    testWidgets('a changed host key is explained without automatic retries, '
+        'and the menu reconnects by hand', (tester) async {
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+      panels.failures['Tokyo status'] = const PanelSshException(
+        PanelSshIssue.hostKeyMismatch,
+      );
+
+      await _press(tester, LogicalKeyboardKey.keyR);
+      expect(
+        _inMenuBar(find.text(l.panelConnectionDisconnected)),
+        findsOneWidget,
+      );
+      final status = asked('status');
+      await tester.pump(const Duration(seconds: 60));
+      await tester.pumpAndSettle();
+      expect(asked('status'), status);
+
+      await tester.tap(_inMenuBar(find.text(l.panelConnectionDisconnected)));
+      await tester.pumpAndSettle();
+      expect(find.text(l.panelConnectionLastError), findsOneWidget);
+      expect(find.text(l.panelSshHostKeyChanged), findsOneWidget);
+
+      panels.failures.remove('Tokyo status');
+      await tester.tap(find.text(l.panelConnectionReconnect));
+      await tester.pumpAndSettle();
+      expect(_inMenuBar(find.text(l.panelConnectionConnected)), findsOneWidget);
+    });
+
+    testWidgets('reconnecting stops after repeated failures instead of '
+        'asking forever', (tester) async {
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+      panels.failures['Tokyo status'] = DioException(
+        requestOptions: RequestOptions(),
+        type: DioExceptionType.connectionTimeout,
+      );
+
+      await _press(tester, LogicalKeyboardKey.keyR);
+      expect(
+        _inMenuBar(find.text(l.panelConnectionReconnecting)),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+      expect(
+        _inMenuBar(find.text(l.panelConnectionDisconnected)),
+        findsOneWidget,
+      );
+
+      final status = asked('status');
+      await tester.pump(const Duration(seconds: 60));
+      await tester.pumpAndSettle();
+      expect(asked('status'), status);
     });
 
     testWidgets('a fix on the overview opens its page\'s window, leaving the '
@@ -450,6 +733,44 @@ void main() {
       expect(_windowOf(_lines), findsNothing);
     });
 
+    testWidgets('the clock keeps its server time and format choices per '
+        'server', (tester) async {
+      panels.settings = const PanelSettings(timeZone: 'Pacific/Auckland');
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+      String shownText() => tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byType(PanelMenuBarClock),
+              matching: find.byType(Text),
+            ),
+          )
+          .map((text) => text.data)
+          .join();
+      expect(shownText(), isNot(contains('·')));
+
+      await tester.tap(find.byType(PanelMenuBarClock));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.panelClockBothTimes));
+      await tester.pumpAndSettle();
+      expect(shownText(), contains('·'));
+      expect(await preferences.getPanelClockMode('tokyo'), PanelClockMode.both);
+
+      await tester.tap(find.byType(PanelMenuBarClock));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.panelClock12Hour));
+      await tester.pumpAndSettle();
+      expect(shownText(), anyOf(contains('AM'), contains('PM')));
+      expect(await preferences.getPanelClockHour12('tokyo'), isTrue);
+
+      await _switchServer(tester, 'Tokyo', 'Osaka');
+      expect(shownText(), isNot(contains('·')));
+      expect(await preferences.getPanelClockMode('osaka'), isNull);
+
+      await _switchServer(tester, 'Osaka', 'Tokyo');
+      expect(shownText(), contains('·'));
+    });
+
     testWidgets('the menu bar\'s Xray item opens the overview, whose tiles '
         'open the lines and visitors windows', (tester) async {
       await pumpDesktop(tester);
@@ -480,7 +801,8 @@ void main() {
 
     testWidgets('the keyboard opens the dock\'s apps, adds to the front '
         'window\'s list, closes the front window unless a sheet is up over '
-        'it, minimizes it, and refreshes once at a time', (tester) async {
+        'it, minimizes it, and refreshes once at a time over the same '
+        'connection', (tester) async {
       await pumpDesktop(tester);
 
       await _press(tester, LogicalKeyboardKey.digit2);
@@ -517,6 +839,7 @@ void main() {
       expect(_windows(tester).openApps, [_lines, attacks]);
 
       final status = asked('status');
+      final connection = panels.apis.last;
       final answer = panels.gates['Tokyo status'] = Completer<void>();
       await _press(tester, LogicalKeyboardKey.keyR, settle: false);
       expect(
@@ -534,6 +857,10 @@ void main() {
       panels.gates.remove('Tokyo status');
       await tester.pumpAndSettle();
       expect(asked('status'), status + 1);
+      // A refresh asks again over the same connection, which a shell in a
+      // terminal window shares.
+      expect(connection.closed, isFalse);
+      expect(panels.apis.last, same(connection));
     });
 
     testWidgets('⌘K opens the window of the section, page, visitor or line it '
@@ -561,6 +888,9 @@ void main() {
 
       await _quickOpen(tester, 'Osaka');
       expect(_inMenuBar(find.text('Osaka')), findsOneWidget);
+      expect(_windowOf(_visitors), findsNothing);
+      await tester.tap(_onDock(l.panelVisitors));
+      await tester.pumpAndSettle();
       expect(_inWindow(_visitors, find.text('Carol')), findsOneWidget);
       expect(find.byType(PanelVisitorView), findsNothing);
 
@@ -569,10 +899,74 @@ void main() {
       expect(_inWindow(_lines, find.text(l.panelLineEdit)), findsWidgets);
     });
 
-    testWidgets('the server menu switches to another server in place, keeping '
-        'the windows and closing the software the old server ran', (
-      tester,
-    ) async {
+    testWidgets('a terminal keeps its shell while the desktop shows another '
+        'server, its dock icon brings it back from the dock, and the front '
+        'window takes the keys', (tester) async {
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+      Terminal shell() =>
+          tester.widget<TerminalView>(find.byType(TerminalView)).terminal;
+      bool typesInto(PanelDesktopApp app) {
+        final focused = FocusManager.instance.primaryFocus?.context;
+        return focused != null &&
+            find
+                .descendant(
+                  of: _windowOf(app),
+                  matching: find.byWidget(focused.widget),
+                )
+                .evaluate()
+                .isNotEmpty;
+      }
+
+      await tester.tap(_onDock(l.panelTerminal));
+      await tester.pumpAndSettle();
+      final terminal = _windows(tester).focused!.app;
+      expect(terminal, isA<PanelTerminalApp>());
+      final opened = shell();
+      expect(typesInto(terminal), isTrue);
+
+      await tester.tap(_onDock(l.panelLines));
+      await tester.pumpAndSettle();
+      expect(typesInto(_lines), isTrue);
+      await tester.tapAt(
+        tester.getBottomLeft(_inWindow(terminal, find.byType(TerminalView))) +
+            const Offset(12, -40),
+      );
+      await tester.pumpAndSettle();
+      expect(_windows(tester).focused?.app, terminal);
+      expect(typesInto(terminal), isTrue);
+      await tester.tap(_onDock(l.panelLines));
+      await tester.pumpAndSettle();
+      expect(_windows(tester).focused?.app, _lines);
+      expect(typesInto(terminal), isFalse);
+      await _press(tester, LogicalKeyboardKey.backquote);
+      expect(_windows(tester).focused?.app, terminal);
+      expect(typesInto(terminal), isTrue);
+
+      await _switchServer(tester, 'Tokyo', 'Osaka');
+      expect(find.byType(TerminalView), findsNothing);
+      await _switchServer(tester, 'Osaka', 'Tokyo');
+      expect(shell(), same(opened));
+
+      await _control(tester, terminal, l.minimize);
+      await tester.tap(_onDock(l.panelTerminal));
+      await tester.pumpAndSettle();
+      expect(_window(tester, terminal).isShown, isTrue);
+      expect(_windows(tester).openApps.whereType<PanelTerminalApp>(), [
+        terminal,
+      ]);
+      expect(shell(), same(opened));
+
+      await tester.tap(_onDock(l.panelTerminal));
+      await tester.pumpAndSettle();
+      expect(
+        _windows(tester).openApps.whereType<PanelTerminalApp>(),
+        hasLength(2),
+      );
+    });
+
+    testWidgets('the server menu switches to another server\'s own windows '
+        'in place, keeping each server\'s layout apart', (tester) async {
       await pumpDesktop(tester);
       final l = currentAppLocalizations;
       await tester.tap(_onDock(l.panelVisitors));
@@ -591,13 +985,16 @@ void main() {
       }
       expect(find.text('Alice'), findsNothing);
       expect(find.byType(PanelDock), findsOneWidget);
-      expect(_windowOf(_nginx), findsNothing);
+      expect(find.byType(PanelWindowView), findsNothing);
 
       osaka.complete();
       panels.gates.remove('Osaka');
       await tester.pumpAndSettle();
 
       expect(_inMenuBar(find.text('Osaka')), findsOneWidget);
+      expect(find.byType(PanelWindowView), findsNothing);
+      await tester.tap(_onDock(l.panelVisitors));
+      await tester.pumpAndSettle();
       expect(_inWindow(_visitors, find.text('Carol')), findsOneWidget);
       expect(_windows(tester).openApps, [_visitors]);
       expect(
@@ -607,6 +1004,28 @@ void main() {
 
       await _switchServer(tester, 'Osaka', 'Tokyo');
       expect(_inWindow(_visitors, find.text('Alice')), findsOneWidget);
+      expect(_windows(tester).openApps, [_visitors, _nginx]);
+
+      await _switchServer(tester, 'Tokyo', 'Osaka');
+      expect(_inWindow(_visitors, find.text('Carol')), findsOneWidget);
+      expect(_windows(tester).openApps, [_visitors]);
+    });
+
+    testWidgets('the window menu closes every window', (tester) async {
+      await pumpDesktop(tester);
+      final l = currentAppLocalizations;
+      await tester.tap(_onDock(l.panelLines));
+      await tester.pumpAndSettle();
+      await tester.tap(_onDock(l.panelVisitors));
+      await tester.pumpAndSettle();
+      expect(find.byType(PanelWindowView), findsNWidgets(2));
+
+      await openPanelMenu(tester, l.panelDesktopWindow);
+      await tester.tap(find.text(l.closeAllWindows));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PanelWindowView), findsNothing);
+      expect(_windows(tester).windows, isEmpty);
     });
 
     testWidgets('every management page opens as a window of its own, the '
@@ -633,29 +1052,130 @@ void main() {
       expect(find.byType(PanelWindowView), findsNothing);
     });
 
-    testWidgets('a desktop opened again from the same widget comes back on '
-        'its server with its windows; one opened anew starts over', (
-      tester,
-    ) async {
-      final page = PanelServerView(serverId: 'tokyo');
-      Future<void> pump(PanelServerView page) =>
-          pumpOpsPage(tester, panels, page, servers: _servers, size: _desktop);
-      await pump(page);
+    testWidgets('reopening the desktop restores the normal windows, not the '
+        'show-all-windows tiles', (tester) async {
+      await pumpDesktop(tester);
       final l = currentAppLocalizations;
       await tester.tap(_onDock(l.panelVisitors));
       await tester.pumpAndSettle();
-      await _switchServer(tester, 'Tokyo', 'Osaka');
+      await tester.tap(_onDock(l.panelLines));
+      await tester.pumpAndSettle();
+      final visitors = _window(tester, _visitors).frame.value;
+      final lines = _window(tester, _lines).frame.value;
+      await _control(tester, _lines, l.panelDesktopZoom);
+
+      await openPanelMenu(tester, l.panelDesktopWindow);
+      await tester.tap(find.text(l.panelDesktopTileWindows));
+      await tester.pumpAndSettle();
+      expect(_windows(tester).isTiled, isTrue);
+      expect(
+        _window(tester, _visitors).frame.value,
+        isNot(rectMoreOrLessEquals(visitors)),
+      );
 
       await tester.pumpWidget(const SizedBox());
-      await pump(page);
-      expect(_inMenuBar(find.text('Osaka')), findsOneWidget);
-      expect(_inWindow(_visitors, find.text('Carol')), findsOneWidget);
+      await tester.runAsync(pumpEventQueue);
+      final layout = await preferences.getPanelWindowLayout('tokyo');
+      await pumpOpsPage(
+        tester,
+        panels,
+        PanelServerView(serverId: 'tokyo'),
+        servers: _servers,
+        size: _desktop,
+        preferenceValues: {'$panelWindowLayoutKey.tokyo': json.encode(layout)},
+      );
 
-      await tester.pumpWidget(const SizedBox());
-      await pump(PanelServerView(serverId: 'tokyo'));
-      expect(_inMenuBar(find.text('Tokyo')), findsOneWidget);
-      expect(find.byType(PanelWindowView), findsNothing);
+      expect(_windows(tester).isTiled, isFalse);
+      expect(
+        _window(tester, _visitors).frame.value,
+        rectMoreOrLessEquals(visitors),
+      );
+      expect(_window(tester, _lines).isZoomed, isTrue);
+      await _control(tester, _lines, l.panelDesktopZoom);
+      expect(_window(tester, _lines).frame.value, rectMoreOrLessEquals(lines));
     });
+
+    testWidgets('a desktop opened anew restores the server\'s saved windows '
+        'and leaves out software since uninstalled', (tester) async {
+      Future<void> pumpNew([Map<String, Object> values = const {}]) =>
+          pumpOpsPage(
+            tester,
+            panels,
+            PanelServerView(serverId: 'tokyo'),
+            servers: _servers,
+            size: _desktop,
+            preferenceValues: values,
+          );
+      await pumpNew();
+      final l = currentAppLocalizations;
+      await tester.tap(_onDock(l.panelLines));
+      await tester.pumpAndSettle();
+      await tester.tap(_onDock(l.panelVisitors));
+      await tester.pumpAndSettle();
+      await tester.tap(_onDock(panelAppName('nginx')));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.runAsync(pumpEventQueue);
+
+      final layout = await preferences.getPanelWindowLayout('tokyo');
+      expect(layout, hasLength(3));
+      final saved = {'$panelWindowLayoutKey.tokyo': json.encode(layout)};
+      panels.apps = const PanelApps(
+        supported: true,
+        apps: [PanelApp(id: 'nginx', service: true)],
+      );
+      await tester.pumpWidget(const SizedBox());
+
+      await pumpNew(saved);
+      expect(_windows(tester).openApps, [_lines, _visitors]);
+      expect(find.byType(PanelWindowView), findsNWidgets(2));
+      expect(_windowOf(_nginx), findsNothing);
+
+      panels.apps = const PanelApps(
+        supported: true,
+        apps: [PanelApp(id: 'nginx', service: true, installed: true)],
+      );
+      panels.failures['Tokyo apps'] = DioException(
+        requestOptions: RequestOptions(),
+        type: DioExceptionType.connectionTimeout,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await pumpNew(saved);
+      expect(_windows(tester).openApps, [_lines, _visitors, _nginx]);
+      panels.failures.remove('Tokyo apps');
+    });
+
+    testWidgets(
+      'a desktop opened again from the same widget comes back on '
+      'its server with its windows; one opened anew without a saved layout starts over',
+      (tester) async {
+        final page = PanelServerView(serverId: 'tokyo');
+        Future<void> pump(PanelServerView page) => pumpOpsPage(
+          tester,
+          panels,
+          page,
+          servers: _servers,
+          size: _desktop,
+        );
+        await pump(page);
+        final l = currentAppLocalizations;
+        await tester.tap(_onDock(l.panelVisitors));
+        await tester.pumpAndSettle();
+        await _switchServer(tester, 'Tokyo', 'Osaka');
+        await tester.tap(_onDock(l.panelVisitors));
+        await tester.pumpAndSettle();
+
+        await tester.pumpWidget(const SizedBox());
+        await pump(page);
+        expect(_inMenuBar(find.text('Osaka')), findsOneWidget);
+        expect(_inWindow(_visitors, find.text('Carol')), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox());
+        await pump(PanelServerView(serverId: 'tokyo'));
+        expect(_inMenuBar(find.text('Tokyo')), findsOneWidget);
+        expect(find.byType(PanelWindowView), findsNothing);
+      },
+    );
 
     testWidgets('every panel provider the desktop watched goes once it '
         'closes', (tester) async {
@@ -685,6 +1205,12 @@ void main() {
       await tester.tap(_onDock(panelAppName('nginx')));
       await tester.pumpAndSettle();
       await _switchServer(tester, 'Tokyo', 'Osaka');
+      for (final function in panelDockFunctions) {
+        await tester.tap(_onDock(function.label(l)));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(_onDock(panelAppName('nginx')));
+      await tester.pumpAndSettle();
       await _press(tester, LogicalKeyboardKey.keyK);
       expect(find.byType(SearchField), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -1060,35 +1586,48 @@ void main() {
       expect(askedOsaka(), 2);
     });
 
-    testWidgets('the page opened again from the same widget comes back on the '
-        'server and section it was left on; one opened anew starts over', (
-      tester,
-    ) async {
-      final page = PanelServerView(serverId: 'tokyo');
-      await pumpOpsPage(tester, panels, page, servers: _servers, size: _phone);
-      await openPanelTab(tester, PanelDesktopTab.visitors);
-      await tester.tap(inBar(find.text('Tokyo')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Osaka'));
-      await tester.pumpAndSettle();
+    testWidgets(
+      'the page opened again from the same widget comes back on the '
+      'server and section it was left on; one opened anew without a saved layout starts over',
+      (tester) async {
+        final page = PanelServerView(serverId: 'tokyo');
+        await pumpOpsPage(
+          tester,
+          panels,
+          page,
+          servers: _servers,
+          size: _phone,
+        );
+        await openPanelTab(tester, PanelDesktopTab.visitors);
+        await tester.tap(inBar(find.text('Tokyo')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Osaka'));
+        await tester.pumpAndSettle();
 
-      await tester.pumpWidget(const SizedBox());
-      await pumpOpsPage(tester, panels, page, servers: _servers, size: _phone);
-      expect(inBar(find.text('Osaka')), findsOneWidget);
-      expect(selectedTab(tester), PanelDesktopTab.visitors.index);
-      expect(find.text('Carol'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await pumpOpsPage(
+          tester,
+          panels,
+          page,
+          servers: _servers,
+          size: _phone,
+        );
+        expect(inBar(find.text('Osaka')), findsOneWidget);
+        expect(selectedTab(tester), PanelDesktopTab.visitors.index);
+        expect(find.text('Carol'), findsOneWidget);
 
-      await tester.pumpWidget(const SizedBox());
-      await pumpOpsPage(
-        tester,
-        panels,
-        PanelServerView(serverId: 'tokyo'),
-        servers: _servers,
-        size: _phone,
-      );
-      expect(inBar(find.text('Tokyo')), findsOneWidget);
-      expect(selectedTab(tester), PanelDesktopTab.overview.index);
-    });
+        await tester.pumpWidget(const SizedBox());
+        await pumpOpsPage(
+          tester,
+          panels,
+          PanelServerView(serverId: 'tokyo'),
+          servers: _servers,
+          size: _phone,
+        );
+        expect(inBar(find.text('Tokyo')), findsOneWidget);
+        expect(selectedTab(tester), PanelDesktopTab.overview.index);
+      },
+    );
 
     testWidgets('every panel provider the sections watched goes once the page '
         'closes', (tester) async {

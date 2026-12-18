@@ -9,7 +9,6 @@ import (
 
 	"core/killswitch"
 
-	"github.com/metacubex/mihomo/constant/features"
 	"github.com/metacubex/mihomo/listener"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
@@ -61,6 +60,7 @@ var (
 	reopenKillSwitch       = killswitch.Reopen
 	releaseKillSwitch      = killswitch.Release
 	killSwitchInstalled    = killswitch.Installed
+	foreignKillSwitch      = killswitch.Foreign
 	engageKillSwitch       = killswitch.Engage
 	engageStrictKillSwitch = killswitch.EngageStrict
 	blockKillSwitch        = killswitch.Block
@@ -111,7 +111,7 @@ func handleGuardStatus() GuardStatus {
 }
 
 func guardEnabled() bool {
-	return !features.Android && lockdownOn.Load()
+	return !hostOwnsTun && lockdownOn.Load()
 }
 
 // A TUN that failed or has not shown its address yet still engages the kill
@@ -156,7 +156,16 @@ func unguard() {
 	if !guardEnabled() {
 		return
 	}
-	if strict, lan := strictState(); strict {
+	strict, lan := strictState()
+	if concordBlocks() {
+		state := guardOff
+		if strict {
+			state = guardBlocked
+		}
+		setGuardStatus(GuardStatus{State: state})
+		return
+	}
+	if strict {
 		holdBlock(lan)
 		return
 	}
@@ -181,6 +190,14 @@ func unguard() {
 	setGuardStatus(GuardStatus{State: guardOff})
 }
 
+func concordBlocks() bool {
+	foreign, err := foreignKillSwitch()
+	if err != nil {
+		log.Warnln("[Guard] whose block this is cannot be read: %s", err)
+	}
+	return foreign
+}
+
 // The app keeps the pause where the user can write, so a held block refuses it.
 func handlePauseGuard(paused bool) error {
 	configMu.Lock()
@@ -203,7 +220,7 @@ func handlePauseGuard(paused bool) error {
 		unguard()
 	}
 	if !paused && guardEnabled() && !isRunning.Load() {
-		if strict, lan := strictState(); strict {
+		if strict, lan := strictState(); strict && !concordBlocks() {
 			holdBlock(lan)
 		}
 	}
@@ -247,7 +264,7 @@ func holdBlock(lan []netip.Prefix) {
 // macOS the `user root` pass) lets other processes out, so a Core that exits
 // without a stop leaves the hold instead.
 func holdRunAtExit() {
-	if !guardEnabled() || !isRunning.Load() {
+	if !guardEnabled() || !isRunning.Load() || concordBlocks() {
 		return
 	}
 	_, lan := strictState()
@@ -347,7 +364,7 @@ func handleLANAllowList(entries []string) error {
 		guard()
 		return refused
 	}
-	if !guardEnabled() {
+	if !guardEnabled() || concordBlocks() {
 		return refused
 	}
 	if err := reopenKillSwitch(lan); err != nil {

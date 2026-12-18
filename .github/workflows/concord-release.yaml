@@ -1,0 +1,175 @@
+name: Concord release
+
+on:
+  push:
+    tags: ['concord-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: concord-release-${{ github.ref }}
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+
+jobs:
+  version:
+    if: github.repository == 'Link2theWorld/Myntra'
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.tag.outputs.channel }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^concord-v[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+(\+[0-9]+)?)?$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          channel=stable
+          [[ "$TAG" != *-pre.* ]] || channel=pre
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: windows, arch: amd64, os: windows-2022, flutter: stable}
+          - {platform: windows, arch: arm64, os: windows-11-arm, flutter: master}
+          - {platform: macos, arch: amd64, os: macos-15-intel, flutter: stable}
+          - {platform: macos, arch: arm64, os: macos-latest, flutter: stable}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
+      - name: Install Windows tools
+        if: matrix.platform == 'windows'
+        run: |
+          choco install innosetup unzip --yes --no-progress
+          printf '%s\n' 'C:/ProgramData/chocolatey/bin' >> "$GITHUB_PATH"
+      - name: Install NASM on x64
+        if: matrix.os == 'windows-2022'
+        run: |
+          choco install nasm --yes --no-progress
+          printf '%s\n' 'C:\Program Files\NASM' >> "$GITHUB_PATH"
+      - name: Install native Rust on Windows ARM64
+        if: matrix.os == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://win.rustup.rs/aarch64 -OutFile rustup-init.exe
+          .\rustup-init.exe -y --default-toolchain stable
+          Add-Content $env:GITHUB_PATH "$env:USERPROFILE\.cargo\bin"
+      - name: Install pinned Concord toolchain
+        run: rustup toolchain install 1.100.0 --profile minimal
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        if: matrix.platform == 'macos'
+        with:
+          go-version: '1.27.1'
+          cache: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          channel: ${{ matrix.flutter }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: flutter pub get
+      - name: Setup Xcode
+        if: matrix.platform == 'macos'
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app || sudo xcode-select -s /Applications/Xcode_26.2.app
+          xcodebuild -version
+      - name: Prepare Intel macOS runner
+        if: matrix.os == 'macos-15-intel'
+        run: plutil -insert FLTEnableImpeller -bool NO macos/Runner/ConcordInfo.plist
+      - name: Import Developer ID and configure notarization
+        if: matrix.platform == 'macos'
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          for name in MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::$name is not set"
+              exit 1
+            fi
+          done
+          keychain="$RUNNER_TEMP/concord-signing.keychain-db"
+          echo "MYNTRA_MACOS_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          password="$(openssl rand -base64 32)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          certificate="$RUNNER_TEMP/concord-certificate.p12"
+          trap 'rm -f "$certificate"' EXIT
+          base64 --decode <<< "$MACOS_CERTIFICATE_P12" > "$certificate"
+          security import "$certificate" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -f pkcs12 -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identities="$(security find-identity -v -p codesigning "$keychain")"
+          identity="$(awk '/"Developer ID Application: / { print $2; exit }' <<< "$identities")"
+          team="$(sed -nE 's/.*"Developer ID Application: .*\(([A-Z0-9]{10})\)"$/\1/p' <<< "$identities" | head -1)"
+          [[ -n "$identity" && "$team" =~ ^[A-Z0-9]{10}$ ]]
+          xcrun notarytool store-credentials myntra-notary --apple-id "$APPLE_ID" --team-id "$team" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD" --keychain "$keychain"
+          {
+            echo "MYNTRA_MACOS_SIGNING_IDENTITY=$identity"
+            echo "MYNTRA_MACOS_NOTARY_PROFILE=myntra-notary"
+          } >> "$GITHUB_ENV"
+      - name: Build and inspect the release packages
+        env:
+          TAG: ${{ github.ref_name }}
+          CHANNEL: ${{ needs.version.outputs.channel }}
+        run: dart tool/package.dart "${{ matrix.platform }}" --concord --arch "${{ matrix.arch }}" --tag "$TAG" --env "$CHANNEL"
+      - name: Inspect the installed Windows artifact
+        if: matrix.platform == 'windows'
+        run: |
+          setup=(dist/*-setup.exe)
+          dart tool/package.dart verify-concord-installer "${setup[0]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: concord-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist
+          if-no-files-found: error
+      - name: Delete the signing keychain
+        if: always() && env.MYNTRA_MACOS_KEYCHAIN != ''
+        run: security delete-keychain "$MYNTRA_MACOS_KEYCHAIN"
+
+  publish:
+    needs: [version, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: flutter pub get
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: concord-*
+          path: artifacts
+      - run: dart tool/package.dart merge artifacts/* --out dist
+      - name: Sign Concord update checksums
+        env:
+          MYNTRA_UPDATE_SIGNING_KEY: ${{ secrets.MYNTRA_UPDATE_SIGNING_KEY }}
+        run: dart tool/package.dart sign dist
+      - run: dart tool/package.dart check dist
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          name: Myntra Concord ${{ github.ref_name }}
+          prerelease: ${{ needs.version.outputs.channel == 'pre' }}
+          make_latest: ${{ needs.version.outputs.channel == 'stable' }}

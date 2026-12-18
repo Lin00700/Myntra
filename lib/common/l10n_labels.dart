@@ -4,6 +4,17 @@ import 'package:prism_ui/color.dart';
 
 import 'app_localizations.dart';
 
+extension PanelClockModeL10n on PanelClockMode {
+  String get label {
+    final appLocalizations = currentAppLocalizations;
+    return switch (this) {
+      PanelClockMode.local => appLocalizations.panelClockLocalTime,
+      PanelClockMode.server => appLocalizations.panelClockServerTime,
+      PanelClockMode.both => appLocalizations.panelClockBothTimes,
+    };
+  }
+}
+
 extension PageLabelL10n on PageLabel {
   String get label {
     final appLocalizations = currentAppLocalizations;

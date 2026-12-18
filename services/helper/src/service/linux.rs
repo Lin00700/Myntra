@@ -1,23 +1,17 @@
 use crate::service::hub::{
-    ensure_core_sha256_configured, log_message, release_managed_core_on_shutdown, routes,
+    ensure_core_sha256_configured, release_managed_core_on_shutdown, routes,
 };
+use crate::service::unix::AuthorizedIncoming;
 
 use anyhow::{bail, Context, Result};
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::future::Future;
 use std::io::{Error, ErrorKind};
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::pin::Pin;
 use std::process::{Command, Stdio};
-use std::task::{Context as TaskContext, Poll};
-use std::time::Duration;
-use tokio::net::{UnixListener, UnixStream};
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{signal, SignalKind};
-use tokio::time::Sleep;
-use tokio_stream::Stream;
 
 const SERVICE_NAME: &str = "flclash-helper";
 const UNIT_PATH: &str = "/etc/systemd/system/flclash-helper.service";
@@ -26,7 +20,6 @@ const SOCKET_PATH: &str = "/run/flclash/helper.sock";
 const OWNER_UID_ENV: &str = "FLCLASH_HELPER_OWNER_UID";
 const OWNER_GID_ENV: &str = "FLCLASH_HELPER_OWNER_GID";
 const SOCKET_MODE: u32 = 0o660;
-const ACCEPT_RETRY_DELAY: Duration = Duration::from_secs(1);
 
 #[derive(Debug, PartialEq, Eq)]
 enum ServiceCommand {
@@ -303,75 +296,14 @@ fn run_service() -> Result<()> {
                 _ = interrupt.recv() => {}
             }
         };
-        let incoming = AuthorizedIncoming::bind(owner)?;
+        let incoming =
+            AuthorizedIncoming::bind(Path::new(SOCKET_PATH), SOCKET_MODE, owner.uid, |_| true)?;
         warp::serve(routes())
             .serve_incoming_with_graceful_shutdown(incoming, shutdown)
             .await;
         release_managed_core_on_shutdown();
         Ok(())
     })
-}
-
-/// Connections are filtered by peer credential rather than by the socket mode
-/// alone: a supplementary group membership is enough to reach a `0660` socket,
-/// and only the installing user may drive a Core that runs as root.
-struct AuthorizedIncoming {
-    listener: UnixListener,
-    owner: Owner,
-    retry: Option<Pin<Box<Sleep>>>,
-}
-
-impl AuthorizedIncoming {
-    fn bind(owner: Owner) -> Result<Self> {
-        if Path::new(SOCKET_PATH).exists() {
-            fs::remove_file(SOCKET_PATH).with_context(|| format!("remove stale {SOCKET_PATH}"))?;
-        }
-        let listener =
-            UnixListener::bind(SOCKET_PATH).with_context(|| format!("bind {SOCKET_PATH}"))?;
-        fs::set_permissions(SOCKET_PATH, fs::Permissions::from_mode(SOCKET_MODE))
-            .with_context(|| format!("secure {SOCKET_PATH}"))?;
-        Ok(Self {
-            listener,
-            owner,
-            retry: None,
-        })
-    }
-}
-
-fn is_authorized_peer(stream: &UnixStream, owner: Owner) -> bool {
-    matches!(stream.peer_cred(), Ok(credentials) if credentials.uid() == owner.uid)
-}
-
-impl Stream for AuthorizedIncoming {
-    type Item = Result<UnixStream, Error>;
-
-    /// hyper ends the whole server on the first accept error it is handed, so
-    /// resource exhaustion is logged and retried after a pause instead.
-    fn poll_next(
-        mut self: Pin<&mut Self>,
-        context: &mut TaskContext<'_>,
-    ) -> Poll<Option<Self::Item>> {
-        loop {
-            if let Some(retry) = self.retry.as_mut() {
-                match retry.as_mut().poll(context) {
-                    Poll::Ready(()) => self.retry = None,
-                    Poll::Pending => return Poll::Pending,
-                }
-            }
-            match self.listener.poll_accept(context) {
-                Poll::Ready(Ok((stream, _))) => {
-                    if is_authorized_peer(&stream, self.owner) {
-                        return Poll::Ready(Some(Ok(stream)));
-                    }
-                }
-                Poll::Ready(Err(error)) => {
-                    log_message(format!("Helper could not accept a connection: {error}"));
-                    self.retry = Some(Box::pin(tokio::time::sleep(ACCEPT_RETRY_DELAY)));
-                }
-                Poll::Pending => return Poll::Pending,
-            }
-        }
-    }
 }
 
 #[cfg(test)]

@@ -16,12 +16,20 @@ import 'package:fl_clash/state.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' show join;
 
+class _DirectSubscriptionHttpOverrides extends HttpOverrides {}
+
 class Request {
   static const _releasesPerPage = 100;
   static const _releasePages = 5;
 
   late final Dio dio;
   late final Dio _clashDio;
+  late final Dio _onboardingDio = _downloadDio(
+    () => _DirectSubscriptionHttpOverrides().createHttpClient(
+      SecurityContext.defaultContext,
+    ),
+    findProxy: (_) => 'DIRECT',
+  );
   final _pinnedDios = <String, Dio>{};
 
   /// Refuses an untrusted certificate even with the certificate check turned
@@ -29,7 +37,7 @@ class Request {
   @visibleForTesting
   late final Dio releaseDio;
   @visibleForTesting
-  String updatePublicKey = updateSigningPublicKey;
+  String updatePublicKey;
   String? userAgent;
 
   ProviderReader? _read;
@@ -38,7 +46,7 @@ class Request {
     _read = read;
   }
 
-  Request() {
+  Request({this.updatePublicKey = updateSigningPublicKey}) {
     dio = Dio(BaseOptions(headers: {'User-Agent': browserUa}));
     _clashDio = _downloadDio(HttpClient.new);
     releaseDio = Dio(BaseOptions(headers: {'User-Agent': browserUa}));
@@ -57,6 +65,7 @@ class Request {
   Dio _downloadDio(
     HttpClient Function() createHttpClient, {
     ValidateCertificate? validateCertificate,
+    String Function(Uri)? findProxy,
   }) {
     return Dio()
       ..httpClientAdapter = IOHttpClientAdapter(
@@ -64,7 +73,7 @@ class Request {
           final client = createHttpClient();
           client.findProxy = (Uri uri) {
             client.userAgent = globalState.ua;
-            return _findProxy(uri);
+            return (findProxy ?? _findProxy)(uri);
           };
           return client;
         },
@@ -96,11 +105,14 @@ class Request {
 
   Future<Response<T>> _download<T>(
     String url,
-    ResponseType responseType,
-  ) async {
+    ResponseType responseType, {
+    bool directOnboarding = false,
+  }) async {
     final target = downloadTarget(url);
     final cancelToken = CancelToken();
-    final downloader = await _downloaderFor(target.uri);
+    final downloader = directOnboarding
+        ? _onboardingDio
+        : await _downloaderFor(target.uri);
     return downloader
         .getUri<T>(
           target.uri,
@@ -119,9 +131,16 @@ class Request {
         );
   }
 
-  Future<Response<Uint8List>> getFileResponseForUrl(String url) async {
+  Future<Response<Uint8List>> getFileResponseForUrl(
+    String url, {
+    bool directOnboarding = false,
+  }) async {
     try {
-      return await _download<Uint8List>(url, ResponseType.bytes);
+      return await _download<Uint8List>(
+        url,
+        ResponseType.bytes,
+        directOnboarding: directOnboarding,
+      );
     } catch (e) {
       commonPrint.log(
         'getFileResponseForUrl error ${compactError(e)}',
@@ -145,23 +164,32 @@ class Request {
 
   /// Null when this build is current; throws when GitHub cannot be asked.
   Future<Map<String, dynamic>?> checkForUpdate(UpdateChannel channel) async {
-    final release = await newestRelease(channel);
+    final Map<String, dynamic> release;
+    try {
+      release = await newestRelease(channel);
+    } on NoReleaseException {
+      return null;
+    }
     final remote = ReleaseVersion.tryParse(release['tag_name'] as String);
     final installed = installedReleaseVersion(globalState.packageInfo.version);
-    return remote != null && remote > installed ? release : null;
+    return remote != null && remote.line == appReleaseLine && remote > installed
+        ? release
+        : null;
   }
 
   Future<Map<String, dynamic>> newestRelease(UpdateChannel channel) {
-    return switch (channel) {
-      UpdateChannel.stable => latestRelease(),
-      UpdateChannel.pre => newestOfAllReleases(),
-    };
+    final stable = channel == UpdateChannel.stable;
+    return stable && appReleaseLine == ReleaseLine.dev
+        ? latestRelease()
+        : newestOfAllReleases(stable: stable);
   }
 
   /// `releases/latest` never names a prerelease, so this reads the list. The
   /// feed answers without the hourly API quota but carries no release body,
   /// and holds only GitHub's ten newest entries, so each can be probed.
-  Future<Map<String, dynamic>> newestOfAllReleases() async {
+  Future<Map<String, dynamic>> newestOfAllReleases({
+    bool stable = false,
+  }) async {
     try {
       for (var page = 1; page <= _releasePages; page++) {
         final response = await dio.get<List<dynamic>>(
@@ -175,7 +203,7 @@ class Request {
             if (release case {'draft': false, 'tag_name': final String tag})
               tag: release as Map<String, dynamic>,
         };
-        for (final tag in _candidates(releases.keys)) {
+        for (final tag in _candidates(releases.keys, stable)) {
           if (releases[tag] case {
             'assets': final List<dynamic> assets,
           } when _namesChecksums(assets, tag)) {
@@ -186,7 +214,7 @@ class Request {
           break;
         }
       }
-      throw FormatException('No ${appReleaseLine.name} release in the list');
+      throw NoReleaseException('No ${appReleaseLine.name} release in the list');
     } on DioException catch (error) {
       commonPrint.log(
         'release list API failed: ${compactError(error)}',
@@ -197,14 +225,21 @@ class Request {
       'https://github.com/$repository/releases.atom',
       options: Options(responseType: ResponseType.plain),
     );
-    for (final tag in _candidates(releaseTagsOfFeed(response.data ?? ''))) {
+    for (final tag in _candidates(
+      releaseTagsOfFeed(response.data ?? ''),
+      stable,
+    )) {
       if (await _hasChecksums(tag)) return {'tag_name': tag};
     }
-    throw FormatException('No ${appReleaseLine.name} release in the feed');
+    throw NoReleaseException('No ${appReleaseLine.name} release in the feed');
   }
 
-  Iterable<String> _candidates(Iterable<String> tags) =>
-      releaseTagsNewestFirst(tags, appReleaseLine).where(namesReleaseFiles);
+  Iterable<String> _candidates(Iterable<String> tags, bool stable) =>
+      releaseTagsNewestFirst(tags, appReleaseLine).where(
+        (tag) =>
+            namesReleaseFiles(tag) &&
+            !(stable && ReleaseVersion.tryParse(tag)!.isPrerelease),
+      );
 
   bool _namesChecksums(List<dynamic> assets, String tag) {
     final name = updateChecksumsName(tag);
@@ -268,6 +303,7 @@ class Request {
     CancelToken? cancelToken,
     Duration? timeout,
     bool keepSignedChecksums = false,
+    Uri Function(String tag, String name) assetUri = releaseAssetUri,
   }) async {
     if (timeout != null) {
       final token = cancelToken ?? CancelToken();
@@ -278,6 +314,7 @@ class Request {
         onReceiveProgress: onReceiveProgress,
         cancelToken: token,
         keepSignedChecksums: keepSignedChecksums,
+        assetUri: assetUri,
       ).timeout(
         timeout,
         onTimeout: () {
@@ -293,13 +330,18 @@ class Request {
     final sums = await _releaseFile(
       checksums,
       () => releaseDio.getUri<List<int>>(
-        releaseAssetUri(tag, checksums),
+        assetUri(tag, checksums),
         options: Options(responseType: ResponseType.bytes),
         cancelToken: cancelToken,
       ),
     );
     final sumsBytes = sums.data ?? const <int>[];
-    final signature = await _verifyChecksums(tag, sumsBytes, cancelToken);
+    final signature = await _verifyChecksums(
+      tag,
+      sumsBytes,
+      cancelToken,
+      assetUri,
+    );
     final expected = releaseChecksum(utf8.decode(sumsBytes), name);
     if (expected == null) {
       throw ReleaseFileMissingException(name);
@@ -311,7 +353,7 @@ class Request {
       ).writeAsString(signature);
     }
     final path = join(directory, name);
-    final uri = releaseAssetUri(tag, name);
+    final uri = assetUri(tag, name);
     await _releaseFile(name, () async {
       if (app case final android?) {
         await android.downloadFile(
@@ -341,12 +383,13 @@ class Request {
     String tag,
     List<int> sums,
     CancelToken? cancelToken,
+    Uri Function(String tag, String name) assetUri,
   ) async {
     final name = updateSignatureName(tag);
     final Response<String> signature;
     try {
       signature = await releaseDio.getUri<String>(
-        releaseAssetUri(tag, name),
+        assetUri(tag, name),
         options: Options(responseType: ResponseType.plain),
         cancelToken: cancelToken,
       );
@@ -367,6 +410,11 @@ class Request {
     }
     return text;
   }
+}
+
+/// GitHub answered, with nothing of this edition on the channel.
+final class NoReleaseException extends FormatException {
+  const NoReleaseException(super.message);
 }
 
 // DownloadManager reports an HTTP failure by its status code.

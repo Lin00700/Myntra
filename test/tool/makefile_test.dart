@@ -88,5 +88,32 @@ void main() {
       expect(result.stdout, contains('--dart-define=SAFE_MODE=true'));
       expect(result.stdout, contains('-d macos'));
     });
+
+    test('Concord macOS acceptance runs the standalone safe debug bundle', () {
+      final result = _make(['-n', 'concord-macos-test']);
+
+      expect(result.stdout, contains('build --locked -p concord-desktop'));
+      expect(result.stdout, contains('macos/Runner/Configs/Concord.xcconfig'));
+      expect(
+        result.stdout,
+        contains(
+          'flutter build macos --debug --dart-define=SAFE_MODE=true '
+          '-t lib/main_concord.dart',
+        ),
+      );
+      expect(
+        result.stdout,
+        contains('io.github.link2theworld.myntra.concord.dev'),
+      );
+      expect(result.stdout, contains('Myntra Concord Dev.app'));
+      expect(result.stdout, contains('Print :CFBundleDisplayName'));
+      expect(result.stdout, contains('Print :CFBundleURLTypes'));
+      expect(result.stdout, contains('Contents/MacOS/MyntraCore'));
+      expect(result.stdout, contains('codesign --verify --strict --deep'));
+      expect(
+        result.stdout,
+        contains('Contents/MacOS/Myntra Concord Dev" --check-loopback'),
+      );
+    });
   }, skip: _hasMake ? false : 'make is not installed');
 }

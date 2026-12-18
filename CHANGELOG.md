@@ -1,5 +1,46 @@
 # Changelog
 
+## v2.4.0 (2026-12-14)
+
+**Features**
+
+- **ios** iOS app, built and signed with your own Apple developer account (729a706)
+- **panel** Fail2Ban, which Mintyx can now install, has its own name, description and icon among the server's apps (819d049)
+
+**Bug Fixes**
+
+- **core** Rule sets from a bundle or written as YAML flow lists or with a byte order mark load their rules, DNS-over-HTTPS addresses keep their query parameters, and Hysteria 2 share links keep ECH (9df62d6)
+- **panel** Preserve the normal window layout while tiled (57f1677)
+- **panel** Keep settings open when saving a dismissed form (7d2936e)
+
+## v2.3.1 (2026-12-12)
+
+**Bug Fixes**
+
+- **panel** On the server desktop, terminals stay open across server switches and Refresh, typing goes to the front window, installed web apps open again, and the menu bar and Activity Monitor keep their readings current (77803fc)
+
+## v2.3.0 (2026-12-12)
+
+**Features**
+
+- **core** A dedicated Safeguard group for sensitive service traffic (3e474e0)
+
+**Bug Fixes**
+
+- **panel** The server terminal asks to update Mintyx when the server is too old for it, instead of showing a WebSocket error (a536438)
+
+## v2.2.0 (2026-12-11)
+
+**Features**
+
+- **panel** Open a terminal on a Mintyx v0.9.0 or later server from its desktop, one window per shell, and open installed software from its icon: command-line tools in a terminal and web services over the server's SSH connection, after offering to start a stopped service (eaa3b3b)
+- **panel** The server desktop reconnects by itself when its connection drops, shows the connection state in the menu bar, and after repeated failures or a changed host key says why and offers to reconnect (43baed3)
+- **panel** Cycle desktop windows with Cmd+Backtick (Ctrl+Backtick on Windows and Linux), drag a window to an edge to snap it to half or all of the desktop, and tile every window with Show All Windows (b8aae33)
+- **panel** An Activity Monitor app charts a server's CPU, memory, disk and network use, and the menu bar shows its load and memory at a glance (bfbe698)
+- **panel** The server desktop's moving wallpaper now plays on Windows too (04f1065)
+- **panel** Each server keeps its own desktop windows, which come back where you left them after Myntra restarts, and the window menu can close them all at once (a9da335)
+- **panel** The server desktop's menu bar clock can show local time, the server's time or both, in the system, 12-hour or 24-hour format (cd87d4f)
+
 ## v2.1.1 (2026-12-10)
 
 **Bug Fixes**

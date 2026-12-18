@@ -1,20 +1,12 @@
 use super::update::{run_update, update_status, UpdateError, UpdateHost, UpdateParams};
+use crate::edition::SERVICE_NAME;
+use crate::killswitch;
 use once_cell::sync::{Lazy, OnceCell};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::fs::{File, OpenOptions};
-#[cfg(all(
-    not(all(feature = "windows-service", target_os = "windows")),
-    not(target_os = "linux")
-))]
-use std::future::pending;
-#[cfg(not(any(
-    all(feature = "windows-service", target_os = "windows"),
-    target_os = "linux"
-)))]
-use std::future::Future;
 use std::io::{BufRead, Error, Read};
 #[cfg(windows)]
 use std::os::windows::fs::OpenOptionsExt;
@@ -22,6 +14,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use std::{io, thread};
@@ -40,21 +33,21 @@ use windows_sys::Win32::System::JobObjects::{
 
 #[cfg(not(any(
     all(feature = "windows-service", target_os = "windows"),
-    target_os = "linux"
+    target_os = "linux",
+    target_os = "macos"
 )))]
 const LISTEN_PORT: u16 = 47890;
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", concord_edition)))]
 const CORE_PIPE_PREFIX: &str = r"\\.\pipe\MyntraCore_";
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(concord_edition)))]
 const CORE_SOCKET_PREFIX: &str = "MyntraSocket_";
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(concord_edition)))]
 const CORE_SOCKET_SUFFIX: &str = ".sock";
 const PROTOCOL_VERSION_HEADER: &str = "x-flclash-helper-protocol";
 #[cfg(windows)]
 const PROTOCOL_VERSION: &str = "8";
 #[cfg(not(windows))]
 const PROTOCOL_VERSION: &str = "7";
-const EXPECTED_CORE_SHA256: &str = env!("CORE_SHA256");
 const LOG_CAPACITY: usize = 100;
 const MAX_REQUEST_BODY_BYTES: u64 = 4096;
 const CORE_EXIT_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -231,7 +224,7 @@ impl VerifiedCore {
             .parent()
             .ok_or_else(|| Error::other("Core executable has no parent directory"))?
             .to_path_buf();
-        let handle = open_verified_core(&path, EXPECTED_CORE_SHA256)?;
+        let handle = open_verified_core(&path, expected_core_sha256())?;
         Ok(Self {
             path,
             directory,
@@ -239,16 +232,78 @@ impl VerifiedCore {
         })
     }
 
-    fn spawn(&self, address: &str) -> Result<Child, Error> {
+    fn spawn(&self, params: &StartParams) -> Result<Child, Error> {
         let mut command = Command::new(&self.path);
         command
             .current_dir(&self.directory)
             .stderr(Stdio::piped())
-            .arg(address);
-        #[cfg(target_os = "linux")]
+            .arg(&params.address);
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         adopt_core_owner(&mut command)?;
+        #[cfg(concord_edition)]
+        return spawn_with_token(command, &params.session_id);
+        #[cfg(not(concord_edition))]
         command.spawn()
     }
+}
+
+/// Concord proves itself to the app with the session, which it reads from a
+/// pipe because other accounts can list a process's arguments.
+#[cfg(concord_edition)]
+fn spawn_with_token(mut command: Command, session_id: &str) -> Result<Child, Error> {
+    use std::io::Write;
+
+    let mut child = command.stdin(Stdio::piped()).spawn()?;
+    let sent = child
+        .stdin
+        .take()
+        .ok_or_else(|| Error::other("the Core has no standard input"))
+        .and_then(|mut input| writeln!(input, "{session_id}"));
+    if let Err(error) = sent {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error);
+    }
+    Ok(child)
+}
+
+/// What launchd or the service manager keeps where only root can write has no
+/// build-time hash: the app compares its own Core with the installed one.
+#[cfg(not(target_os = "macos"))]
+pub(super) fn expected_core_sha256() -> &'static str {
+    env!("CORE_SHA256")
+}
+
+#[cfg(target_os = "macos")]
+pub(super) fn expected_core_sha256() -> &'static str {
+    static INSTALLED: OnceCell<String> = OnceCell::new();
+    INSTALLED.get_or_init(|| {
+        core_path()
+            .and_then(|path| open_core(&path))
+            .and_then(|mut core| sha256_file(&mut core))
+            .unwrap_or_default()
+    })
+}
+
+/// The Core hands files back to its real UID only when that differs from its
+/// effective one, so the child needs a setuid Core's split credentials.
+#[cfg(target_os = "macos")]
+fn adopt_core_owner(command: &mut Command) -> Result<(), Error> {
+    use std::os::unix::process::CommandExt;
+
+    let Some((uid, gid)) = super::macos::core_owner() else {
+        return Ok(());
+    };
+    // SAFETY: async-signal-safe calls touching only this child, before exec.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::setregid(gid, 0) != 0 || libc::setreuid(uid, 0) != 0 {
+                return Err(Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    Ok(())
 }
 
 /// The Core hands files back to its real UID only when that differs from its
@@ -289,6 +344,15 @@ fn core_path() -> Result<PathBuf, Error> {
     beside_helper(env!("CORE_NAME"))
 }
 
+/// The boot guard skips an app that is gone, and on macOS the installed copy
+/// outlives the app it came from.
+fn guarded_core() -> Result<PathBuf, Error> {
+    #[cfg(target_os = "macos")]
+    return super::macos::bundled_core();
+    #[cfg(not(target_os = "macos"))]
+    core_path()
+}
+
 fn open_core(path: &Path) -> Result<File, Error> {
     let mut options = OpenOptions::new();
     options.read(true);
@@ -323,7 +387,15 @@ fn open_verified_core(path: &Path, expected_sha256: &str) -> Result<File, Error>
     Ok(core_file)
 }
 
-#[cfg(not(target_os = "linux"))]
+/// Concord takes digits for a loopback port and anything else for a socket or
+/// pipe, so only digits pass.
+#[cfg(concord_edition)]
+fn is_allowed_core_address(address: &str) -> bool {
+    address.bytes().all(|byte| byte.is_ascii_digit())
+        && address.parse::<u16>().is_ok_and(|port| port != 0)
+}
+
+#[cfg(not(any(target_os = "linux", concord_edition)))]
 fn is_allowed_core_address(address: &str) -> bool {
     let Some(suffix) = address.strip_prefix(CORE_PIPE_PREFIX) else {
         return false;
@@ -332,7 +404,7 @@ fn is_allowed_core_address(address: &str) -> bool {
 }
 
 /// The folders are checked once the socket is there, by `owner_socket_address`.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(concord_edition)))]
 fn is_allowed_core_address(address: &str) -> bool {
     use std::path::Component;
 
@@ -371,6 +443,8 @@ static UPDATE_LAUNCHED_AT: Mutex<Option<Instant>> = Mutex::new(None);
 static LOGS: Lazy<Mutex<VecDeque<String>>> =
     Lazy::new(|| Mutex::new(VecDeque::with_capacity(LOG_CAPACITY)));
 static MANAGED_CORE: Lazy<Mutex<Option<ManagedCore>>> = Lazy::new(|| Mutex::new(None));
+/// Set by a service that authenticates its callers and may change the firewall.
+static SERVES_GUARD: AtomicBool = AtomicBool::new(false);
 
 fn lock_surviving_poison<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -395,6 +469,7 @@ fn reap_exited_core(session_id: &str) {
                 Ok(Some(status)) => {
                     log_message(format!("Core exited on its own: {status}"));
                     *managed = None;
+                    hold_without_core();
                     return;
                 }
                 Ok(None) => {}
@@ -414,7 +489,17 @@ fn release_managed_core(managed: &mut Option<ManagedCore>) -> Result<(), Error> 
     };
     core.terminate()?;
     *managed = None;
+    hold_without_core();
     Ok(())
+}
+
+fn hold_without_core() {
+    if !SERVES_GUARD.load(Ordering::Acquire) {
+        return;
+    }
+    if let Err(error) = guarded_core().and_then(|core| killswitch::hold_without_core(&core)) {
+        log_message(format!("Helper could not hold the block: {error}"));
+    }
 }
 
 fn json_response<T: Serialize>(value: &T, status: StatusCode) -> warp::reply::Response {
@@ -466,7 +551,7 @@ fn start(start_params: StartParams) -> warp::reply::Response {
             StatusCode::BAD_REQUEST,
         );
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", not(concord_edition)))]
     let start_params = match super::linux::owner_socket_address(&start_params.address) {
         Ok(address) => StartParams {
             address,
@@ -504,7 +589,7 @@ fn launch(start_params: StartParams) -> warp::reply::Response {
         }
     };
 
-    match core.spawn(&start_params.address) {
+    match core.spawn(&start_params) {
         Ok(mut child) => {
             let process_id = child.id();
             if let Some(stderr) = child.stderr.take() {
@@ -602,7 +687,10 @@ fn stop_core(stop_params: StopParams) -> warp::reply::Response {
 
 /// Only the Windows service updates; elsewhere `/update` answers as an
 /// endpoint this Helper does not have.
-#[cfg_attr(not(feature = "windows-service"), allow(dead_code))]
+#[cfg_attr(
+    any(not(feature = "windows-service"), concord_edition),
+    allow(dead_code)
+)]
 pub(super) fn register_update_host(host: Box<dyn UpdateHost>) {
     let _ = UPDATE_HOST.set(host);
 }
@@ -739,7 +827,7 @@ fn probe_helper_path() -> Result<PathBuf, Error> {
 }
 
 fn ping(ping_params: PingParams) -> warp::reply::Response {
-    if ping_params.core_sha256 != EXPECTED_CORE_SHA256 {
+    if ping_params.core_sha256 != expected_core_sha256() {
         log_message("Helper ping rejected a Core SHA256 mismatch".to_string());
         return ping_core_sha256_mismatch();
     }
@@ -870,14 +958,144 @@ struct ForbiddenClient;
 
 impl warp::reject::Reject for ForbiddenClient {}
 
-pub(super) fn routes() -> impl Filter<Extract = (impl Reply,), Error = Infallible> + Clone {
-    let native_client = warp::header::optional::<String>("origin")
+#[derive(Deserialize)]
+struct EngageGuard {
+    tun_interface: String,
+    lan: Vec<String>,
+    strict: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GuardLan {
+    lan: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
+enum GuardAction {
+    Pause,
+    AllowDirect,
+    Repair,
+}
+
+enum GuardRequest {
+    Status,
+    Engage(EngageGuard),
+    Hold(GuardLan),
+    Lan(GuardLan),
+    Strict(GuardLan),
+    Act(GuardAction),
+}
+
+impl GuardRequest {
+    fn execute(self) -> io::Result<killswitch::GuardStatus> {
+        if !SERVES_GUARD.load(Ordering::Acquire) {
+            return Err(Error::new(
+                io::ErrorKind::Unsupported,
+                "the guard requires an authenticated desktop helper service",
+            ));
+        }
+        match self {
+            Self::Status => killswitch::status(),
+            Self::Engage(params) => {
+                let _core = VerifiedCore::open()?;
+                killswitch::engage(
+                    &params.tun_interface,
+                    &params.lan,
+                    params.strict,
+                    &guarded_core()?,
+                )
+            }
+            Self::Hold(params) => killswitch::hold(&params.lan, &guarded_core()?),
+            Self::Lan(params) => killswitch::check_lan(&params.lan),
+            Self::Strict(params) => killswitch::enable_strict(&params.lan, &guarded_core()?),
+            Self::Act(GuardAction::Pause) => killswitch::open_pause(),
+            Self::Act(GuardAction::AllowDirect) => killswitch::open_allowed(),
+            Self::Act(GuardAction::Repair) => killswitch::repair(&guarded_core()?),
+        }
+    }
+}
+
+async fn guard_request(request: GuardRequest) -> Result<warp::reply::Response, Infallible> {
+    let result = tokio::task::spawn_blocking(move || request.execute())
+        .await
+        .map_err(Error::other)
+        .and_then(|result| result);
+    Ok(match result {
+        Ok(status) => json_response(&status, StatusCode::OK),
+        Err(error) => {
+            let (code, status) = match error.kind() {
+                io::ErrorKind::InvalidInput => ("invalidRequest", StatusCode::BAD_REQUEST),
+                io::ErrorKind::PermissionDenied => ("guardRefused", StatusCode::FORBIDDEN),
+                io::ErrorKind::Unsupported => ("guardUnsupported", StatusCode::NOT_IMPLEMENTED),
+                _ => ("guardFailed", StatusCode::INTERNAL_SERVER_ERROR),
+            };
+            error_response(code, error.to_string(), status)
+        }
+    })
+}
+
+fn guard_action(
+    name: &'static str,
+    action: GuardAction,
+) -> impl Filter<Extract = (GuardRequest,), Error = Rejection> + Clone {
+    warp::path(name)
+        .and(warp::path::end())
+        .and(warp::post())
+        .and(warp::body::content_length_limit(MAX_REQUEST_BODY_BYTES))
+        .map(move || GuardRequest::Act(action))
+}
+
+fn guard_lan(
+    name: &'static str,
+    request: fn(GuardLan) -> GuardRequest,
+) -> impl Filter<Extract = (GuardRequest,), Error = Rejection> + Clone {
+    warp::path(name)
+        .and(warp::path::end())
+        .and(warp::post())
+        .and(warp::body::content_length_limit(MAX_REQUEST_BODY_BYTES))
+        .and(warp::body::json())
+        .map(request)
+}
+
+fn guard_routes() -> impl Filter<Extract = (warp::reply::Response,), Error = Rejection> + Clone {
+    let status = warp::path!("status")
+        .and(warp::get())
+        .map(|| GuardRequest::Status);
+    let engage = warp::path!("engage")
+        .and(warp::post())
+        .and(warp::body::content_length_limit(MAX_REQUEST_BODY_BYTES))
+        .and(warp::body::json())
+        .map(GuardRequest::Engage);
+    warp::path("guard")
+        .and(
+            status
+                .or(engage)
+                .unify()
+                .or(guard_lan("hold", GuardRequest::Hold))
+                .unify()
+                .or(guard_lan("lan", GuardRequest::Lan))
+                .unify()
+                .or(guard_action("pause", GuardAction::Pause))
+                .unify()
+                .or(guard_action("allow-direct", GuardAction::AllowDirect))
+                .unify()
+                .or(guard_lan("strict", GuardRequest::Strict))
+                .unify()
+                .or(guard_action("repair", GuardAction::Repair))
+                .unify(),
+        )
+        .and_then(guard_request)
+}
+
+fn native_client() -> impl Filter<Extract = (), Error = Rejection> + Clone {
+    warp::header::optional::<String>("origin")
         .and(warp::header::optional::<String>("host"))
         .and_then(|origin: Option<String>, host: Option<String>| async move {
             let local_host = host.is_none_or(|host| {
                 host.parse::<warp::http::uri::Authority>()
                     .is_ok_and(|authority| {
-                        ["127.0.0.1", "localhost", "MyntraHelperService"]
+                        ["127.0.0.1", "localhost", SERVICE_NAME]
                             .iter()
                             .any(|host| authority.host().eq_ignore_ascii_case(host))
                     })
@@ -887,7 +1105,10 @@ pub(super) fn routes() -> impl Filter<Extract = (impl Reply,), Error = Infallibl
             }
             Ok(())
         })
-        .untuple_one();
+        .untuple_one()
+}
+
+pub(super) fn routes() -> impl Filter<Extract = (impl Reply,), Error = Infallible> + Clone {
     // Matching the path before the method keeps an unknown path rejecting as
     // "not found" instead of the method mismatch another endpoint reports.
     let api_ping = warp::path("ping")
@@ -927,23 +1148,37 @@ pub(super) fn routes() -> impl Filter<Extract = (impl Reply,), Error = Infallibl
         .and(warp::body::json())
         .and_then(update_request);
 
-    native_client
+    native_client()
         .and(
             api_ping
                 .or(api_start)
                 .or(api_stop)
                 .or(api_logs)
                 .or(api_update_status)
-                .or(api_update),
+                .or(api_update)
+                .or(guard_routes()),
         )
         .recover(handle_rejection)
 }
 
 pub(super) fn ensure_core_sha256_configured() -> anyhow::Result<()> {
-    if EXPECTED_CORE_SHA256.is_empty() {
+    if expected_core_sha256().is_empty() {
         anyhow::bail!("expected Core SHA256 is empty");
     }
     Ok(())
+}
+
+/// For a service that admits only its owner's app.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+pub(super) fn serve_guard() {
+    // The standard edition's Core keeps the block itself.
+    if !cfg!(concord_edition) {
+        return;
+    }
+    SERVES_GUARD.store(true, Ordering::Release);
+    if let Err(error) = guarded_core().and_then(|core| killswitch::hold_left_behind(&core)) {
+        log_message(format!("Helper could not hold the block: {error}"));
+    }
 }
 
 pub(super) fn release_managed_core_on_shutdown() {
@@ -955,32 +1190,18 @@ pub(super) fn release_managed_core_on_shutdown() {
     }
 }
 
-#[cfg(all(
-    not(all(feature = "windows-service", target_os = "windows")),
-    not(target_os = "linux")
-))]
-pub async fn run_service() -> anyhow::Result<()> {
-    run_service_until(pending(), || Ok(())).await
-}
-
 #[cfg(not(any(
     all(feature = "windows-service", target_os = "windows"),
-    target_os = "linux"
+    target_os = "linux",
+    target_os = "macos"
 )))]
-async fn run_service_until<F, S>(shutdown: F, on_started: S) -> anyhow::Result<()>
-where
-    F: Future<Output = ()> + Send + 'static,
-    S: FnOnce() -> anyhow::Result<()>,
-{
+pub async fn run_service() -> anyhow::Result<()> {
     ensure_core_sha256_configured()?;
 
     let (_, server) = warp::serve(routes())
-        .try_bind_with_graceful_shutdown(([127, 0, 0, 1], LISTEN_PORT), shutdown)
+        .try_bind_ephemeral(([127, 0, 0, 1], LISTEN_PORT))
         .map_err(|error| anyhow::anyhow!("bind helper server: {error}"))?;
-    on_started()?;
     server.await;
-    release_managed_core_on_shutdown();
-
     Ok(())
 }
 
@@ -997,9 +1218,11 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner())
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(concord_edition)]
+    const ALLOWED_CORE_ADDRESS: &str = "49152";
+    #[cfg(not(any(target_os = "linux", concord_edition)))]
     const ALLOWED_CORE_ADDRESS: &str = r"\\.\pipe\MyntraCore_0123456789abcdef0123456789abcdef";
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", not(concord_edition)))]
     const ALLOWED_CORE_ADDRESS: &str =
         "/run/user/1000/MyntraSocket_0123456789abcdef0123456789abcdef.sock";
 
@@ -1128,7 +1351,7 @@ mod tests {
     async fn ping_is_available_without_authentication() {
         let response = warp::test::request()
             .method("GET")
-            .path(&format!("/ping?coreSha256={EXPECTED_CORE_SHA256}"))
+            .path(&format!("/ping?coreSha256={}", expected_core_sha256()))
             .reply(&routes())
             .await;
 
@@ -1156,12 +1379,12 @@ mod tests {
 
     #[tokio::test]
     async fn ping_rejects_a_core_sha256_that_does_not_match() {
-        let requested = if EXPECTED_CORE_SHA256.starts_with('0') {
-            format!("1{}", EXPECTED_CORE_SHA256.get(1..).unwrap_or(""))
+        let requested = if expected_core_sha256().starts_with('0') {
+            format!("1{}", expected_core_sha256().get(1..).unwrap_or(""))
         } else {
-            format!("0{}", EXPECTED_CORE_SHA256.get(1..).unwrap_or(""))
+            format!("0{}", expected_core_sha256().get(1..).unwrap_or(""))
         };
-        assert_ne!(requested, EXPECTED_CORE_SHA256);
+        assert_ne!(requested, expected_core_sha256());
 
         let response = warp::test::request()
             .method("GET")
@@ -1566,7 +1789,7 @@ mod tests {
                     .is_none());
             }
         }
-        for host in ["127.0.0.1:47890", "localhost:47890", "MyntraHelperService"] {
+        for host in ["127.0.0.1:47890", "localhost:47890", SERVICE_NAME] {
             let response = warp::test::request()
                 .path("/logs")
                 .header("host", host)
@@ -1598,7 +1821,112 @@ mod tests {
         }
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[tokio::test]
+    async fn guard_routes_enforce_native_origin_and_body_limits() {
+        let all = routes();
+        for (method, path) in [
+            ("GET", "/guard/status"),
+            ("POST", "/guard/engage"),
+            ("POST", "/guard/pause"),
+            ("POST", "/guard/hold"),
+            ("POST", "/guard/lan"),
+            ("POST", "/guard/allow-direct"),
+            ("POST", "/guard/strict"),
+            ("POST", "/guard/repair"),
+        ] {
+            for (header, value) in [("origin", "http://localhost"), ("host", "example.org")] {
+                let response = warp::test::request()
+                    .method(method)
+                    .path(path)
+                    .header(header, value)
+                    .reply(&all)
+                    .await;
+                assert_eq!(response.status(), StatusCode::FORBIDDEN);
+            }
+            if method == "POST" {
+                let response = warp::test::request()
+                    .method(method)
+                    .path(path)
+                    .body(vec![0; MAX_REQUEST_BODY_BYTES as usize + 1])
+                    .reply(&all)
+                    .await;
+                assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+            }
+        }
+        let response = warp::test::request()
+            .method("POST")
+            .path("/guard/engage")
+            .json(&serde_json::json!({"tun_interface": "Myntra", "strict": false}))
+            .reply(&all)
+            .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        for path in ["/guard/hold", "/guard/lan", "/guard/strict"] {
+            let response = warp::test::request()
+                .method("POST")
+                .path(path)
+                .json(&serde_json::json!({}))
+                .reply(&all)
+                .await;
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        }
+    }
+
+    #[tokio::test]
+    async fn only_an_administrator_releases_the_block() {
+        let response = warp::test::request()
+            .method("POST")
+            .path("/guard/release")
+            .reply(&routes())
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[cfg(not(concord_edition))]
+    #[test]
+    fn the_standard_helper_leaves_the_block_to_its_core() {
+        serve_guard();
+        assert!(!SERVES_GUARD.load(Ordering::Acquire));
+    }
+
+    #[tokio::test]
+    async fn guard_status_is_unavailable_without_an_authenticated_service() {
+        let response = warp::test::request()
+            .path("/guard/status")
+            .reply(&routes())
+            .await;
+        assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED);
+        let body: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+        assert_eq!(body["code"], "guardUnsupported");
+    }
+
+    #[cfg(concord_edition)]
+    #[test]
+    fn only_accepts_a_loopback_port() {
+        assert!(is_allowed_core_address("49152"));
+        for refused in [
+            "",
+            "0",
+            "+49152",
+            "65536",
+            "127.0.0.1:49152",
+            "/tmp/core.sock",
+            r"\\.\pipe\MyntraCore_0123456789abcdef0123456789abcdef",
+        ] {
+            assert!(!is_allowed_core_address(refused), "{refused}");
+        }
+    }
+
+    #[cfg(all(concord_edition, unix))]
+    #[test]
+    fn the_core_reads_its_session_from_standard_input() {
+        let mut command = Command::new("cat");
+        command.stdout(Stdio::piped());
+        let child = spawn_with_token(command, "0123456789abcdef0123456789abcdef").unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(output.stdout, b"0123456789abcdef0123456789abcdef\n");
+    }
+
+    #[cfg(not(any(target_os = "linux", concord_edition)))]
     #[test]
     fn only_accepts_random_core_pipe_namespace() {
         assert!(is_allowed_core_address(
@@ -1619,7 +1947,7 @@ mod tests {
         ));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", not(concord_edition)))]
     #[test]
     fn only_accepts_a_random_core_socket_name() {
         const SESSION: &str = "0123456789abcdef0123456789abcdef";

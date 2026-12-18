@@ -10,5 +10,9 @@ PRODUCT_NAME = Myntra
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = io.github.link2theworld.myntra
 
+MYNTRA_RELEASE_PRODUCT_NAME = Myntra
+MYNTRA_RELEASE_BUNDLE_IDENTIFIER = io.github.link2theworld.myntra
+MYNTRA_RELEASE_INFOPLIST = Runner/Info.plist
+
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 Link2theWorld. All rights reserved.

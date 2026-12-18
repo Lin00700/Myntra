@@ -7,13 +7,13 @@ import 'package:flutter/widgets.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 const _poster = 'assets/wallpapers/kyuu_sea.jpg';
-const _loop = 'assets/wallpapers/macos/kyuu_sea.mp4';
+const _loop = 'assets/wallpapers/kyuu_sea.mp4';
 const _loopSize = Size(1920, 1080);
 const _reveal = Duration(milliseconds: 250);
 const _fadeIn = Duration(milliseconds: 600);
 
 /// KYUU's sea from kyuu.me behind the panel desktop: its first frame at once
-/// on every platform, and the loop over it where AVFoundation plays it. The
+/// on every platform, and the loop over it where the platform player plays it. The
 /// loop stops while nothing sees it (the app in the background, the desktop
 /// covered or motion turned down) and never keeps the display awake.
 class PanelWallpaper extends StatefulWidget {
@@ -40,7 +40,8 @@ class _PanelWallpaperState extends State<PanelWallpaper>
   var _size = _loopSize;
 
   static bool get _plays =>
-      system.isMacOS && !Platform.environment.containsKey('FLUTTER_TEST');
+      (system.isMacOS || system.isWindows) &&
+      !Platform.environment.containsKey('FLUTTER_TEST');
 
   @override
   void initState() {

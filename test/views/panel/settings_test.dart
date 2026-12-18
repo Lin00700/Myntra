@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/panel_client.dart';
 import 'package:fl_clash/features/form/form.dart';
@@ -170,6 +172,52 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'a save finishing after the form is dismissed keeps settings open',
+    (tester) async {
+      final l = currentAppLocalizations;
+      await pumpOpsPage(
+        tester,
+        panels,
+        Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () => BaseNavigator.push(
+                context,
+                const PanelSettingsView(serverId: 'tokyo'),
+              ),
+              child: Text(l.panelSettingsTitle),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text(l.panelSettingsTitle));
+      await tester.pumpAndSettle();
+      await openForm(tester, l.panelSettingsPublicHost);
+      await tester.enterText(
+        formField(l.panelSettingsPublicHost),
+        'new.example.com',
+      );
+
+      final response = Completer<void>();
+      panels.gates['${opsServer.name} updateSettings'] = response;
+      await tester.tap(find.widgetWithText(TextButton, l.save));
+      await tester.pump();
+      expect(panels.requests, contains('${opsServer.name} updateSettings'));
+      expect(panels.settings, _settings);
+
+      await tester.tapAt(const Offset(10, 400));
+      await tester.pump();
+      response.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FormPage), findsNothing);
+      expect(panels.settings.publicHost, 'new.example.com');
+      expect(find.byType(PanelSettingsView), findsOneWidget);
+      expect(find.text('new.example.com'), findsOneWidget);
+    },
+  );
 
   testWidgets('the time zone is picked from the IANA list', (tester) async {
     final container = await pumpOpsPage(

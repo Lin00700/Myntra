@@ -118,7 +118,6 @@ mixin _PanelSettingsForm<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       return;
     }
     final admin = ref.read(panelAdminProvider.notifier);
-    final navigator = Navigator.of(context);
     setState(() {
       _saving = true;
       _serverError = null;
@@ -132,8 +131,8 @@ mixin _PanelSettingsForm<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       _attempted = true;
       _serverError = error;
     });
-    if (error == null) {
-      navigator.pop();
+    if (error == null && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      Navigator.of(context).pop();
     }
   }
 }

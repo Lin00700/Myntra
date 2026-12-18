@@ -574,6 +574,42 @@ void main() {
     expect(find.text('No data'), findsOneWidget);
   });
 
+  testWidgets('ListEditView keeps out an added item its confirmation refuses', (
+    tester,
+  ) async {
+    final asked = <List<String>>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        child: TestApp(
+          overrides: [_viewSizeOverride],
+          child: ListEditView(
+            title: 'Items',
+            items: const ['a'],
+            titleBuilder: _textBuilder,
+            confirmAdded: (added) async {
+              asked.add(added);
+              return !added.contains('r');
+            },
+          ),
+        ),
+      ),
+    );
+
+    for (final item in ['r', 'b']) {
+      await _openAddMenuItem(tester, 'Add');
+      await tester.enterText(find.byType(TextFormField), item);
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('r'), findsNothing);
+    expect(find.text('b'), findsOneWidget);
+    expect(asked, [
+      ['r'],
+      ['b'],
+    ]);
+  });
+
   Future<Object? Function()> openListEditView(WidgetTester tester) async {
     Object? result;
     await tester.pumpWidget(

@@ -114,7 +114,7 @@ class DesktopAppIconSource extends AppIconSource {
   }) : _render = render ?? _renderNative,
        _cacheDir =
            cacheDir ??
-           appPath.cacheDir.future.then((dir) => join(dir.path, 'app_icons'));
+           appPath.cacheDir.then((dir) => join(dir.path, 'app_icons'));
 
   final Future<String?> Function(String path, int size, String cacheDir)
   _render;
