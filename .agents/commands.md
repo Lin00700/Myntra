@@ -130,7 +130,8 @@ and the kill switch off. See Concord's Kill Switch in `architecture.md` for the 
 builds the Windows installer, updates with it and removes it, and runs `tool/e2e/main_concord.dart` on macOS and
 Windows. That entry point takes the machine's routes, kills the Core and the Helper and blocks every other way out
 while it keeps asking from outside the proxy, so it starts only on a GitHub-hosted runner, or on a Windows Compute
-Engine VM that is deleted afterwards. Never run it on your own machine. A runner cannot restart, so the VM runs it with
+Engine or Azure VM that is deleted afterwards. Never run it on your own machine. Compute Engine cannot run WSL 2;
+an Azure Dv4 VM can. A runner cannot restart, so the VM runs it with
 `CONCORD_E2E_VM=before-restart`, restarts and runs it again with `after-restart`; `CONCORD_E2E_WSL=<distribution>`
 adds WSL probes there.
 The macOS runner's network refuses UDP, so there the test captures the physical interface with `tcpdump` and counts a

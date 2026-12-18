@@ -90,11 +90,13 @@ bool _throwaway(Map<String, String> env) {
     return true;
   }
   if (!Platform.isWindows || _stage == null) return false;
-  final bios = Process.runSync('reg.exe', [
-    ...['query', r'HKLM\HARDWARE\DESCRIPTION\System\BIOS'],
-    ...['/v', 'SystemProductName'],
-  ]);
-  return '${bios.stdout}'.contains('Google Compute Engine');
+  String read(String key, String value) =>
+      '${Process.runSync('reg.exe', ['query', key, '/v', value]).stdout}';
+  return read(
+        r'HKLM\HARDWARE\DESCRIPTION\System\BIOS',
+        'SystemProductName',
+      ).contains('Google Compute Engine') ||
+      read(r'HKLM\SOFTWARE\Microsoft\Windows Azure', 'VMType').contains('IAAS');
 }
 
 Future<void> _run() async {
