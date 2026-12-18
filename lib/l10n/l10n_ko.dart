@@ -4456,6 +4456,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get exitChecking => '출구 주소 확인 중';
 
   @override
+  String get exitUnavailable => '출구 주소를 확인할 수 없음';
+
+  @override
   String currentNode(String name) {
     return '노드 $name';
   }

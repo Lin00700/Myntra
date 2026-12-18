@@ -1530,6 +1530,7 @@
     }
   },
   "exitChecking": "Checking the exit address",
+  "exitUnavailable": "Couldn't get the exit address",
   "currentNode": "Node {name}",
   "@currentNode": {
     "placeholders": {

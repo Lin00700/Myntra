@@ -1320,6 +1320,7 @@
   "concordManualProxyOnly": "프록시를 수동으로 설정한 앱만 지원됩니다. 종료 후 다시 가져오세요.",
   "exitAddress": "출구 {address}",
   "exitChecking": "출구 주소 확인 중",
+  "exitUnavailable": "출구 주소를 확인할 수 없음",
   "currentNode": "노드 {name}",
   "udpVia": "UDP는 {name} 경유",
   "udpBlocked": "UDP 차단됨: 이 서버에는 hy2가 없습니다",

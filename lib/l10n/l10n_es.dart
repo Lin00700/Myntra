@@ -4645,6 +4645,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get exitChecking => 'Comprobando la dirección de salida';
 
   @override
+  String get exitUnavailable => 'No se pudo obtener la dirección de salida';
+
+  @override
   String currentNode(String name) {
     return 'Nodo $name';
   }

@@ -4592,6 +4592,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get exitChecking => 'Проверяем адрес выхода';
 
   @override
+  String get exitUnavailable => 'Не удалось узнать адрес выхода';
+
+  @override
   String currentNode(String name) {
     return 'Узел $name';
   }

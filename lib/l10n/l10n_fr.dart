@@ -4650,6 +4650,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get exitChecking => 'Vérification de l’adresse de sortie';
 
   @override
+  String get exitUnavailable => 'Impossible d’obtenir l’adresse de sortie';
+
+  @override
   String currentNode(String name) {
     return 'Nœud $name';
   }

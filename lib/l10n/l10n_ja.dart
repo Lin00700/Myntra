@@ -4379,6 +4379,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get exitChecking => '出口アドレスを確認中';
 
   @override
+  String get exitUnavailable => '出口アドレスを取得できません';
+
+  @override
   String currentNode(String name) {
     return 'ノード $name';
   }

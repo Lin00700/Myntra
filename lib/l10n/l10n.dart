@@ -8034,6 +8034,12 @@ abstract class AppLocalizations {
   /// **'Checking the exit address'**
   String get exitChecking;
 
+  /// No description provided for @exitUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t get the exit address'**
+  String get exitUnavailable;
+
   /// No description provided for @currentNode.
   ///
   /// In en, this message translates to:

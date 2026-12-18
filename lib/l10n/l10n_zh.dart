@@ -4319,6 +4319,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get exitChecking => '正在查出口地址';
 
   @override
+  String get exitUnavailable => '查不到出口地址';
+
+  @override
   String currentNode(String name) {
     return '节点 $name';
   }
