@@ -9,10 +9,13 @@ use once_cell::sync::OnceCell;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
+use std::os::fd::AsRawFd;
+use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
+use tokio::net::UnixStream;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{signal, SignalKind};
 
@@ -32,8 +35,11 @@ const SOCKET_MODE: u32 = 0o600;
 const OWNER_FLAG: &str = "--owner-uid";
 const BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(10);
 const BOOTSTRAP_INTERVAL: Duration = Duration::from_millis(250);
+/// `MYNTRA_*_PRODUCT_NAME` in macos/Runner/Configs/Concord.xcconfig.
+const APP_NAMES: [&str; 2] = ["Myntra Concord", "Myntra Concord Dev"];
 
 static OWNER: OnceCell<(u32, u32)> = OnceCell::new();
+static APP_DIR: OnceCell<PathBuf> = OnceCell::new();
 
 #[derive(Debug, PartialEq, Eq)]
 enum ServiceCommand {
@@ -116,10 +122,14 @@ fn run(owner: u32) -> Result<()> {
         return Ok(());
     }
     let _ = OWNER.set((owner, primary_group(owner)?));
+    if let Some(dir) = bundled_core()?.parent() {
+        let _ = APP_DIR.set(dir.to_owned());
+    }
     let runtime = Runtime::new().context("create helper runtime")?;
     runtime.block_on(async move {
         let mut terminate = signal(SignalKind::terminate()).context("listen for SIGTERM")?;
-        let incoming = AuthorizedIncoming::bind(Path::new(SOCKET), SOCKET_MODE, owner)?;
+        let incoming =
+            AuthorizedIncoming::bind(Path::new(SOCKET), SOCKET_MODE, owner, from_the_app)?;
         std::os::unix::fs::chown(SOCKET, Some(owner), None)
             .with_context(|| format!("hand over {SOCKET}"))?;
         serve_guard();
@@ -132,6 +142,46 @@ fn run(owner: u32) -> Result<()> {
         let _ = fs::remove_file(SOCKET);
         Ok(())
     })
+}
+
+/// Only the app this copy came from, as the standard edition's Core checks, so
+/// no other program of the account can open the block or start the Core.
+fn from_the_app(stream: &UnixStream) -> bool {
+    APP_DIR
+        .get()
+        .is_some_and(|dir| peer_program(stream).is_ok_and(|program| is_app_program(&program, dir)))
+}
+
+fn is_app_program(program: &Path, dir: &Path) -> bool {
+    APP_NAMES
+        .iter()
+        .map(|name| dir.join(name))
+        .any(|app| app == program || fs::canonicalize(&app).is_ok_and(|app| app == program))
+}
+
+fn peer_program(stream: &UnixStream) -> io::Result<PathBuf> {
+    let mut pid: libc::pid_t = 0;
+    let mut length = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
+    // SAFETY: the buffers outlive both calls, which write at most their lengths.
+    unsafe {
+        if libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_LOCAL,
+            libc::LOCAL_PEERPID,
+            (&mut pid as *mut libc::pid_t).cast(),
+            &mut length,
+        ) != 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+        let written = libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32);
+        if written <= 0 {
+            return Err(io::Error::last_os_error());
+        }
+        path.truncate(written as usize);
+        Ok(PathBuf::from(OsString::from_vec(path)))
+    }
 }
 
 /// launchd runs these at every boot, so root keeps its own copies where no
@@ -224,6 +274,28 @@ fn daemon_plist(owner: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_peer_program_is_the_running_executable() {
+        let (stream, _other) = UnixStream::pair().unwrap();
+        let own = fs::canonicalize(std::env::current_exe().unwrap()).unwrap();
+        assert_eq!(peer_program(&stream).unwrap(), own);
+        assert!(!from_the_app(&stream));
+    }
+
+    #[test]
+    fn only_the_app_beside_the_recorded_core_is_admitted() {
+        let dir = Path::new("/Applications/Myntra Concord.app/Contents/MacOS");
+        for name in APP_NAMES {
+            assert!(is_app_program(&dir.join(name), dir));
+        }
+        assert!(!is_app_program(&dir.join(env!("CORE_NAME")), dir));
+        assert!(!is_app_program(&dir.join("MyntraConcordHelper"), dir));
+        assert!(!is_app_program(
+            Path::new("/Users/a/Myntra Concord.app/Contents/MacOS/Myntra Concord"),
+            dir
+        ));
+    }
 
     fn parse(args: &[&str]) -> Result<ServiceCommand> {
         service_command(args.iter().map(OsString::from))
