@@ -3912,6 +3912,18 @@ abstract class AppLocalizations {
   /// **'Restore all data'**
   String get restoreAllData;
 
+  /// No description provided for @restoreOnlyServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore servers only'**
+  String get restoreOnlyServers;
+
+  /// No description provided for @restoreNoServers.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup has no servers'**
+  String get restoreNoServers;
+
   /// No description provided for @backupPanelPairings.
   ///
   /// In en, this message translates to:

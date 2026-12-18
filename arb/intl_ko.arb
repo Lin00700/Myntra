@@ -633,6 +633,8 @@
   "restoreSuccess": "복원 완료",
   "restoreOnlyConfig": "프로필만 복원",
   "restoreAllData": "모든 데이터 복원",
+  "restoreOnlyServers": "서버만 복원",
+  "restoreNoServers": "이 백업에는 서버가 없습니다",
   "backupPanelPairings": "서버 연결 정보 포함",
   "backupPanelPairingsDesc": "백업에는 항상 서버 목록이 들어갑니다. 켜면 서버 연결에 쓰는 토큰과 키도 백업 비밀번호로 암호화해 함께 넣으므로, 복원한 뒤 다시 연결하지 않아도 됩니다.",
   "backupPassword": "백업 비밀번호",

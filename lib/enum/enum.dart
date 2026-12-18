@@ -230,7 +230,7 @@ enum FindProcessMode { always, strict }
 
 enum InterfaceNameMode { clear, follow, custom }
 
-enum RestoreOption { all, onlyProfiles }
+enum RestoreOption { all, onlyProfiles, onlyServers }
 
 enum ProxiesType { tab, list }
 

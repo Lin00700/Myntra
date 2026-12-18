@@ -169,6 +169,25 @@ void main() {
     ]);
   });
 
+  test('Concord fires pairCallBack for its own pair link only', () async {
+    var pairs = 0;
+    final panels = <String>[];
+    await linkManager.initAppLinksListen(
+      received.add,
+      schemes: concordProtocolSchemes,
+      panelCallBack: panels.add,
+      pairCallBack: () => pairs++,
+    );
+
+    await emit('myntra://pair');
+    await emit('myntra-concord://pair?token=mtx_should_never_be_read');
+    await emit('myntra-concord://panel?url=https://example.com/panel');
+
+    expect(pairs, 1);
+    expect(panels, isEmpty);
+    expect(received, isEmpty);
+  });
+
   test('a link with a scheme the app does not claim is ignored', () async {
     await listen();
 

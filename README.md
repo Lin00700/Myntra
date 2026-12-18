@@ -125,7 +125,8 @@ automatically**. Tap the banner that appears once a line is made to use it on th
   window each server is a desktop like macOS, where each function and each of the server's apps opens in its own
   window and Activity Monitor charts CPU, memory, disk and network use; on Mintyx v0.9.1 or later the desktop also
   opens terminals and starts installed software from its icon. On a Mac, sign in to panels with a login key and
-  Touch ID; backups can carry the server pairings, sealed with a backup password.
+  Touch ID; backups can carry the server pairings, sealed with a backup password, and a restore can bring back the
+  servers alone.
 
 ## How the leak protection works
 

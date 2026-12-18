@@ -89,7 +89,8 @@ class LinkManager {
       Platform.isAndroid || Platform.isIOS ? androidLinks() : desktopLinks();
 
   /// [panelCallBack] gets a `myntra://panel` link whole, token included.
-  /// [pairCallBack] fires for `myntra://pair` with all query parameters ignored.
+  /// [pairCallBack] fires for `myntra://pair` or `myntra-concord://pair` with
+  /// all query parameters ignored.
   Future<void> initAppLinksListen(
     Function(String url) installConfigCallBack, {
     List<String> schemes = protocolSchemes,
@@ -110,7 +111,9 @@ class LinkManager {
     void Function()? pairCallBack,
   ) {
     commonPrint.log('onAppLink: ${uri.scheme}://${uri.host}');
-    if (uri.isScheme('myntra') && uri.host == 'pair') {
+    if ((uri.isScheme('myntra') ||
+            concordProtocolSchemes.contains(uri.scheme)) &&
+        uri.host == 'pair') {
       pairCallBack?.call();
       return;
     }

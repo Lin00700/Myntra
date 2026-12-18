@@ -2013,6 +2013,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get restoreAllData => '恢复所有数据';
 
   @override
+  String get restoreOnlyServers => '仅恢复服务器';
+
+  @override
+  String get restoreNoServers => '这个备份里没有服务器';
+
+  @override
   String get backupPanelPairings => '包含服务器配对';
 
   @override

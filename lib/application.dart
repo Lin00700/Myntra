@@ -129,7 +129,7 @@ class ApplicationState extends ConsumerState<Application> {
     linkManager.initAppLinksListen(
       schemes: concord ? concordProtocolSchemes : protocolSchemes,
       panelCallBack: concord ? null : _openPanelLink,
-      pairCallBack: concord ? null : _handlePairLink,
+      pairCallBack: _handlePairLink,
       (url) async {
         unawaited(window?.show());
         final message = currentAppLocalizations.createProfileFromUrlTip(url);

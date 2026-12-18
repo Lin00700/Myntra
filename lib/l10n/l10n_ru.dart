@@ -2125,6 +2125,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get restoreAllData => 'Восстановить все данные';
 
   @override
+  String get restoreOnlyServers => 'Восстановить только серверы';
+
+  @override
+  String get restoreNoServers => 'В этой резервной копии нет серверов';
+
+  @override
   String get backupPanelPairings => 'Включить сопряжение серверов';
 
   @override

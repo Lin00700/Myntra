@@ -139,8 +139,9 @@ void main() {
   group('RestoreOptionsDialog', () {
     Future<RestoreOption?> openAndChoose(
       WidgetTester tester,
-      String label,
-    ) async {
+      String label, {
+      bool servers = false,
+    }) async {
       tester.view.physicalSize = const Size(1200, 1400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -157,7 +158,7 @@ void main() {
                   onPressed: () async {
                     chosen = await showDialog<RestoreOption>(
                       context: context,
-                      builder: (_) => const RestoreOptionsDialog(),
+                      builder: (_) => RestoreOptionsDialog(servers: servers),
                     );
                   },
                   child: const Text('open'),
@@ -183,6 +184,23 @@ void main() {
         await openAndChoose(tester, 'Restore profiles only'),
         RestoreOption.onlyProfiles,
       );
+    });
+
+    testWidgets('returns onlyServers where pairings can be kept', (
+      tester,
+    ) async {
+      expect(
+        await openAndChoose(tester, 'Restore servers only', servers: true),
+        RestoreOption.onlyServers,
+      );
+    });
+
+    testWidgets('offers no servers-only restore by default', (tester) async {
+      expect(
+        await openAndChoose(tester, 'Restore all data'),
+        RestoreOption.all,
+      );
+      expect(find.text('Restore servers only'), findsNothing);
     });
 
     testWidgets('returns all for the full-data option', (tester) async {
