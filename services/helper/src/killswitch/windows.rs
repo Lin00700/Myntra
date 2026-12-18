@@ -641,7 +641,6 @@ pub fn release() -> io::Result<GuardStatus> {
     let engine = Engine::open()?;
     engine.transaction(|| {
         let prior = engine.read()?;
-        wsl::release()?;
         if prior.ids.is_empty() {
             return Ok(());
         }
@@ -655,6 +654,7 @@ pub fn release() -> io::Result<GuardStatus> {
             FWP_E_PROVIDER_NOT_FOUND,
         )
     })?;
+    wsl::release()?;
     status()
 }
 
