@@ -179,7 +179,6 @@ class Request {
 
   Future<Map<String, dynamic>> newestRelease(UpdateChannel channel) {
     final stable = channel == UpdateChannel.stable;
-    // GitHub's latest release is always the standard edition's.
     return stable && appReleaseLine == ReleaseLine.dev
         ? latestRelease()
         : newestOfAllReleases(stable: stable);
