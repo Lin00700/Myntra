@@ -109,14 +109,14 @@ Future<void> showListQuickEdit(
   required List<String> items,
   int? itemMaxLength,
   String? Function(String item)? itemValidator,
-  required ValueChanged<List<String>> onChanged,
+  required FutureOr<void> Function(List<String>) onChanged,
 }) {
   return showQuickEdit(
     context,
     title: title,
     content: items.join('\n'),
     language: Language.text,
-    apply: (content) {
+    apply: (content) async {
       final appLocalizations = currentAppLocalizations;
       final parsed = parseListInput(
         content,
@@ -135,7 +135,7 @@ Future<void> showListQuickEdit(
           ),
         },
       );
-      onChanged(parsed.entries);
+      await onChanged(parsed.entries);
     },
   );
 }

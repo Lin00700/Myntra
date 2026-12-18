@@ -440,10 +440,7 @@ class _ListEditViewState extends EditViewState<ListEditView, String> {
       onChanged(after);
       return;
     }
-    onChanged([
-      for (final entry in after)
-        if (!added.contains(entry)) entry,
-    ]);
+    throw const QuickEditCancelled();
   }
 
   @override
@@ -457,8 +454,7 @@ class _ListEditViewState extends EditViewState<ListEditView, String> {
       items: entries,
       itemMaxLength: widget.itemMaxLength,
       itemValidator: widget.itemValidator,
-      onChanged: (next) =>
-          unawaited(_confirmQuickEdit(entries, next, onChanged)),
+      onChanged: (next) => _confirmQuickEdit(entries, next, onChanged),
     );
   }
 }
