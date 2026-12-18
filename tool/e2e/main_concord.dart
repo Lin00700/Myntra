@@ -22,6 +22,11 @@ const _timeServer = '162.159.200.123';
 const _cycles = 8;
 const _deadline = Duration(minutes: 8);
 
+/// Set on a Compute Engine VM, which restarts between the two halves.
+final _stage = Platform.environment['CONCORD_E2E_VM'];
+
+final _wsl = Platform.environment['CONCORD_E2E_WSL'];
+
 final _clock = Stopwatch()..start();
 late final IOSink _log;
 var _failures = 0;
@@ -41,12 +46,11 @@ void _check(String what, bool passed, [Object? detail]) {
 
 /// Drives the shipped service, Helper and Core against this machine's real
 /// network: it takes the routes, kills processes and blocks every other way
-/// out, so it runs only on a GitHub runner that is thrown away afterwards.
+/// out, so it runs only on a machine that is thrown away afterwards.
 Future<void> main() async {
   final env = Platform.environment;
-  if (env['GITHUB_ACTIONS'] != 'true' ||
-      env['RUNNER_ENVIRONMENT'] != 'github-hosted') {
-    stderr.writeln('This test takes over the network: CI only.');
+  if (!_throwaway(env)) {
+    stderr.writeln('This test takes over the network: CI or a VM only.');
     exit(64);
   }
   WidgetsFlutterBinding.ensureInitialized();
@@ -80,9 +84,23 @@ Future<void> main() async {
   exit(_failures == 0 ? 0 : 1);
 }
 
+bool _throwaway(Map<String, String> env) {
+  if (env['GITHUB_ACTIONS'] == 'true' &&
+      env['RUNNER_ENVIRONMENT'] == 'github-hosted') {
+    return true;
+  }
+  if (!Platform.isWindows || _stage == null) return false;
+  final bios = Process.runSync('reg.exe', [
+    ...['query', r'HKLM\HARDWARE\DESCRIPTION\System\BIOS'],
+    ...['/v', 'SystemProductName'],
+  ]);
+  return '${bios.stdout}'.contains('Google Compute Engine');
+}
+
 Future<void> _run() async {
   final temporary = await Directory.systemTemp.createTemp('concord-e2e-');
   AppPath.configureConcord(Directory(await temporary.resolveSymbolicLinks()));
+  if (_stage == 'after-restart') return _afterRestart();
   final a = await _Node.open('A');
   final b = await _Node.open('B');
   final probes = _Probes();
@@ -92,6 +110,10 @@ Future<void> _run() async {
   probes.asksTime = await _asksTime();
   _say('UDP to $_timeServer ${probes.asksTime ? 'answers' : 'is closed'} here');
   if (!_isDirect(before)) return;
+  if (_wsl != null) {
+    final answer = await _curl(_target, wsl: _wsl);
+    _check('WSL reaches the network directly', _isDirect(answer), answer);
+  }
   if (!probes.asksTime) {
     final wire = probes.wire = await _Wire.open();
     _check(
@@ -109,6 +131,11 @@ Future<void> _run() async {
   probes.start();
   _check('traffic leaves through A', await _curl(_target) == 'via-A');
   _check('names leave through A', await _curl('example.com') == 'via-A');
+  if (_wsl != null) {
+    await _wslStaysIn('a guest started before the run');
+    await Process.run('wsl.exe', ['--shutdown']);
+    await _wslStaysIn('a guest started during the run');
+  }
   await app.pick('B');
   _check('a switch leaves through B', await _curl(_target) == 'via-B');
   await app.pick('A');
@@ -119,17 +146,74 @@ Future<void> _run() async {
   await _rebooted(app, probes);
   await _restarts(app, probes);
   await _strict(app, probes);
+  if (_stage == 'before-restart') {
+    await probes.stop();
+    probes.report();
+    await app.service.invokeMethod(
+      method: CoreMethod.coreGuardStrict,
+      arguments: true,
+    );
+    await _expectGuard(app, GuardState.protected, 'strict mode, to restart');
+    return;
+  }
 
   probes.guarded = false;
   await app.service.stopListener();
   await _expectAnswer(_isDirect, 'a stop opens the network again');
   await _expectGuard(app, GuardState.off, 'a stop');
+  await _wslOpens();
   await app.service.close();
   await probes.stop();
   probes.report();
   probes.wire?.close();
   await a.close();
   await b.close();
+}
+
+/// Strict mode was left on, the Core's nodes went with the first half and
+/// the machine restarted for real since.
+Future<void> _afterRestart() async {
+  await _expectAnswer((answer) => answer == null, 'a real restart is blocked');
+  await _wslStaysIn('a restart');
+  if (!await _helperReturns()) return;
+  final a = await _Node.open('A');
+  final b = await _Node.open('B');
+  final probes = _Probes()..asksTime = true;
+  final app = await _App.open(a, b);
+  await app.start();
+  await _expectAnswer((answer) => answer == 'via-A', 'a run after it works');
+  await _expectGuard(app, GuardState.protected, 'a real restart');
+  probes.start();
+  await _wslStaysIn('a run after a restart');
+  await _admin(_helperPath, ['--strict-off']);
+  probes.guarded = false;
+  await app.service.stopListener();
+  await _expectAnswer(_isDirect, 'a stop opens the network again');
+  await _wslOpens();
+  await app.service.close();
+  await probes.stop();
+  probes.report();
+  await a.close();
+  await b.close();
+}
+
+Future<void> _wslStaysIn(String after) async {
+  if (_wsl == null) return;
+  final answer = await _curl(_target, wsl: _wsl);
+  _check(
+    'WSL leaves through A or not at all after $after',
+    !_isDirect(answer),
+    answer,
+  );
+}
+
+Future<void> _wslOpens() async {
+  if (_wsl == null) return;
+  String? answer;
+  for (var i = 0; i < 10 && !_isDirect(answer); i++) {
+    answer = await _curl(_target, wsl: _wsl);
+  }
+  _check('a stop opens WSL again', _isDirect(answer), answer);
 }
 
 Future<void> _killedCore(_App app, _Probes probes) async {
@@ -182,7 +266,7 @@ Future<void> _rebooted(_App app, _Probes probes) async {
     await _admin('launchctl', ['bootstrap', 'system', _macOSDaemon]);
   } else {
     await Process.run('sc.exe', ['stop', concordHelperService]);
-    await Future<void>.delayed(const Duration(seconds: 3));
+    await _helperStopped();
     await Process.run('sc.exe', ['start', concordHelperService]);
   }
   await _helperReturns();
@@ -326,6 +410,16 @@ Future<void> _expectAnswer(bool Function(String?) accepts, String? what) async {
   if (what != null || !passed) _check(what ?? 'a recovery', passed, answer);
 }
 
+/// A Helper guarding WSL takes seconds to stop, and refuses a start till then.
+Future<void> _helperStopped() async {
+  for (var i = 0; i < 120; i++) {
+    final query = await Process.run('sc.exe', ['query', concordHelperService]);
+    if ('${query.stdout}'.contains('STOPPED')) return;
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+  _check('the Helper stops', false);
+}
+
 /// launchd waits 10 seconds before it starts a killed one again.
 Future<bool> _helperReturns() async {
   var readiness = HelperReadiness.notReady;
@@ -395,15 +489,16 @@ Future<int> _coreMemory() async {
 bool _isDirect(String? answer) => answer != null && !answer.startsWith('via-');
 
 /// Asked by another program, as the block has to hold for every one of them.
-Future<String?> _curl(String host) async {
-  final result = await Process.run(Platform.isWindows ? 'curl.exe' : 'curl', [
-    '--silent',
-    '--max-time',
-    '4',
-    '--noproxy',
-    '*',
+Future<String?> _curl(String host, {String? wsl}) async {
+  final curl = [
+    ...['curl', '--silent', '--max-time', '4', '--noproxy', '*'],
     'http://$host/',
-  ]);
+  ];
+  final result = wsl != null
+      ? await Process.run('wsl.exe', ['-d', wsl, '-u', 'root', '-e', ...curl])
+      : await Process.run(Platform.isWindows ? 'curl.exe' : 'curl', [
+          ...curl.skip(1),
+        ]);
   final body = (result.stdout as String).trim();
   return result.exitCode == 0 ? (body.isEmpty ? 'empty' : body) : null;
 }
@@ -555,6 +650,11 @@ final class _Probes {
       ..add(_loop('DNS', () => _leaves(_nameserver, _resolvesDirectly)));
     if (asksTime || wire != null) {
       _loops.add(_loop('UDP', () => _leaves(_timeServer, _asksTime)));
+    }
+    if (_wsl case final wsl?) {
+      _loops.add(
+        _loop('WSL', () async => _isDirect(await _curl(_target, wsl: wsl))),
+      );
     }
   }
 
