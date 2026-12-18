@@ -4100,7 +4100,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get guardBlockedDesc => '隧道还没就绪，先拦下所有流量。';
 
   @override
-  String get guardExposedDesc => '断网保护没有生效，流量可能绕过隧道。';
+  String get guardExposedDesc => '断网保护没有生效，流量可能绕过隧道，暴露你的真实 IP。';
+
+  @override
+  String get localProxyUnprotectedDesc =>
+      '这里没有断网保护：只有设了这个代理的程序经服务器出去，其他程序照样直连，会暴露你的真实 IP。';
 
   @override
   String get guardOffDesc => '连接后，所有流量都只能经隧道出去。';
@@ -4248,6 +4252,19 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get lanAllowListInvalid =>
       '请输入局域网地址或网段，如 192.168.1.10 或 192.168.1.0/24';
+
+  @override
+  String get allowAnyway => '仍然放行';
+
+  @override
+  String lanAllowRouterConfirm(String entries, String router) {
+    return '$entries 包含你的路由器 $router。放行后，这台电脑上的任何程序都能绕过保护，向路由器查到你的真实公网 IP。仍要放行吗？';
+  }
+
+  @override
+  String lanAllowSubnetConfirm(String entries) {
+    return '$entries 是整个网段。如果其中有路由器（包括以后连上的其他网络里的路由器），这台电脑上的任何程序都能向它查到你的真实公网 IP。仍要放行吗？';
+  }
 
   @override
   String get wslRestart => '重启 WSL';

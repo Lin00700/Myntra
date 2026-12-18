@@ -546,8 +546,9 @@ Known gaps, where traffic still leaves outside the block or the block opens with
   the physical adapter (`core/lockdown.go`), showing that server the real IP. Closing this would take a node list only
   an administrator can change.
 - The LAN allowlist is the user's to change too, and a change applies at once. Allowing the router, or a subnet that
-  includes it, lets any program ask it for the public IP over UPnP IGD or NAT-PMP; the setting says so. Strict mode
-  keeps the list inside the one it was turned on with.
+  includes it, lets any program ask it for the public IP over UPnP IGD or NAT-PMP. The setting says so, and adding an
+  entry that holds a router from the routing table (`localRouters`), or a whole subnet, asks first. Strict mode keeps
+  the list inside the one it was turned on with.
 - Only `ALE_AUTH_CONNECT` is filtered: a connection accepted inbound, and its replies, pass neither the TUN nor the
   block.
 - Groups no pin refers to keep their `DIRECT` and `type: direct` members, whose health checks and delay tests leave

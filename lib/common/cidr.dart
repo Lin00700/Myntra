@@ -97,6 +97,23 @@ bool isSameCidr(String a, String b) {
   return first != null && first == second;
 }
 
+bool cidrWithin(String inner, String outer) {
+  final (block, whole) = (_parse(inner), _parse(outer));
+  return block != null &&
+      whole != null &&
+      block.bits == whole.bits &&
+      whole.range.start <= block.range.start &&
+      block.range.end <= whole.range.end;
+}
+
+bool cidrHolds(String cidr, InternetAddress address) =>
+    cidrWithin('${address.address}/${address.rawAddress.length * 8}', cidr);
+
+bool isCidrBlock(String cidr) {
+  final range = _parse(cidr)?.range;
+  return range != null && range.end > range.start;
+}
+
 String? lanAllowCidr(String entry) {
   final value = entry.trim();
   final String cidr;

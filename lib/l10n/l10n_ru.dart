@@ -4354,7 +4354,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get guardExposedDesc =>
-      'Аварийный выключатель не работает. Трафик может идти в обход туннеля.';
+      'Аварийный выключатель не работает. Трафик может идти в обход туннеля. Программы могут увидеть ваш настоящий IP.';
+
+  @override
+  String get localProxyUnprotectedDesc =>
+      'Здесь нет блокировки сети: через сервер идут только программы, настроенные на этот прокси. Всё остальное подключается напрямую и показывает ваш настоящий IP.';
 
   @override
   String get guardOffDesc =>
@@ -4516,6 +4520,19 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get lanAllowListInvalid =>
       'Введите адрес или подсеть локальной сети, например 192.168.1.10 или 192.168.1.0/24';
+
+  @override
+  String get allowAnyway => 'Всё равно разрешить';
+
+  @override
+  String lanAllowRouterConfirm(String entries, String router) {
+    return '$entries включает ваш роутер $router. Любая программа на этом компьютере сможет узнать у роутера ваш настоящий публичный IP в обход защиты. Всё равно разрешить?';
+  }
+
+  @override
+  String lanAllowSubnetConfirm(String entries) {
+    return '$entries — это целая подсеть. Если в ней есть роутер, здесь или в сети, к которой вы подключитесь позже, любая программа на этом компьютере сможет узнать у него ваш настоящий публичный IP. Всё равно разрешить?';
+  }
 
   @override
   String get wslRestart => 'Перезапустить WSL';

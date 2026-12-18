@@ -4406,7 +4406,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get guardExposedDesc =>
-      'El interruptor de corte no funciona. El tráfico puede saltarse el túnel.';
+      'El interruptor de corte no funciona. El tráfico puede saltarse el túnel. Los programas pueden ver tu IP real.';
+
+  @override
+  String get localProxyUnprotectedDesc =>
+      'Aquí no hay bloqueo de red: solo los programas configurados para usar este proxy pasan por el servidor. Todo lo demás se conecta directamente y muestra tu IP real.';
 
   @override
   String get guardOffDesc =>
@@ -4568,6 +4572,19 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get lanAllowListInvalid =>
       'Introduce una dirección o subred de la red local, como 192.168.1.10 o 192.168.1.0/24';
+
+  @override
+  String get allowAnyway => 'Permitir de todos modos';
+
+  @override
+  String lanAllowRouterConfirm(String entries, String router) {
+    return '$entries incluye tu router $router. Cualquier programa de este equipo podría pedirle al router tu IP pública real, saltándose la protección. ¿Permitirlo de todos modos?';
+  }
+
+  @override
+  String lanAllowSubnetConfirm(String entries) {
+    return '$entries es una subred entera. Si contiene un router, aquí o en una red a la que te conectes más adelante, cualquier programa de este equipo podría pedirle tu IP pública real. ¿Permitirlo de todos modos?';
+  }
 
   @override
   String get wslRestart => 'Reiniciar WSL';

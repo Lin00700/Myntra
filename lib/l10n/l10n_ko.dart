@@ -4228,7 +4228,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get guardBlockedDesc => '터널이 준비되지 않아 모든 트래픽을 막고 있습니다.';
 
   @override
-  String get guardExposedDesc => '킬 스위치가 작동하지 않습니다. 트래픽이 터널을 우회할 수 있습니다.';
+  String get guardExposedDesc =>
+      '킬 스위치가 작동하지 않습니다. 트래픽이 터널을 우회할 수 있습니다. 프로그램이 실제 IP를 알 수 있습니다.';
+
+  @override
+  String get localProxyUnprotectedDesc =>
+      '여기서는 킬 스위치가 없습니다. 이 프록시를 쓰도록 설정한 프로그램만 서버를 거치고, 나머지는 직접 연결되어 실제 IP가 드러납니다.';
 
   @override
   String get guardOffDesc => '연결하면 모든 트래픽은 터널을 통해서만 나갑니다.';
@@ -4383,6 +4388,19 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get lanAllowListInvalid =>
       '192.168.1.10이나 192.168.1.0/24처럼 로컬 네트워크 주소나 서브넷을 입력하세요';
+
+  @override
+  String get allowAnyway => '그래도 허용';
+
+  @override
+  String lanAllowRouterConfirm(String entries, String router) {
+    return '$entries에 라우터 $router가 포함됩니다. 이 컴퓨터의 어떤 프로그램이든 보호를 우회해 라우터에서 실제 공인 IP를 알아낼 수 있게 됩니다. 그래도 허용할까요?';
+  }
+
+  @override
+  String lanAllowSubnetConfirm(String entries) {
+    return '$entries는 서브넷 전체입니다. 여기나 나중에 연결할 네트워크에서 라우터가 포함되면, 이 컴퓨터의 어떤 프로그램이든 그 라우터에서 실제 공인 IP를 알아낼 수 있습니다. 그래도 허용할까요?';
+  }
 
   @override
   String get wslRestart => 'WSL 다시 시작';
