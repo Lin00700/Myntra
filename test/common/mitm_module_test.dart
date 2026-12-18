@@ -837,6 +837,18 @@ request if ${url} ~= /^https:\/\/a\.test\/s/ then script("https://cdn.test/s.js"
       expect(content.skipped, isEmpty);
     });
 
+    test('read a slash inside a character class as a literal', () {
+      final content = read(r'''
+request if ${url} ~= /^https:\/\/a\.test\/[^/]+\/x/ then reject(200)
+request if ${url} ~= /^https:\/\/a\.test\/[^\/]+\/y/ then reject(200)
+''');
+      expect(content.skipped, isEmpty);
+      expect(content.mapLocal, [
+        r'^https:\/\/a\.test\/[^/]+\/x data-type="text" data="" status-code="200"',
+        r'^https:\/\/a\.test\/[^\/]+\/y data-type="text" data="" status-code="200"',
+      ]);
+    });
+
     test('match the method and headers on the request head', () {
       final content = read(r'''
 request if ${url} ~= /^https:\/\/a\.test\/api/ && ${request.method} == "POST" then reject_dict(200)
