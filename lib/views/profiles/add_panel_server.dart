@@ -267,6 +267,8 @@ class _AddPanelServerFormState extends ConsumerState<AddPanelServerForm> {
     final colors = SkyColors.of(context);
     final pinned = _pinned;
     final error = _error;
+    final supportsPanels = ref.watch(secretStoreProvider) != null;
+    final showManual = _showManual || !supportsPanels;
     return Scaffold(
       title: appLocalizations.addPanelServer,
       body: ListView(
@@ -278,37 +280,39 @@ class _AddPanelServerFormState extends ConsumerState<AddPanelServerForm> {
           20 + context.bottomInset,
         ),
         children: [
-          const MintyxDeployNote(),
-          const SizedBox(height: 12),
-          PressSurface(
-            fill: const Color(0x00000000),
-            shape: AppShape.lg,
-            look: PressLook.tint,
-            foreground: colors.inkMuted,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            onPressed: _busy
-                ? null
-                : () => setState(() => _showManual = !_showManual),
-            child: Row(
-              spacing: 6,
-              children: [
-                Expanded(
-                  child: Text(
-                    appLocalizations.panelManualConnect,
-                    style: AppTextStyle.footnote
-                        .of(context, emphasized: true)
-                        .copyWith(color: colors.inkMuted),
+          if (supportsPanels) ...[
+            const MintyxDeployNote(),
+            const SizedBox(height: 12),
+            PressSurface(
+              fill: const Color(0x00000000),
+              shape: AppShape.lg,
+              look: PressLook.tint,
+              foreground: colors.inkMuted,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              onPressed: _busy
+                  ? null
+                  : () => setState(() => _showManual = !_showManual),
+              child: Row(
+                spacing: 6,
+                children: [
+                  Expanded(
+                    child: Text(
+                      appLocalizations.panelManualConnect,
+                      style: AppTextStyle.footnote
+                          .of(context, emphasized: true)
+                          .copyWith(color: colors.inkMuted),
+                    ),
                   ),
-                ),
-                GlyphIcon(
-                  _showManual ? AppGlyphs.chevronUp : AppGlyphs.chevronDown,
-                  size: 16,
-                  color: colors.inkMuted,
-                ),
-              ],
+                  GlyphIcon(
+                    showManual ? AppGlyphs.chevronUp : AppGlyphs.chevronDown,
+                    size: 16,
+                    color: colors.inkMuted,
+                  ),
+                ],
+              ),
             ),
-          ),
-          if (_showManual) ...[
+          ],
+          if (showManual) ...[
             const SizedBox(height: 8),
             Text(
               appLocalizations.addPanelServerHint,

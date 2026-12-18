@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/panel_pairing_issue.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/panel_admin.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/profiles/deploy_panel_server.dart';
 import 'package:fl_clash/views/profiles/panel/common.dart';
 import 'package:fl_clash/views/profiles/panel/settings_forms.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -34,6 +37,11 @@ class PanelSettingsView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.appLocalizations;
+    final server = ref.watch(panelServerProvider(serverId));
+    final hasSshMaintenance =
+        server != null &&
+        ref.watch(secretStoreProvider) != null &&
+        canRepairPanelServerOverSsh(server);
     final settings = ref.watch(panelSettingsProvider(serverId));
     final traffic = ref.watch(panelTrafficPolicyProvider(serverId));
     final connection = ref.watch(panelConnectionPolicyProvider(serverId));
@@ -61,7 +69,8 @@ class PanelSettingsView extends ConsumerWidget {
             children: [
               _general(context, l, settings),
               _traffic(context, l, traffic),
-              _connection(context, l, connection),
+              _connection(context, l, connection, last: !hasSshMaintenance),
+              if (hasSshMaintenance) _maintenance(context, l, server),
             ],
           ),
         ),
@@ -160,14 +169,15 @@ class PanelSettingsView extends ConsumerWidget {
   Widget _connection(
     BuildContext context,
     AppLocalizations l,
-    AsyncValue<PanelConnectionPolicy> value,
-  ) {
+    AsyncValue<PanelConnectionPolicy> value, {
+    bool last = true,
+  }) {
     final policy = value.value;
     if (policy == null) {
       return generateSection(
         title: l.panelSettingsConnection,
         items: [panelSectionNote(context, error: value.error)],
-        last: true,
+        last: last,
       );
     }
     void open() => _open(
@@ -193,6 +203,32 @@ class PanelSettingsView extends ConsumerWidget {
         ),
       ],
       footer: l.panelSettingsConnectionTip,
+      last: last,
+    );
+  }
+
+  Widget _maintenance(
+    BuildContext context,
+    AppLocalizations l,
+    PanelServer server,
+  ) {
+    return generateSection(
+      title: l.panelSettingsMaintenance,
+      items: [
+        DecorationListItem(
+          leading: const GlyphIcon(AppGlyphs.upload),
+          title: Text(l.mintyxUpgradeTitle),
+          trailing: const DisclosureIndicator(),
+          onPressed: () => showUpgradePanelServerSheet(context, server),
+        ),
+        DecorationListItem(
+          leading: const GlyphIcon(AppGlyphs.password),
+          title: Text(l.mintyxResetPasswordTitle),
+          trailing: const DisclosureIndicator(),
+          onPressed: () => showResetPanelPasswordSheet(context, server),
+        ),
+      ],
+      footer: l.panelSettingsMaintenanceTip,
       last: true,
     );
   }

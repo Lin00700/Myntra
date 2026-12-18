@@ -13631,6 +13631,527 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'“{name}”'**
   String panelQuotedName(String name);
+
+  /// No description provided for @mintyxDeployGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Standalone guide'**
+  String get mintyxDeployGuide;
+
+  /// No description provided for @mintyxDeployTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Deploy Mintyx server'**
+  String get mintyxDeployTitle;
+
+  /// No description provided for @mintyxDeployAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Deploy'**
+  String get mintyxDeployAction;
+
+  /// No description provided for @mintyxDeploySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect over SSH once to set up Mintyx, proxy lines, and pair with this device.'**
+  String get mintyxDeploySubtitle;
+
+  /// No description provided for @mintyxServerHostHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Server IP or hostname'**
+  String get mintyxServerHostHint;
+
+  /// No description provided for @mintyxSshPortHint.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH port'**
+  String get mintyxSshPortHint;
+
+  /// No description provided for @mintyxSshUserHint.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH username (root or sudo)'**
+  String get mintyxSshUserHint;
+
+  /// No description provided for @mintyxAuthPrivateKey.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH key'**
+  String get mintyxAuthPrivateKey;
+
+  /// No description provided for @mintyxSshPasswordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH / sudo password'**
+  String get mintyxSshPasswordHint;
+
+  /// No description provided for @mintyxPrivateKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste OpenSSH or PEM private key'**
+  String get mintyxPrivateKeyHint;
+
+  /// No description provided for @mintyxImportKeyFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Import key file'**
+  String get mintyxImportKeyFile;
+
+  /// No description provided for @mintyxKeyPassphraseHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Key passphrase (if encrypted)'**
+  String get mintyxKeyPassphraseHint;
+
+  /// No description provided for @mintyxServerNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name (optional)'**
+  String get mintyxServerNameHint;
+
+  /// No description provided for @mintyxDomainHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Domain pointing to this VPS (optional)'**
+  String get mintyxDomainHint;
+
+  /// No description provided for @mintyxDomainTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Entering a domain pointing to this server automatically sets up NaiveProxy and Hysteria2 with a Let\'s Encrypt certificate.'**
+  String get mintyxDomainTip;
+
+  /// No description provided for @mintyxAdvancedOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced options'**
+  String get mintyxAdvancedOptions;
+
+  /// No description provided for @mintyxSkipFirstLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip first line for 3x-ui migration'**
+  String get mintyxSkipFirstLine;
+
+  /// No description provided for @mintyxSkipFirstLineTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops after creating the admin account so port 443 stays free before importing from 3x-ui.'**
+  String get mintyxSkipFirstLineTip;
+
+  /// No description provided for @mintyxInvalidHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid server IP address or hostname.'**
+  String get mintyxInvalidHost;
+
+  /// No description provided for @mintyxInvalidPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an SSH port between 1 and 65535.'**
+  String get mintyxInvalidPort;
+
+  /// No description provided for @mintyxInvalidUser.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid SSH username without spaces.'**
+  String get mintyxInvalidUser;
+
+  /// No description provided for @mintyxPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the SSH password.'**
+  String get mintyxPasswordRequired;
+
+  /// No description provided for @mintyxPrivateKeyRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste or import an SSH private key.'**
+  String get mintyxPrivateKeyRequired;
+
+  /// No description provided for @mintyxHostKeyChangedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH host key changed'**
+  String get mintyxHostKeyChangedTitle;
+
+  /// No description provided for @mintyxHostKeyChangedDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'The SSH host key for {endpoint} ({keyType}) does not match the saved key, for example after reinstalling the VPS.\n\nNow: {previous}\nNew: {presented}\n\nReplace the saved key and continue?'**
+  String mintyxHostKeyChangedDesc(
+    String endpoint,
+    String keyType,
+    String previous,
+    String presented,
+  );
+
+  /// No description provided for @mintyxStepInspect.
+  ///
+  /// In en, this message translates to:
+  /// **'Inspect server'**
+  String get mintyxStepInspect;
+
+  /// No description provided for @mintyxStepPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Mintyx panel'**
+  String get mintyxStepPanel;
+
+  /// No description provided for @mintyxStepXray.
+  ///
+  /// In en, this message translates to:
+  /// **'Install routing engines'**
+  String get mintyxStepXray;
+
+  /// No description provided for @mintyxStepService.
+  ///
+  /// In en, this message translates to:
+  /// **'Start systemd service'**
+  String get mintyxStepService;
+
+  /// No description provided for @mintyxStepSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up admin account'**
+  String get mintyxStepSetup;
+
+  /// No description provided for @mintyxStepLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Create proxy lines'**
+  String get mintyxStepLine;
+
+  /// No description provided for @mintyxStepFirewall.
+  ///
+  /// In en, this message translates to:
+  /// **'Open firewall ports'**
+  String get mintyxStepFirewall;
+
+  /// No description provided for @mintyxStepMyntra.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair with Myntra'**
+  String get mintyxStepMyntra;
+
+  /// No description provided for @mintyxDeploySuccessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Server deployed'**
+  String get mintyxDeploySuccessTitle;
+
+  /// No description provided for @mintyxAlreadyDeployedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected to existing Mintyx server'**
+  String get mintyxAlreadyDeployedTitle;
+
+  /// No description provided for @mintyxAlreadyDeployedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Mintyx was already configured on this server. Existing admin credentials and lines were kept unchanged.'**
+  String get mintyxAlreadyDeployedNote;
+
+  /// No description provided for @mintyxAdminCredentials.
+  ///
+  /// In en, this message translates to:
+  /// **'Admin credentials'**
+  String get mintyxAdminCredentials;
+
+  /// No description provided for @mintyxAdminPasswordOnceNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Save this admin password now — it is shown only once.'**
+  String get mintyxAdminPasswordOnceNote;
+
+  /// No description provided for @mintyxCopyPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy password'**
+  String get mintyxCopyPassword;
+
+  /// No description provided for @mintyxPairedStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Paired with this device'**
+  String get mintyxPairedStatus;
+
+  /// No description provided for @mintyxLineSkippedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Initial line creation was skipped for migration.'**
+  String get mintyxLineSkippedNote;
+
+  /// No description provided for @mintyxOpenServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Open server'**
+  String get mintyxOpenServer;
+
+  /// No description provided for @panelRepairServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-pair server'**
+  String get panelRepairServer;
+
+  /// No description provided for @mintyxRepairSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in over SSH once as root or a sudo user to rotate this device\'s restricted tunnel key and panel token. Accounts and lines stay untouched.'**
+  String get mintyxRepairSubtitle;
+
+  /// No description provided for @mintyxRepairAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-pair'**
+  String get mintyxRepairAction;
+
+  /// No description provided for @mintyxRepairSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Server re-paired'**
+  String get mintyxRepairSuccess;
+
+  /// No description provided for @panelSettingsMaintenance.
+  ///
+  /// In en, this message translates to:
+  /// **'Server maintenance'**
+  String get panelSettingsMaintenance;
+
+  /// No description provided for @panelSettingsMaintenanceTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs directly over root or sudo SSH without storing your admin SSH credentials.'**
+  String get panelSettingsMaintenanceTip;
+
+  /// No description provided for @mintyxUpgradeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade server components'**
+  String get mintyxUpgradeTitle;
+
+  /// No description provided for @mintyxUpgradeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates Mintyx panel, Xray, and Caddy Naive over SSH and restarts the service cleanly.'**
+  String get mintyxUpgradeSubtitle;
+
+  /// No description provided for @mintyxUpgradeUpdateGeo.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh GeoIP and GeoSite data'**
+  String get mintyxUpgradeUpdateGeo;
+
+  /// No description provided for @mintyxUpgradeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade'**
+  String get mintyxUpgradeAction;
+
+  /// No description provided for @mintyxUpgradeDoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Components updated'**
+  String get mintyxUpgradeDoneTitle;
+
+  /// No description provided for @mintyxComponentCaddy.
+  ///
+  /// In en, this message translates to:
+  /// **'Caddy Naive'**
+  String get mintyxComponentCaddy;
+
+  /// No description provided for @mintyxResetPasswordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset admin password'**
+  String get mintyxResetPasswordTitle;
+
+  /// No description provided for @mintyxResetPasswordSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Generates a new one-time password for the panel admin account over SSH.'**
+  String get mintyxResetPasswordSubtitle;
+
+  /// No description provided for @mintyxResetDisableTotp.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off two-factor authentication (2FA)'**
+  String get mintyxResetDisableTotp;
+
+  /// No description provided for @mintyxResetDisableTotpTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn this on if you lost access to your authenticator app.'**
+  String get mintyxResetDisableTotpTip;
+
+  /// No description provided for @mintyxResetPasswordAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset password'**
+  String get mintyxResetPasswordAction;
+
+  /// No description provided for @mintyxResetPasswordDoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Admin password reset'**
+  String get mintyxResetPasswordDoneTitle;
+
+  /// No description provided for @mintyxResetTotpDisabledDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-factor authentication has been turned off.'**
+  String get mintyxResetTotpDisabledDone;
+
+  /// No description provided for @mintyxErrorInvalidInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid deployment input: {reason}'**
+  String mintyxErrorInvalidInput(String reason);
+
+  /// No description provided for @mintyxErrorUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the server over SSH. Check the IP address, port, and firewall.'**
+  String get mintyxErrorUnreachable;
+
+  /// No description provided for @mintyxErrorAuthFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH authentication failed. Check the username and password or private key.'**
+  String get mintyxErrorAuthFailed;
+
+  /// No description provided for @mintyxErrorHostKeyChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The server\'s SSH host key changed and was not accepted.'**
+  String get mintyxErrorHostKeyChanged;
+
+  /// No description provided for @mintyxErrorNeedsRoot.
+  ///
+  /// In en, this message translates to:
+  /// **'This SSH user could not run commands with root privileges via sudo.'**
+  String get mintyxErrorNeedsRoot;
+
+  /// No description provided for @mintyxErrorPassphraseRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'This SSH private key is encrypted. Enter its passphrase.'**
+  String get mintyxErrorPassphraseRequired;
+
+  /// No description provided for @mintyxErrorPassphraseWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect passphrase for the SSH private key.'**
+  String get mintyxErrorPassphraseWrong;
+
+  /// No description provided for @mintyxErrorBadKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the SSH private key. Use a valid OpenSSH or PEM key.'**
+  String get mintyxErrorBadKey;
+
+  /// No description provided for @mintyxErrorUnsupportedServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported server ({reason}). Mintyx requires Linux (x86_64 or arm64) with systemd.'**
+  String mintyxErrorUnsupportedServer(String reason);
+
+  /// No description provided for @mintyxErrorNoPayload.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not download or locate the Mintyx server binary for this architecture.'**
+  String get mintyxErrorNoPayload;
+
+  /// No description provided for @mintyxErrorUploadCorrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded binary failed SHA-256 verification. Please try again.'**
+  String get mintyxErrorUploadCorrupt;
+
+  /// No description provided for @mintyxErrorNoCoverSite.
+  ///
+  /// In en, this message translates to:
+  /// **'The panel could not find a reachable TLS cover site for REALITY.'**
+  String get mintyxErrorNoCoverSite;
+
+  /// No description provided for @mintyxErrorPanelNotAnswering.
+  ///
+  /// In en, this message translates to:
+  /// **'The Mintyx service started, but its API did not answer in time.'**
+  String get mintyxErrorPanelNotAnswering;
+
+  /// No description provided for @mintyxErrorPanelTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'Another root session initialized the panel during installation. Verify server access.'**
+  String get mintyxErrorPanelTaken;
+
+  /// No description provided for @mintyxErrorPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'Panel error: {reason}'**
+  String mintyxErrorPanel(String reason);
+
+  /// No description provided for @mintyxErrorNotDeployed.
+  ///
+  /// In en, this message translates to:
+  /// **'Mintyx is not installed on this server yet.'**
+  String get mintyxErrorNotDeployed;
+
+  /// No description provided for @mintyxErrorPanelTooOld.
+  ///
+  /// In en, this message translates to:
+  /// **'The Mintyx build on this server does not support this operation yet. Upgrade server components first.'**
+  String get mintyxErrorPanelTooOld;
+
+  /// No description provided for @mintyxErrorTooManyTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'This panel has reached its API token limit. Revoke unused tokens first.'**
+  String get mintyxErrorTooManyTokens;
+
+  /// No description provided for @mintyxErrorPanelServesTls.
+  ///
+  /// In en, this message translates to:
+  /// **'The panel listens with TLS rather than plain loopback HTTP required for SSH tunneling.'**
+  String get mintyxErrorPanelServesTls;
+
+  /// No description provided for @mintyxErrorSshdForwardingDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'The server\'s SSH daemon refused local TCP forwarding. Enable AllowTcpForwarding in sshd_config.'**
+  String get mintyxErrorSshdForwardingDisabled;
+
+  /// No description provided for @mintyxErrorLinkVerifyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not verify the restricted mintyx-link SSH tunnel on the server.'**
+  String get mintyxErrorLinkVerifyFailed;
+
+  /// No description provided for @mintyxErrorPairingFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Server setup completed, but saving the pairing on this device failed.'**
+  String get mintyxErrorPairingFailed;
+
+  /// No description provided for @mintyxErrorTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Timed out while waiting for the server.'**
+  String get mintyxErrorTimeout;
+
+  /// No description provided for @mintyxErrorCanceled.
+  ///
+  /// In en, this message translates to:
+  /// **'Operation canceled.'**
+  String get mintyxErrorCanceled;
+
+  /// No description provided for @mintyxErrorUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Deployment failed.'**
+  String get mintyxErrorUnknown;
 }
 
 class _AppLocalizationsDelegate

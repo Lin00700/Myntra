@@ -263,4 +263,42 @@ void main() {
       ));
     });
   });
+
+  group('canRepairPanelServerOverSsh', () {
+    test('allows SSH servers with a normalizable host and rejects direct or '
+        'zone-scoped hosts', () {
+      expect(
+        canRepairPanelServerOverSsh(
+          const PanelServer(
+            id: 's1',
+            name: 'Tokyo',
+            transport: PanelTransport.ssh,
+            sshHost: '[2001:DB8::7]',
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        canRepairPanelServerOverSsh(
+          const PanelServer(
+            id: 's2',
+            name: 'LinkLocal',
+            transport: PanelTransport.ssh,
+            sshHost: 'fe80::1%eth0',
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        canRepairPanelServerOverSsh(
+          const PanelServer(
+            id: 'd1',
+            name: 'Osaka',
+            url: 'https://osaka.example.com',
+          ),
+        ),
+        isFalse,
+      );
+    });
+  });
 }

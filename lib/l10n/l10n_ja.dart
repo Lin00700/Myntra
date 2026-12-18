@@ -7653,4 +7653,297 @@ class AppLocalizationsJa extends AppLocalizations {
   String panelQuotedName(String name) {
     return '「$name」';
   }
+
+  @override
+  String get mintyxDeployGuide => 'スタンドアロンガイド';
+
+  @override
+  String get mintyxDeployTitle => 'Mintyx サーバーをデプロイ';
+
+  @override
+  String get mintyxDeployAction => 'デプロイ';
+
+  @override
+  String get mintyxDeploySubtitle =>
+      'SSH で一度接続し、Mintyx パネルとプロキシ回線を構築してこのデバイスとペアリングします。';
+
+  @override
+  String get mintyxServerHostHint => 'サーバーの IP またはホスト名';
+
+  @override
+  String get mintyxSshPortHint => 'SSH ポート';
+
+  @override
+  String get mintyxSshUserHint => 'SSH ユーザー名（root または sudo）';
+
+  @override
+  String get mintyxAuthPrivateKey => 'SSH 鍵';
+
+  @override
+  String get mintyxSshPasswordHint => 'SSH / sudo パスワード';
+
+  @override
+  String get mintyxPrivateKeyHint => 'OpenSSH または PEM 秘密鍵を貼り付け';
+
+  @override
+  String get mintyxImportKeyFile => '鍵ファイルを読み込む';
+
+  @override
+  String get mintyxKeyPassphraseHint => '鍵のパスフレーズ（暗号化されている場合）';
+
+  @override
+  String get mintyxServerNameHint => '表示名（任意）';
+
+  @override
+  String get mintyxDomainHint => 'この VPS を指すドメイン（任意）';
+
+  @override
+  String get mintyxDomainTip =>
+      'このサーバーを指すドメインを入力すると、Let\'s Encrypt 証明書付きの NaiveProxy と Hysteria2 回線が自動で設定されます。';
+
+  @override
+  String get mintyxAdvancedOptions => '詳細オプション';
+
+  @override
+  String get mintyxSkipFirstLine => '3x-ui 移行のため最初の回線作成をスキップ';
+
+  @override
+  String get mintyxSkipFirstLineTip =>
+      '管理者アカウント作成後に停止し、3x-ui からのインポート前にポート 443 を空けたままにします。';
+
+  @override
+  String get mintyxInvalidHost => '有効なサーバー IP アドレスまたはホスト名を入力してください。';
+
+  @override
+  String get mintyxInvalidPort => '1 から 65535 の SSH ポートを入力してください。';
+
+  @override
+  String get mintyxInvalidUser => '空白を含まない有効な SSH ユーザー名を入力してください。';
+
+  @override
+  String get mintyxPasswordRequired => 'SSH パスワードを入力してください。';
+
+  @override
+  String get mintyxPrivateKeyRequired => 'SSH 秘密鍵を貼り付けるか読み込んでください。';
+
+  @override
+  String get mintyxHostKeyChangedTitle => 'SSH ホスト鍵が変更されました';
+
+  @override
+  String mintyxHostKeyChangedDesc(
+    String endpoint,
+    String keyType,
+    String previous,
+    String presented,
+  ) {
+    return '$endpoint（$keyType）の SSH ホスト鍵が保存済みの鍵と一致しません（VPS の再インストール後など）。\n\n現在：$previous\n新規：$presented\n\n保存済みの鍵を置き換えて続行しますか？';
+  }
+
+  @override
+  String get mintyxStepInspect => 'サーバー環境を確認';
+
+  @override
+  String get mintyxStepPanel => 'Mintyx パネルをインストール';
+
+  @override
+  String get mintyxStepXray => 'プロキシエンジンをインストール';
+
+  @override
+  String get mintyxStepService => 'systemd サービスを起動';
+
+  @override
+  String get mintyxStepSetup => '管理者アカウントを初期化';
+
+  @override
+  String get mintyxStepLine => 'プロキシ回線を作成';
+
+  @override
+  String get mintyxStepFirewall => 'ファイアウォールのポートを開放';
+
+  @override
+  String get mintyxStepMyntra => 'Myntra とペアリング';
+
+  @override
+  String get mintyxDeploySuccessTitle => 'サーバーのデプロイが完了しました';
+
+  @override
+  String get mintyxAlreadyDeployedTitle => '既存の Mintyx サーバーに接続しました';
+
+  @override
+  String get mintyxAlreadyDeployedNote =>
+      'このサーバーにはすでに Mintyx が設定されています。既存の管理者認証情報と回線はそのまま維持されました。';
+
+  @override
+  String get mintyxAdminCredentials => '管理者認証情報';
+
+  @override
+  String get mintyxAdminPasswordOnceNote =>
+      'この管理者パスワードは今回のみ表示されます。今すぐ保存してください。';
+
+  @override
+  String get mintyxCopyPassword => 'パスワードをコピー';
+
+  @override
+  String get mintyxPairedStatus => 'このデバイスとペアリング済み';
+
+  @override
+  String get mintyxLineSkippedNote => '移行オプションにより最初の回線作成をスキップしました。';
+
+  @override
+  String get mintyxOpenServer => 'サーバーを開く';
+
+  @override
+  String get panelRepairServer => 'サーバーを再ペアリング';
+
+  @override
+  String get mintyxRepairSubtitle =>
+      'root または sudo ユーザーで一度 SSH 接続し、このデバイス専用の制限付きトンネル鍵とパネルトークンを更新します。アカウントと回線は変更されません。';
+
+  @override
+  String get mintyxRepairAction => '再ペアリング';
+
+  @override
+  String get mintyxRepairSuccess => 'サーバーを再ペアリングしました';
+
+  @override
+  String get panelSettingsMaintenance => 'サーバー保守';
+
+  @override
+  String get panelSettingsMaintenanceTip =>
+      '管理者用の SSH 認証情報を保存せず、root または sudo SSH 経由で直接実行します。';
+
+  @override
+  String get mintyxUpgradeTitle => 'サーバーコンポーネントを更新';
+
+  @override
+  String get mintyxUpgradeSubtitle =>
+      'SSH 経由で Mintyx パネル、Xray、Caddy Naive を更新し、サービスを再起動します。';
+
+  @override
+  String get mintyxUpgradeUpdateGeo => 'GeoIP と GeoSite データも更新する';
+
+  @override
+  String get mintyxUpgradeAction => '更新';
+
+  @override
+  String get mintyxUpgradeDoneTitle => 'コンポーネントを更新しました';
+
+  @override
+  String get mintyxComponentCaddy => 'Caddy Naive';
+
+  @override
+  String get mintyxResetPasswordTitle => '管理者パスワードをリセット';
+
+  @override
+  String get mintyxResetPasswordSubtitle =>
+      'SSH 経由でパネル管理者アカウントの新しいパスワードを発行します。';
+
+  @override
+  String get mintyxResetDisableTotp => '二要素認証（2FA）を無効にする';
+
+  @override
+  String get mintyxResetDisableTotpTip => '認証アプリにアクセスできなくなった場合にオンにしてください。';
+
+  @override
+  String get mintyxResetPasswordAction => 'パスワードをリセット';
+
+  @override
+  String get mintyxResetPasswordDoneTitle => '管理者パスワードをリセットしました';
+
+  @override
+  String get mintyxResetTotpDisabledDone => '二要素認証を無効にしました。';
+
+  @override
+  String mintyxErrorInvalidInput(String reason) {
+    return '入力内容が無効です：$reason';
+  }
+
+  @override
+  String get mintyxErrorUnreachable =>
+      'SSH でサーバーに接続できませんでした。IP アドレス、ポート、ファイアウォールを確認してください。';
+
+  @override
+  String get mintyxErrorAuthFailed =>
+      'SSH 認証に失敗しました。ユーザー名とパスワードまたは秘密鍵を確認してください。';
+
+  @override
+  String get mintyxErrorHostKeyChanged => 'サーバーの SSH ホスト鍵が変更され、承認されませんでした。';
+
+  @override
+  String get mintyxErrorNeedsRoot => 'この SSH ユーザーは sudo で root 権限を取得できませんでした。';
+
+  @override
+  String get mintyxErrorPassphraseRequired =>
+      'この SSH 秘密鍵は暗号化されています。パスフレーズを入力してください。';
+
+  @override
+  String get mintyxErrorPassphraseWrong => 'SSH 秘密鍵のパスフレーズが正しくありません。';
+
+  @override
+  String get mintyxErrorBadKey =>
+      'SSH 秘密鍵を読み取れませんでした。有効な OpenSSH または PEM 鍵を使用してください。';
+
+  @override
+  String mintyxErrorUnsupportedServer(String reason) {
+    return '非対応のサーバーです（$reason）。Mintyx には systemd を使用する Linux（x86_64 または arm64）が必要です。';
+  }
+
+  @override
+  String get mintyxErrorNoPayload => 'このアーキテクチャ向けの Mintyx サーバーバイナリを取得できませんでした。';
+
+  @override
+  String get mintyxErrorUploadCorrupt =>
+      'アップロードしたバイナリの SHA-256 検証に失敗しました。もう一度お試しください。';
+
+  @override
+  String get mintyxErrorNoCoverSite => 'REALITY 用の到達可能な TLS カバーサイトが見つかりませんでした。';
+
+  @override
+  String get mintyxErrorPanelNotAnswering =>
+      'Mintyx サービスは起動しましたが、API が時間内に応答しませんでした。';
+
+  @override
+  String get mintyxErrorPanelTaken =>
+      'インストール中に別の root セッションがパネルを初期化しました。サーバーのアクセス権を確認してください。';
+
+  @override
+  String mintyxErrorPanel(String reason) {
+    return 'パネルエラー：$reason';
+  }
+
+  @override
+  String get mintyxErrorNotDeployed => 'このサーバーにはまだ Mintyx がインストールされていません。';
+
+  @override
+  String get mintyxErrorPanelTooOld =>
+      'サーバー上の Mintyx が古いためこの操作に対応していません。先にコンポーネントを更新してください。';
+
+  @override
+  String get mintyxErrorTooManyTokens =>
+      'API トークンの上限に達しています。不要なトークンを先に失効させてください。';
+
+  @override
+  String get mintyxErrorPanelServesTls =>
+      'パネルが TLS で待受しているため、SSH トンネル用のローカル HTTP 接続ができません。';
+
+  @override
+  String get mintyxErrorSshdForwardingDisabled =>
+      'サーバーの sshd がローカル TCP 転送を拒否しました。sshd_config で AllowTcpForwarding を有効にしてください。';
+
+  @override
+  String get mintyxErrorLinkVerifyFailed =>
+      'サーバー上の制限付き mintyx-link SSH トンネルを確認できませんでした。';
+
+  @override
+  String get mintyxErrorPairingFailed =>
+      'サーバーの設定は完了しましたが、このデバイスへのペアリング保存に失敗しました。';
+
+  @override
+  String get mintyxErrorTimeout => 'サーバーの応答待ちがタイムアウトしました。';
+
+  @override
+  String get mintyxErrorCanceled => '操作がキャンセルされました。';
+
+  @override
+  String get mintyxErrorUnknown => 'デプロイに失敗しました。';
 }

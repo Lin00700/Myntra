@@ -6,6 +6,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/add_server.dart';
+import 'package:fl_clash/views/profiles/deploy_panel_server.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -220,8 +221,8 @@ void main() {
     );
   });
 
-  testWidgets('where panels pair, the sheet also offers to deploy a server '
-      'with Mintyx', (tester) async {
+  testWidgets('where panels pair, the sheet opens in-app Mintyx deployment '
+      'and keeps the standalone guide link', (tester) async {
     final opened = <Uri>[];
     final launch = launchMintyxGuide;
     launchMintyxGuide = (uri) async {
@@ -236,11 +237,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(l.mintyxDeployHint), findsOneWidget);
 
+    await tester.ensureVisible(find.text(l.mintyxDeployGuide));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l.mintyxDeployGuide));
+    expect(opened, [mintyxQuickStart('en')]);
+
     await tester.ensureVisible(find.text(l.mintyxDeploy));
     await tester.pumpAndSettle();
     await tester.tap(find.text(l.mintyxDeploy));
-    expect(opened, [mintyxQuickStart('en')]);
-    expect(find.byType(AddServerForm), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byType(DeployPanelServerSheet), findsOneWidget);
   });
 
   testWidgets('where no panel pairs, the sheet offers no Mintyx', (

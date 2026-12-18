@@ -832,7 +832,8 @@ void main() {
 
     final l10n = currentAppLocalizations;
     expect(find.text(l10n.mintyxDeployHint), findsOneWidget);
-    await tester.tap(find.text(l10n.mintyxDeploy));
+    expect(find.text(l10n.mintyxDeploy), findsOneWidget);
+    await tester.tap(find.text(l10n.mintyxDeployGuide));
     expect(opened, [mintyxQuickStart('en')]);
 
     await tester.pumpWidget(_app(core: core, extra: panels));
