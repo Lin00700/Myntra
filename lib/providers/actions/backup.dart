@@ -54,9 +54,14 @@ class BackupAction extends _$BackupAction {
         });
       }
       final panels = ref.read(panelBackupProvider.notifier);
-      final contents = option == RestoreOption.all
-          ? await panels.read(stagingDirPath)
-          : PanelBackupContents.empty;
+      final contents = option == RestoreOption.onlyProfiles
+          ? PanelBackupContents.empty
+          : await panels.read(stagingDirPath);
+      if (option == RestoreOption.onlyServers &&
+          contents.servers.isEmpty &&
+          contents.notices.isEmpty) {
+        throw MessageException(currentAppLocalizations.restoreNoServers);
+      }
       var entries = const <PanelBackupEntry>[];
       if ((contents.sealed, unlockPairings) case (
         final sealed?,
@@ -70,7 +75,9 @@ class BackupAction extends _$BackupAction {
         }
         entries = opened;
       }
-      await applyRestore(data, option, stagingDirPath: stagingDirPath);
+      if (option != RestoreOption.onlyServers) {
+        await applyRestore(data, option, stagingDirPath: stagingDirPath);
+      }
       return panels.restore(contents, entries);
     });
   }

@@ -2127,6 +2127,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoreAllData => 'Restore all data';
 
   @override
+  String get restoreOnlyServers => 'Restore servers only';
+
+  @override
+  String get restoreNoServers => 'This backup has no servers';
+
+  @override
   String get backupPanelPairings => 'Include server pairings';
 
   @override

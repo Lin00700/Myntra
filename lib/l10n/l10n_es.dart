@@ -2150,6 +2150,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get restoreAllData => 'Restaurar todos los datos';
 
   @override
+  String get restoreOnlyServers => 'Restaurar solo los servidores';
+
+  @override
+  String get restoreNoServers => 'Esta copia de seguridad no tiene servidores';
+
+  @override
   String get backupPanelPairings => 'Incluir el emparejamiento de servidores';
 
   @override

@@ -2028,6 +2028,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get restoreAllData => 'すべてのデータを復元';
 
   @override
+  String get restoreOnlyServers => 'サーバーのみ復元';
+
+  @override
+  String get restoreNoServers => 'このバックアップにはサーバーがありません';
+
+  @override
   String get backupPanelPairings => 'サーバーのペアリングを含める';
 
   @override

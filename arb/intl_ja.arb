@@ -633,6 +633,8 @@
   "restoreSuccess": "復元が完了しました",
   "restoreOnlyConfig": "プロファイルのみ復元",
   "restoreAllData": "すべてのデータを復元",
+  "restoreOnlyServers": "サーバーのみ復元",
+  "restoreNoServers": "このバックアップにはサーバーがありません",
   "backupPanelPairings": "サーバーのペアリングを含める",
   "backupPanelPairingsDesc": "バックアップには常にサーバーの一覧が含まれます。オンにすると、接続に使うトークンと鍵もバックアップパスワードで暗号化して含めるため、復元後に再ペアリングせずに使えます。",
   "backupPassword": "バックアップパスワード",

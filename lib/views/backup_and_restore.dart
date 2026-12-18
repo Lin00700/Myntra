@@ -128,7 +128,9 @@ class _BackupAndRestoreState extends ConsumerState<BackupAndRestore>
 
   Future<RestoreOption?> _pickRestoreOption() {
     return dialogs.showCommonDialog<RestoreOption>(
-      child: const RestoreOptionsDialog(),
+      child: RestoreOptionsDialog(
+        servers: ref.read(secretStoreProvider) != null,
+      ),
     );
   }
 
@@ -337,7 +339,10 @@ class _DavConnectionIndicator extends StatelessWidget {
 }
 
 class RestoreOptionsDialog extends StatefulWidget {
-  const RestoreOptionsDialog({super.key});
+  const RestoreOptionsDialog({super.key, this.servers = false});
+
+  /// Offers restoring the paired servers alone, where they can be kept.
+  final bool servers;
 
   @override
   State<RestoreOptionsDialog> createState() => _RestoreOptionsDialogState();
@@ -363,6 +368,13 @@ class _RestoreOptionsDialogState extends State<RestoreOptionsDialog> {
             },
             title: Text(appLocalizations.restoreOnlyConfig),
           ),
+          if (widget.servers)
+            ListItem(
+              onTap: () {
+                _handleOnTab(RestoreOption.onlyServers);
+              },
+              title: Text(appLocalizations.restoreOnlyServers),
+            ),
           ListItem(
             onTap: () {
               _handleOnTab(RestoreOption.all);

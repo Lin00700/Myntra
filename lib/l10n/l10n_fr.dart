@@ -2149,6 +2149,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get restoreAllData => 'Restaurer toutes les données';
 
   @override
+  String get restoreOnlyServers => 'Restaurer uniquement les serveurs';
+
+  @override
+  String get restoreNoServers => 'Cette sauvegarde ne contient aucun serveur';
+
+  @override
   String get backupPanelPairings => 'Inclure le jumelage des serveurs';
 
   @override

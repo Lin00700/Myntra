@@ -418,6 +418,64 @@ void main() {
       expect(store.secrets, isEmpty);
     });
 
+    test('restoring servers only leaves profiles and settings alone', () async {
+      await testDatabase.profilesDao.putAll([
+        _profile(1, 'Backed up').toCompanion(0),
+      ]);
+      final archive = await backup(password: _password);
+      await wipe();
+      await testDatabase.delete(testDatabase.profiles).go();
+      await testDatabase.profilesDao.putAll([
+        _profile(2, 'Mine').toCompanion(0),
+      ]);
+      final target = buildContainer();
+      target
+          .read(appSettingProvider.notifier)
+          .update((state) => state.copyWith(openLogs: true));
+
+      final report = await target
+          .read(backupActionProvider.notifier)
+          .restore(
+            RestoreOption.onlyServers,
+            (_) async => archive,
+            unlockPairings: withPassword,
+          );
+
+      expect(report!.added, 2);
+      expect(report.working, [_ssh, _direct]);
+      expect(await serversOf(target), [_ssh, _direct]);
+      expect(store.secrets, {_ssh.id: _sshSecret, _direct.id: _directSecret});
+      expect(
+        (await testDatabase.profilesDao.query().get()).map((p) => p.label),
+        ['Mine'],
+      );
+      expect(target.read(appSettingProvider).openLogs, isTrue);
+    });
+
+    test('restoring servers only from a backup without any says so', () async {
+      final archive = await backup(password: _password, servers: {});
+      await wipe();
+      final target = buildContainer();
+
+      await expectLater(
+        target
+            .read(backupActionProvider.notifier)
+            .restore(
+              RestoreOption.onlyServers,
+              (_) async => archive,
+              unlockPairings: neverAsked,
+            ),
+        throwsA(
+          isA<MessageException>().having(
+            (e) => e.message,
+            'message',
+            currentAppLocalizations.restoreNoServers,
+          ),
+        ),
+      );
+      expect(await serversOf(target), isEmpty);
+    });
+
     test('a computer without a secret store skips the servers', () async {
       final archive = await backup(password: _password);
       await wipe();

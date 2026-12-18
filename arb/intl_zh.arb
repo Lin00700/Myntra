@@ -633,6 +633,8 @@
   "restoreSuccess": "恢复成功",
   "restoreOnlyConfig": "仅恢复配置文件",
   "restoreAllData": "恢复所有数据",
+  "restoreOnlyServers": "仅恢复服务器",
+  "restoreNoServers": "这个备份里没有服务器",
   "backupPanelPairings": "包含服务器配对",
   "backupPanelPairingsDesc": "备份里总会有服务器列表。打开后，连接服务器用的令牌和密钥也会用备份密码加密后放进备份，恢复后不用重新配对。",
   "backupPassword": "备份密码",

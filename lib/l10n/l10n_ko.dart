@@ -2077,6 +2077,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get restoreAllData => '모든 데이터 복원';
 
   @override
+  String get restoreOnlyServers => '서버만 복원';
+
+  @override
+  String get restoreNoServers => '이 백업에는 서버가 없습니다';
+
+  @override
   String get backupPanelPairings => '서버 연결 정보 포함';
 
   @override
