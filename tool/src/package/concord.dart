@@ -242,8 +242,26 @@ Future<void> verifyConcordInstaller(String path) async {
     if (File(uninstall).existsSync()) {
       await Command(uninstall, silent).run(verbose: false);
     }
-    if (directory.existsSync()) await directory.delete(recursive: true);
+    await _deleteOnceUninstalled(directory, uninstall);
   }
   final left = await imagePath();
   if (left.isNotEmpty) throw PackageError('$service is left behind: $left');
+}
+
+Future<void> _deleteOnceUninstalled(
+  Directory directory,
+  String uninstall,
+) async {
+  for (var second = 0; directory.existsSync(); second++) {
+    if (second == 120) {
+      throw PackageError('${directory.path} is still in use after 2 minutes');
+    }
+    if (second > 0) await Future<void>.delayed(const Duration(seconds: 1));
+    if (File(uninstall).existsSync()) continue;
+    try {
+      await directory.delete(recursive: true);
+    } on FileSystemException {
+      continue;
+    }
+  }
 }

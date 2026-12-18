@@ -80,6 +80,11 @@ jobs:
           channel: ${{ matrix.flutter }}
           flutter-version: ${{ env.FLUTTER_VERSION }}
       - run: flutter pub get
+      - name: Setup Xcode
+        if: matrix.platform == 'macos'
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app || sudo xcode-select -s /Applications/Xcode_26.2.app
+          xcodebuild -version
       - name: Prepare Intel macOS runner
         if: matrix.os == 'macos-15-intel'
         run: plutil -insert FLTEnableImpeller -bool NO macos/Runner/ConcordInfo.plist
