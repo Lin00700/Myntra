@@ -4600,6 +4600,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exitChecking => 'Checking the exit address';
 
   @override
+  String get exitUnavailable => 'Couldn\'t get the exit address';
+
+  @override
   String currentNode(String name) {
     return 'Node $name';
   }

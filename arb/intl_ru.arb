@@ -1322,6 +1322,7 @@
   "concordManualProxyOnly": "Поддерживаются только приложения с ручной настройкой прокси. После выхода выполните импорт заново.",
   "exitAddress": "Выход {address}",
   "exitChecking": "Проверяем адрес выхода",
+  "exitUnavailable": "Не удалось узнать адрес выхода",
   "currentNode": "Узел {name}",
   "udpVia": "UDP через {name}",
   "udpBlocked": "UDP заблокирован: у этого сервера нет hy2",

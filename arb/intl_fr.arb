@@ -1322,6 +1322,7 @@
   "concordManualProxyOnly": "Seules les applications dont le proxy est configuré manuellement sont prises en charge. Réimportez après avoir quitté.",
   "exitAddress": "Sortie {address}",
   "exitChecking": "Vérification de l’adresse de sortie",
+  "exitUnavailable": "Impossible d’obtenir l’adresse de sortie",
   "currentNode": "Nœud {name}",
   "udpVia": "UDP via {name}",
   "udpBlocked": "UDP bloqué : ce serveur n’a pas de hy2",

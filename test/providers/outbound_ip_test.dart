@@ -1,3 +1,4 @@
+import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/interface.dart';
@@ -154,5 +155,32 @@ void main() {
     await pumpEventQueue();
 
     verify(() => core.outboundIp(any())).called(1);
+  });
+
+  testWidgets('a failed lookup is asked again a minute later', (tester) async {
+    var answer = const OutboundIpResult(
+      error: 'failed',
+      coreEpoch: 1,
+      routeVersion: 1,
+    );
+    when(() => core.outboundIp(any())).thenAnswer((_) async => answer);
+    final container = build();
+    ProbeEntry<IpInfo> entry() =>
+        container.read(outboundIpProbeProvider).entryOf(routedOutbound);
+
+    container.read(outboundIpProbeProvider.notifier).watch(routedOutbound);
+    await tester.pump();
+    await tester.pump(probeConfirmDelay);
+    expect(entry().phase, ProbePhase.failed);
+    verify(() => core.outboundIp(any())).called(2);
+
+    answer = _answer;
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump();
+
+    verify(() => core.outboundIp(any())).called(1);
+    expect(entry().phase, ProbePhase.fresh);
+    expect(entry().value?.ip, '2.2.2.2');
+    container.dispose();
   });
 }

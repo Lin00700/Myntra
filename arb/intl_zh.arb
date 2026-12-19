@@ -1322,6 +1322,7 @@
   "concordManualProxyOnly": "仅支持手动设置代理的应用。退出后需重新导入。",
   "exitAddress": "出口 {address}",
   "exitChecking": "正在查出口地址",
+  "exitUnavailable": "查不到出口地址",
   "currentNode": "节点 {name}",
   "udpVia": "UDP 经 {name}",
   "udpBlocked": "UDP 已拦截：这台服务器没有 hy2",
