@@ -5451,7 +5451,8 @@ as String,
 /// @nodoc
 mixin _$PanelReachConfig {
 
- bool get enabled; int get intervalMinutes; int get confirmRounds; PanelSmtp get smtp;
+ bool get enabled; int get intervalMinutes; int get confirmRounds; PanelSmtp get smtp;/// Mails when disk or memory runs low, whether or not [enabled].
+ bool get hostAlerts;
 /// Create a copy of PanelReachConfig
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -5465,20 +5466,20 @@ $PanelReachConfigCopyWith<PanelReachConfig> get copyWith => _$PanelReachConfigCo
 @override
 bool operator ==(Object other) {
   final _this = this as PanelReachConfig;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelReachConfig&&(identical(other.enabled, _this.enabled) || other.enabled == _this.enabled)&&(identical(other.intervalMinutes, _this.intervalMinutes) || other.intervalMinutes == _this.intervalMinutes)&&(identical(other.confirmRounds, _this.confirmRounds) || other.confirmRounds == _this.confirmRounds)&&(identical(other.smtp, _this.smtp) || other.smtp == _this.smtp));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelReachConfig&&(identical(other.enabled, _this.enabled) || other.enabled == _this.enabled)&&(identical(other.intervalMinutes, _this.intervalMinutes) || other.intervalMinutes == _this.intervalMinutes)&&(identical(other.confirmRounds, _this.confirmRounds) || other.confirmRounds == _this.confirmRounds)&&(identical(other.smtp, _this.smtp) || other.smtp == _this.smtp)&&(identical(other.hostAlerts, _this.hostAlerts) || other.hostAlerts == _this.hostAlerts));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as PanelReachConfig;
-  return Object.hash(runtimeType,_this.enabled,_this.intervalMinutes,_this.confirmRounds,_this.smtp);
+  return Object.hash(runtimeType,_this.enabled,_this.intervalMinutes,_this.confirmRounds,_this.smtp,_this.hostAlerts);
 }
 
 @override
 String toString() {
   final _this = this as PanelReachConfig;
-  return 'PanelReachConfig(enabled: ${_this.enabled}, intervalMinutes: ${_this.intervalMinutes}, confirmRounds: ${_this.confirmRounds}, smtp: ${_this.smtp})';
+  return 'PanelReachConfig(enabled: ${_this.enabled}, intervalMinutes: ${_this.intervalMinutes}, confirmRounds: ${_this.confirmRounds}, smtp: ${_this.smtp}, hostAlerts: ${_this.hostAlerts})';
 }
 
 
@@ -5489,7 +5490,7 @@ abstract mixin class $PanelReachConfigCopyWith<$Res>  {
   factory $PanelReachConfigCopyWith(PanelReachConfig value, $Res Function(PanelReachConfig) _then) = _$PanelReachConfigCopyWithImpl;
 @useResult
 $Res call({
- bool enabled, int intervalMinutes, int confirmRounds, PanelSmtp smtp
+ bool enabled, int intervalMinutes, int confirmRounds, PanelSmtp smtp, bool hostAlerts
 });
 
 
@@ -5506,13 +5507,14 @@ class _$PanelReachConfigCopyWithImpl<$Res>
 
 /// Create a copy of PanelReachConfig
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? enabled = null,Object? intervalMinutes = null,Object? confirmRounds = null,Object? smtp = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? enabled = null,Object? intervalMinutes = null,Object? confirmRounds = null,Object? smtp = null,Object? hostAlerts = null,}) {
   return _then(PanelReachConfig(
 enabled: null == enabled ? _self.enabled : enabled // ignore: cast_nullable_to_non_nullable
 as bool,intervalMinutes: null == intervalMinutes ? _self.intervalMinutes : intervalMinutes // ignore: cast_nullable_to_non_nullable
 as int,confirmRounds: null == confirmRounds ? _self.confirmRounds : confirmRounds // ignore: cast_nullable_to_non_nullable
 as int,smtp: null == smtp ? _self.smtp : smtp // ignore: cast_nullable_to_non_nullable
-as PanelSmtp,
+as PanelSmtp,hostAlerts: null == hostAlerts ? _self.hostAlerts : hostAlerts // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 /// Create a copy of PanelReachConfig
@@ -5606,10 +5608,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool enabled,  int intervalMinutes,  int confirmRounds,  PanelSmtp smtp)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool enabled,  int intervalMinutes,  int confirmRounds,  PanelSmtp smtp,  bool hostAlerts)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PanelReachConfig() when $default != null:
-return $default(_that.enabled,_that.intervalMinutes,_that.confirmRounds,_that.smtp);case _:
+return $default(_that.enabled,_that.intervalMinutes,_that.confirmRounds,_that.smtp,_that.hostAlerts);case _:
   return orElse();
 
 }
@@ -5627,10 +5629,10 @@ return $default(_that.enabled,_that.intervalMinutes,_that.confirmRounds,_that.sm
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool enabled,  int intervalMinutes,  int confirmRounds,  PanelSmtp smtp)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool enabled,  int intervalMinutes,  int confirmRounds,  PanelSmtp smtp,  bool hostAlerts)  $default,) {final _that = this;
 switch (_that) {
 case _PanelReachConfig():
-return $default(_that.enabled,_that.intervalMinutes,_that.confirmRounds,_that.smtp);case _:
+return $default(_that.enabled,_that.intervalMinutes,_that.confirmRounds,_that.smtp,_that.hostAlerts);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -5647,10 +5649,10 @@ return $default(_that.enabled,_that.intervalMinutes,_that.confirmRounds,_that.sm
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool enabled,  int intervalMinutes,  int confirmRounds,  PanelSmtp smtp)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool enabled,  int intervalMinutes,  int confirmRounds,  PanelSmtp smtp,  bool hostAlerts)?  $default,) {final _that = this;
 switch (_that) {
 case _PanelReachConfig() when $default != null:
-return $default(_that.enabled,_that.intervalMinutes,_that.confirmRounds,_that.smtp);case _:
+return $default(_that.enabled,_that.intervalMinutes,_that.confirmRounds,_that.smtp,_that.hostAlerts);case _:
   return null;
 
 }
@@ -5662,13 +5664,15 @@ return $default(_that.enabled,_that.intervalMinutes,_that.confirmRounds,_that.sm
 
 @JsonSerializable(explicitToJson: true)
 class _PanelReachConfig implements PanelReachConfig {
-  const _PanelReachConfig({this.enabled = false, this.intervalMinutes = 30, this.confirmRounds = 2, this.smtp = const PanelSmtp()});
+  const _PanelReachConfig({this.enabled = false, this.intervalMinutes = 30, this.confirmRounds = 2, this.smtp = const PanelSmtp(), this.hostAlerts = false});
   factory _PanelReachConfig.fromJson(Map<String, dynamic> json) => _$PanelReachConfigFromJson(json);
 
 @override@JsonKey() final  bool enabled;
 @override@JsonKey() final  int intervalMinutes;
 @override@JsonKey() final  int confirmRounds;
 @override@JsonKey() final  PanelSmtp smtp;
+/// Mails when disk or memory runs low, whether or not [enabled].
+@override@JsonKey() final  bool hostAlerts;
 
 /// Create a copy of PanelReachConfig
 /// with the given fields replaced by the non-null parameter values.
@@ -5683,18 +5687,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelReachConfig&&(identical(other.enabled, enabled) || other.enabled == enabled)&&(identical(other.intervalMinutes, intervalMinutes) || other.intervalMinutes == intervalMinutes)&&(identical(other.confirmRounds, confirmRounds) || other.confirmRounds == confirmRounds)&&(identical(other.smtp, smtp) || other.smtp == smtp));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelReachConfig&&(identical(other.enabled, enabled) || other.enabled == enabled)&&(identical(other.intervalMinutes, intervalMinutes) || other.intervalMinutes == intervalMinutes)&&(identical(other.confirmRounds, confirmRounds) || other.confirmRounds == confirmRounds)&&(identical(other.smtp, smtp) || other.smtp == smtp)&&(identical(other.hostAlerts, hostAlerts) || other.hostAlerts == hostAlerts));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,enabled,intervalMinutes,confirmRounds,smtp);
+    return Object.hash(runtimeType,enabled,intervalMinutes,confirmRounds,smtp,hostAlerts);
 }
 
 @override
 String toString() {
-    return 'PanelReachConfig(enabled: $enabled, intervalMinutes: $intervalMinutes, confirmRounds: $confirmRounds, smtp: $smtp)';
+    return 'PanelReachConfig(enabled: $enabled, intervalMinutes: $intervalMinutes, confirmRounds: $confirmRounds, smtp: $smtp, hostAlerts: $hostAlerts)';
 }
 
 
@@ -5705,7 +5709,7 @@ abstract mixin class _$PanelReachConfigCopyWith<$Res> implements $PanelReachConf
   factory _$PanelReachConfigCopyWith(_PanelReachConfig value, $Res Function(_PanelReachConfig) _then) = __$PanelReachConfigCopyWithImpl;
 @override @useResult
 $Res call({
- bool enabled, int intervalMinutes, int confirmRounds, PanelSmtp smtp
+ bool enabled, int intervalMinutes, int confirmRounds, PanelSmtp smtp, bool hostAlerts
 });
 
 
@@ -5722,13 +5726,14 @@ class __$PanelReachConfigCopyWithImpl<$Res>
 
 /// Create a copy of PanelReachConfig
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? enabled = null,Object? intervalMinutes = null,Object? confirmRounds = null,Object? smtp = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? enabled = null,Object? intervalMinutes = null,Object? confirmRounds = null,Object? smtp = null,Object? hostAlerts = null,}) {
   return _then(_PanelReachConfig(
 enabled: null == enabled ? _self.enabled : enabled // ignore: cast_nullable_to_non_nullable
 as bool,intervalMinutes: null == intervalMinutes ? _self.intervalMinutes : intervalMinutes // ignore: cast_nullable_to_non_nullable
 as int,confirmRounds: null == confirmRounds ? _self.confirmRounds : confirmRounds // ignore: cast_nullable_to_non_nullable
 as int,smtp: null == smtp ? _self.smtp : smtp // ignore: cast_nullable_to_non_nullable
-as PanelSmtp,
+as PanelSmtp,hostAlerts: null == hostAlerts ? _self.hostAlerts : hostAlerts // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -10378,9 +10383,282 @@ as int,
 
 
 /// @nodoc
+mixin _$PanelAppCopy {
+
+ String get account; String get version;
+/// Create a copy of PanelAppCopy
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$PanelAppCopyCopyWith<PanelAppCopy> get copyWith => _$PanelAppCopyCopyWithImpl<PanelAppCopy>(this as PanelAppCopy, _$identity);
+
+  /// Serializes this PanelAppCopy to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as PanelAppCopy;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelAppCopy&&(identical(other.account, _this.account) || other.account == _this.account)&&(identical(other.version, _this.version) || other.version == _this.version));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as PanelAppCopy;
+  return Object.hash(runtimeType,_this.account,_this.version);
+}
+
+@override
+String toString() {
+  final _this = this as PanelAppCopy;
+  return 'PanelAppCopy(account: ${_this.account}, version: ${_this.version})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $PanelAppCopyCopyWith<$Res>  {
+  factory $PanelAppCopyCopyWith(PanelAppCopy value, $Res Function(PanelAppCopy) _then) = _$PanelAppCopyCopyWithImpl;
+@useResult
+$Res call({
+ String account, String version
+});
+
+
+
+
+}
+/// @nodoc
+class _$PanelAppCopyCopyWithImpl<$Res>
+    implements $PanelAppCopyCopyWith<$Res> {
+  _$PanelAppCopyCopyWithImpl(this._self, this._then);
+
+  final PanelAppCopy _self;
+  final $Res Function(PanelAppCopy) _then;
+
+/// Create a copy of PanelAppCopy
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? account = null,Object? version = null,}) {
+  return _then(PanelAppCopy(
+account: null == account ? _self.account : account // ignore: cast_nullable_to_non_nullable
+as String,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [PanelAppCopy].
+extension PanelAppCopyPatterns on PanelAppCopy {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _PanelAppCopy value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _PanelAppCopy() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _PanelAppCopy value)  $default,){
+final _that = this;
+switch (_that) {
+case _PanelAppCopy():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _PanelAppCopy value)?  $default,){
+final _that = this;
+switch (_that) {
+case _PanelAppCopy() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String account,  String version)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _PanelAppCopy() when $default != null:
+return $default(_that.account,_that.version);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String account,  String version)  $default,) {final _that = this;
+switch (_that) {
+case _PanelAppCopy():
+return $default(_that.account,_that.version);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String account,  String version)?  $default,) {final _that = this;
+switch (_that) {
+case _PanelAppCopy() when $default != null:
+return $default(_that.account,_that.version);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _PanelAppCopy implements PanelAppCopy {
+  const _PanelAppCopy({this.account = '', this.version = ''});
+  factory _PanelAppCopy.fromJson(Map<String, dynamic> json) => _$PanelAppCopyFromJson(json);
+
+@override@JsonKey() final  String account;
+@override@JsonKey() final  String version;
+
+/// Create a copy of PanelAppCopy
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$PanelAppCopyCopyWith<_PanelAppCopy> get copyWith => __$PanelAppCopyCopyWithImpl<_PanelAppCopy>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$PanelAppCopyToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelAppCopy&&(identical(other.account, account) || other.account == account)&&(identical(other.version, version) || other.version == version));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,account,version);
+}
+
+@override
+String toString() {
+    return 'PanelAppCopy(account: $account, version: $version)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$PanelAppCopyCopyWith<$Res> implements $PanelAppCopyCopyWith<$Res> {
+  factory _$PanelAppCopyCopyWith(_PanelAppCopy value, $Res Function(_PanelAppCopy) _then) = __$PanelAppCopyCopyWithImpl;
+@override @useResult
+$Res call({
+ String account, String version
+});
+
+
+
+
+}
+/// @nodoc
+class __$PanelAppCopyCopyWithImpl<$Res>
+    implements _$PanelAppCopyCopyWith<$Res> {
+  __$PanelAppCopyCopyWithImpl(this._self, this._then);
+
+  final _PanelAppCopy _self;
+  final $Res Function(_PanelAppCopy) _then;
+
+/// Create a copy of PanelAppCopy
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? account = null,Object? version = null,}) {
+  return _then(_PanelAppCopy(
+account: null == account ? _self.account : account // ignore: cast_nullable_to_non_nullable
+as String,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$PanelApp {
 
- String get id; String get category; PanelAppOpen? get open; List<int> get ports; bool get service; bool get installed; String get version; String get status;
+ String get id; String get category; PanelAppOpen? get open; List<int> get ports; bool get service; bool get installed; String get version; String get status; List<PanelAppCopy> get others;
 /// Create a copy of PanelApp
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -10394,20 +10672,20 @@ $PanelAppCopyWith<PanelApp> get copyWith => _$PanelAppCopyWithImpl<PanelApp>(thi
 @override
 bool operator ==(Object other) {
   final _this = this as PanelApp;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelApp&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.category, _this.category) || other.category == _this.category)&&(identical(other.open, _this.open) || other.open == _this.open)&&const DeepCollectionEquality().equals(other.ports, _this.ports)&&(identical(other.service, _this.service) || other.service == _this.service)&&(identical(other.installed, _this.installed) || other.installed == _this.installed)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.status, _this.status) || other.status == _this.status));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelApp&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.category, _this.category) || other.category == _this.category)&&(identical(other.open, _this.open) || other.open == _this.open)&&const DeepCollectionEquality().equals(other.ports, _this.ports)&&(identical(other.service, _this.service) || other.service == _this.service)&&(identical(other.installed, _this.installed) || other.installed == _this.installed)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.status, _this.status) || other.status == _this.status)&&const DeepCollectionEquality().equals(other.others, _this.others));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as PanelApp;
-  return Object.hash(runtimeType,_this.id,_this.category,_this.open,const DeepCollectionEquality().hash(_this.ports),_this.service,_this.installed,_this.version,_this.status);
+  return Object.hash(runtimeType,_this.id,_this.category,_this.open,const DeepCollectionEquality().hash(_this.ports),_this.service,_this.installed,_this.version,_this.status,const DeepCollectionEquality().hash(_this.others));
 }
 
 @override
 String toString() {
   final _this = this as PanelApp;
-  return 'PanelApp(id: ${_this.id}, category: ${_this.category}, open: ${_this.open}, ports: ${_this.ports}, service: ${_this.service}, installed: ${_this.installed}, version: ${_this.version}, status: ${_this.status})';
+  return 'PanelApp(id: ${_this.id}, category: ${_this.category}, open: ${_this.open}, ports: ${_this.ports}, service: ${_this.service}, installed: ${_this.installed}, version: ${_this.version}, status: ${_this.status}, others: ${_this.others})';
 }
 
 
@@ -10418,7 +10696,7 @@ abstract mixin class $PanelAppCopyWith<$Res>  {
   factory $PanelAppCopyWith(PanelApp value, $Res Function(PanelApp) _then) = _$PanelAppCopyWithImpl;
 @useResult
 $Res call({
- String id, String category, PanelAppOpen? open, List<int> ports, bool service, bool installed, String version, String status
+ String id, String category, PanelAppOpen? open, List<int> ports, bool service, bool installed, String version, String status, List<PanelAppCopy> others
 });
 
 
@@ -10435,7 +10713,7 @@ class _$PanelAppCopyWithImpl<$Res>
 
 /// Create a copy of PanelApp
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? category = null,Object? open = freezed,Object? ports = null,Object? service = null,Object? installed = null,Object? version = null,Object? status = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? category = null,Object? open = freezed,Object? ports = null,Object? service = null,Object? installed = null,Object? version = null,Object? status = null,Object? others = null,}) {
   return _then(PanelApp(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
@@ -10445,7 +10723,8 @@ as List<int>,service: null == service ? _self.service : service // ignore: cast_
 as bool,installed: null == installed ? _self.installed : installed // ignore: cast_nullable_to_non_nullable
 as bool,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
 as String,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
-as String,
+as String,others: null == others ? _self.others : others // ignore: cast_nullable_to_non_nullable
+as List<PanelAppCopy>,
   ));
 }
 /// Create a copy of PanelApp
@@ -10542,10 +10821,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String category,  PanelAppOpen? open,  List<int> ports,  bool service,  bool installed,  String version,  String status)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String category,  PanelAppOpen? open,  List<int> ports,  bool service,  bool installed,  String version,  String status,  List<PanelAppCopy> others)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PanelApp() when $default != null:
-return $default(_that.id,_that.category,_that.open,_that.ports,_that.service,_that.installed,_that.version,_that.status);case _:
+return $default(_that.id,_that.category,_that.open,_that.ports,_that.service,_that.installed,_that.version,_that.status,_that.others);case _:
   return orElse();
 
 }
@@ -10563,10 +10842,10 @@ return $default(_that.id,_that.category,_that.open,_that.ports,_that.service,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String category,  PanelAppOpen? open,  List<int> ports,  bool service,  bool installed,  String version,  String status)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String category,  PanelAppOpen? open,  List<int> ports,  bool service,  bool installed,  String version,  String status,  List<PanelAppCopy> others)  $default,) {final _that = this;
 switch (_that) {
 case _PanelApp():
-return $default(_that.id,_that.category,_that.open,_that.ports,_that.service,_that.installed,_that.version,_that.status);case _:
+return $default(_that.id,_that.category,_that.open,_that.ports,_that.service,_that.installed,_that.version,_that.status,_that.others);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -10583,10 +10862,10 @@ return $default(_that.id,_that.category,_that.open,_that.ports,_that.service,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String category,  PanelAppOpen? open,  List<int> ports,  bool service,  bool installed,  String version,  String status)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String category,  PanelAppOpen? open,  List<int> ports,  bool service,  bool installed,  String version,  String status,  List<PanelAppCopy> others)?  $default,) {final _that = this;
 switch (_that) {
 case _PanelApp() when $default != null:
-return $default(_that.id,_that.category,_that.open,_that.ports,_that.service,_that.installed,_that.version,_that.status);case _:
+return $default(_that.id,_that.category,_that.open,_that.ports,_that.service,_that.installed,_that.version,_that.status,_that.others);case _:
   return null;
 
 }
@@ -10598,7 +10877,7 @@ return $default(_that.id,_that.category,_that.open,_that.ports,_that.service,_th
 @JsonSerializable()
 
 class _PanelApp implements PanelApp {
-  const _PanelApp({required this.id, this.category = '', this.open,  List<int> ports = const [], this.service = false, this.installed = false, this.version = '', this.status = ''}): _ports = ports;
+  const _PanelApp({required this.id, this.category = '', this.open,  List<int> ports = const [], this.service = false, this.installed = false, this.version = '', this.status = '',  List<PanelAppCopy> others = const []}): _ports = ports,_others = others;
   factory _PanelApp.fromJson(Map<String, dynamic> json) => _$PanelAppFromJson(json);
 
 @override final  String id;
@@ -10615,6 +10894,13 @@ class _PanelApp implements PanelApp {
 @override@JsonKey() final  bool installed;
 @override@JsonKey() final  String version;
 @override@JsonKey() final  String status;
+ final  List<PanelAppCopy> _others;
+@override@JsonKey() List<PanelAppCopy> get others {
+  if (_others is EqualUnmodifiableListView) return _others;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_others);
+}
+
 
 /// Create a copy of PanelApp
 /// with the given fields replaced by the non-null parameter values.
@@ -10629,18 +10915,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelApp&&(identical(other.id, id) || other.id == id)&&(identical(other.category, category) || other.category == category)&&(identical(other.open, open) || other.open == open)&&const DeepCollectionEquality().equals(other.ports, _ports)&&(identical(other.service, service) || other.service == service)&&(identical(other.installed, installed) || other.installed == installed)&&(identical(other.version, version) || other.version == version)&&(identical(other.status, status) || other.status == status));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelApp&&(identical(other.id, id) || other.id == id)&&(identical(other.category, category) || other.category == category)&&(identical(other.open, open) || other.open == open)&&const DeepCollectionEquality().equals(other.ports, _ports)&&(identical(other.service, service) || other.service == service)&&(identical(other.installed, installed) || other.installed == installed)&&(identical(other.version, version) || other.version == version)&&(identical(other.status, status) || other.status == status)&&const DeepCollectionEquality().equals(other.others, _others));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,category,open,const DeepCollectionEquality().hash(_ports),service,installed,version,status);
+    return Object.hash(runtimeType,id,category,open,const DeepCollectionEquality().hash(_ports),service,installed,version,status,const DeepCollectionEquality().hash(_others));
 }
 
 @override
 String toString() {
-    return 'PanelApp(id: $id, category: $category, open: $open, ports: $ports, service: $service, installed: $installed, version: $version, status: $status)';
+    return 'PanelApp(id: $id, category: $category, open: $open, ports: $ports, service: $service, installed: $installed, version: $version, status: $status, others: $others)';
 }
 
 
@@ -10651,7 +10937,7 @@ abstract mixin class _$PanelAppCopyWith<$Res> implements $PanelAppCopyWith<$Res>
   factory _$PanelAppCopyWith(_PanelApp value, $Res Function(_PanelApp) _then) = __$PanelAppCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String category, PanelAppOpen? open, List<int> ports, bool service, bool installed, String version, String status
+ String id, String category, PanelAppOpen? open, List<int> ports, bool service, bool installed, String version, String status, List<PanelAppCopy> others
 });
 
 
@@ -10668,7 +10954,7 @@ class __$PanelAppCopyWithImpl<$Res>
 
 /// Create a copy of PanelApp
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? category = null,Object? open = freezed,Object? ports = null,Object? service = null,Object? installed = null,Object? version = null,Object? status = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? category = null,Object? open = freezed,Object? ports = null,Object? service = null,Object? installed = null,Object? version = null,Object? status = null,Object? others = null,}) {
   return _then(_PanelApp(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
@@ -10678,7 +10964,8 @@ as List<int>,service: null == service ? _self.service : service // ignore: cast_
 as bool,installed: null == installed ? _self.installed : installed // ignore: cast_nullable_to_non_nullable
 as bool,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
 as String,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
-as String,
+as String,others: null == others ? _self._others : others // ignore: cast_nullable_to_non_nullable
+as List<PanelAppCopy>,
   ));
 }
 
@@ -10701,7 +10988,7 @@ $PanelAppOpenCopyWith<$Res>? get open {
 /// @nodoc
 mixin _$PanelAppJob {
 
- String get app; String get action; String get state; DateTime? get startedAt; DateTime? get endedAt; String get error; List<String> get log;
+ String get app; String get action; String get target; String get state; DateTime? get startedAt; DateTime? get endedAt; String get error; List<String> get log;
 /// Create a copy of PanelAppJob
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -10715,20 +11002,20 @@ $PanelAppJobCopyWith<PanelAppJob> get copyWith => _$PanelAppJobCopyWithImpl<Pane
 @override
 bool operator ==(Object other) {
   final _this = this as PanelAppJob;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelAppJob&&(identical(other.app, _this.app) || other.app == _this.app)&&(identical(other.action, _this.action) || other.action == _this.action)&&(identical(other.state, _this.state) || other.state == _this.state)&&(identical(other.startedAt, _this.startedAt) || other.startedAt == _this.startedAt)&&(identical(other.endedAt, _this.endedAt) || other.endedAt == _this.endedAt)&&(identical(other.error, _this.error) || other.error == _this.error)&&const DeepCollectionEquality().equals(other.log, _this.log));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelAppJob&&(identical(other.app, _this.app) || other.app == _this.app)&&(identical(other.action, _this.action) || other.action == _this.action)&&(identical(other.target, _this.target) || other.target == _this.target)&&(identical(other.state, _this.state) || other.state == _this.state)&&(identical(other.startedAt, _this.startedAt) || other.startedAt == _this.startedAt)&&(identical(other.endedAt, _this.endedAt) || other.endedAt == _this.endedAt)&&(identical(other.error, _this.error) || other.error == _this.error)&&const DeepCollectionEquality().equals(other.log, _this.log));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as PanelAppJob;
-  return Object.hash(runtimeType,_this.app,_this.action,_this.state,_this.startedAt,_this.endedAt,_this.error,const DeepCollectionEquality().hash(_this.log));
+  return Object.hash(runtimeType,_this.app,_this.action,_this.target,_this.state,_this.startedAt,_this.endedAt,_this.error,const DeepCollectionEquality().hash(_this.log));
 }
 
 @override
 String toString() {
   final _this = this as PanelAppJob;
-  return 'PanelAppJob(app: ${_this.app}, action: ${_this.action}, state: ${_this.state}, startedAt: ${_this.startedAt}, endedAt: ${_this.endedAt}, error: ${_this.error}, log: ${_this.log})';
+  return 'PanelAppJob(app: ${_this.app}, action: ${_this.action}, target: ${_this.target}, state: ${_this.state}, startedAt: ${_this.startedAt}, endedAt: ${_this.endedAt}, error: ${_this.error}, log: ${_this.log})';
 }
 
 
@@ -10739,7 +11026,7 @@ abstract mixin class $PanelAppJobCopyWith<$Res>  {
   factory $PanelAppJobCopyWith(PanelAppJob value, $Res Function(PanelAppJob) _then) = _$PanelAppJobCopyWithImpl;
 @useResult
 $Res call({
- String app, String action, String state, DateTime? startedAt, DateTime? endedAt, String error, List<String> log
+ String app, String action, String target, String state, DateTime? startedAt, DateTime? endedAt, String error, List<String> log
 });
 
 
@@ -10756,10 +11043,11 @@ class _$PanelAppJobCopyWithImpl<$Res>
 
 /// Create a copy of PanelAppJob
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? app = null,Object? action = null,Object? state = null,Object? startedAt = freezed,Object? endedAt = freezed,Object? error = null,Object? log = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? app = null,Object? action = null,Object? target = null,Object? state = null,Object? startedAt = freezed,Object? endedAt = freezed,Object? error = null,Object? log = null,}) {
   return _then(PanelAppJob(
 app: null == app ? _self.app : app // ignore: cast_nullable_to_non_nullable
 as String,action: null == action ? _self.action : action // ignore: cast_nullable_to_non_nullable
+as String,target: null == target ? _self.target : target // ignore: cast_nullable_to_non_nullable
 as String,state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
 as String,startedAt: freezed == startedAt ? _self.startedAt : startedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,endedAt: freezed == endedAt ? _self.endedAt : endedAt // ignore: cast_nullable_to_non_nullable
@@ -10850,10 +11138,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String app,  String action,  String state,  DateTime? startedAt,  DateTime? endedAt,  String error,  List<String> log)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String app,  String action,  String target,  String state,  DateTime? startedAt,  DateTime? endedAt,  String error,  List<String> log)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PanelAppJob() when $default != null:
-return $default(_that.app,_that.action,_that.state,_that.startedAt,_that.endedAt,_that.error,_that.log);case _:
+return $default(_that.app,_that.action,_that.target,_that.state,_that.startedAt,_that.endedAt,_that.error,_that.log);case _:
   return orElse();
 
 }
@@ -10871,10 +11159,10 @@ return $default(_that.app,_that.action,_that.state,_that.startedAt,_that.endedAt
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String app,  String action,  String state,  DateTime? startedAt,  DateTime? endedAt,  String error,  List<String> log)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String app,  String action,  String target,  String state,  DateTime? startedAt,  DateTime? endedAt,  String error,  List<String> log)  $default,) {final _that = this;
 switch (_that) {
 case _PanelAppJob():
-return $default(_that.app,_that.action,_that.state,_that.startedAt,_that.endedAt,_that.error,_that.log);case _:
+return $default(_that.app,_that.action,_that.target,_that.state,_that.startedAt,_that.endedAt,_that.error,_that.log);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -10891,10 +11179,10 @@ return $default(_that.app,_that.action,_that.state,_that.startedAt,_that.endedAt
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String app,  String action,  String state,  DateTime? startedAt,  DateTime? endedAt,  String error,  List<String> log)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String app,  String action,  String target,  String state,  DateTime? startedAt,  DateTime? endedAt,  String error,  List<String> log)?  $default,) {final _that = this;
 switch (_that) {
 case _PanelAppJob() when $default != null:
-return $default(_that.app,_that.action,_that.state,_that.startedAt,_that.endedAt,_that.error,_that.log);case _:
+return $default(_that.app,_that.action,_that.target,_that.state,_that.startedAt,_that.endedAt,_that.error,_that.log);case _:
   return null;
 
 }
@@ -10906,11 +11194,12 @@ return $default(_that.app,_that.action,_that.state,_that.startedAt,_that.endedAt
 @JsonSerializable()
 
 class _PanelAppJob implements PanelAppJob {
-  const _PanelAppJob({this.app = '', this.action = '', this.state = 'running', this.startedAt, this.endedAt, this.error = '',  List<String> log = const []}): _log = log;
+  const _PanelAppJob({this.app = '', this.action = '', this.target = '', this.state = 'running', this.startedAt, this.endedAt, this.error = '',  List<String> log = const []}): _log = log;
   factory _PanelAppJob.fromJson(Map<String, dynamic> json) => _$PanelAppJobFromJson(json);
 
 @override@JsonKey() final  String app;
 @override@JsonKey() final  String action;
+@override@JsonKey() final  String target;
 @override@JsonKey() final  String state;
 @override final  DateTime? startedAt;
 @override final  DateTime? endedAt;
@@ -10936,18 +11225,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelAppJob&&(identical(other.app, app) || other.app == app)&&(identical(other.action, action) || other.action == action)&&(identical(other.state, state) || other.state == state)&&(identical(other.startedAt, startedAt) || other.startedAt == startedAt)&&(identical(other.endedAt, endedAt) || other.endedAt == endedAt)&&(identical(other.error, error) || other.error == error)&&const DeepCollectionEquality().equals(other.log, _log));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelAppJob&&(identical(other.app, app) || other.app == app)&&(identical(other.action, action) || other.action == action)&&(identical(other.target, target) || other.target == target)&&(identical(other.state, state) || other.state == state)&&(identical(other.startedAt, startedAt) || other.startedAt == startedAt)&&(identical(other.endedAt, endedAt) || other.endedAt == endedAt)&&(identical(other.error, error) || other.error == error)&&const DeepCollectionEquality().equals(other.log, _log));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,app,action,state,startedAt,endedAt,error,const DeepCollectionEquality().hash(_log));
+    return Object.hash(runtimeType,app,action,target,state,startedAt,endedAt,error,const DeepCollectionEquality().hash(_log));
 }
 
 @override
 String toString() {
-    return 'PanelAppJob(app: $app, action: $action, state: $state, startedAt: $startedAt, endedAt: $endedAt, error: $error, log: $log)';
+    return 'PanelAppJob(app: $app, action: $action, target: $target, state: $state, startedAt: $startedAt, endedAt: $endedAt, error: $error, log: $log)';
 }
 
 
@@ -10958,7 +11247,7 @@ abstract mixin class _$PanelAppJobCopyWith<$Res> implements $PanelAppJobCopyWith
   factory _$PanelAppJobCopyWith(_PanelAppJob value, $Res Function(_PanelAppJob) _then) = __$PanelAppJobCopyWithImpl;
 @override @useResult
 $Res call({
- String app, String action, String state, DateTime? startedAt, DateTime? endedAt, String error, List<String> log
+ String app, String action, String target, String state, DateTime? startedAt, DateTime? endedAt, String error, List<String> log
 });
 
 
@@ -10975,10 +11264,11 @@ class __$PanelAppJobCopyWithImpl<$Res>
 
 /// Create a copy of PanelAppJob
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? app = null,Object? action = null,Object? state = null,Object? startedAt = freezed,Object? endedAt = freezed,Object? error = null,Object? log = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? app = null,Object? action = null,Object? target = null,Object? state = null,Object? startedAt = freezed,Object? endedAt = freezed,Object? error = null,Object? log = null,}) {
   return _then(_PanelAppJob(
 app: null == app ? _self.app : app // ignore: cast_nullable_to_non_nullable
 as String,action: null == action ? _self.action : action // ignore: cast_nullable_to_non_nullable
+as String,target: null == target ? _self.target : target // ignore: cast_nullable_to_non_nullable
 as String,state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
 as String,startedAt: freezed == startedAt ? _self.startedAt : startedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,endedAt: freezed == endedAt ? _self.endedAt : endedAt // ignore: cast_nullable_to_non_nullable
@@ -11298,6 +11588,1173 @@ $PanelAppJobCopyWith<$Res>? get job {
     return _then(_self.copyWith(job: value));
   });
 }
+}
+
+
+/// @nodoc
+mixin _$PanelHermesGateway {
+
+ String get unit; String get description; String get status; bool get enabled; DateTime? get since;
+/// Create a copy of PanelHermesGateway
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$PanelHermesGatewayCopyWith<PanelHermesGateway> get copyWith => _$PanelHermesGatewayCopyWithImpl<PanelHermesGateway>(this as PanelHermesGateway, _$identity);
+
+  /// Serializes this PanelHermesGateway to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as PanelHermesGateway;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelHermesGateway&&(identical(other.unit, _this.unit) || other.unit == _this.unit)&&(identical(other.description, _this.description) || other.description == _this.description)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.enabled, _this.enabled) || other.enabled == _this.enabled)&&(identical(other.since, _this.since) || other.since == _this.since));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as PanelHermesGateway;
+  return Object.hash(runtimeType,_this.unit,_this.description,_this.status,_this.enabled,_this.since);
+}
+
+@override
+String toString() {
+  final _this = this as PanelHermesGateway;
+  return 'PanelHermesGateway(unit: ${_this.unit}, description: ${_this.description}, status: ${_this.status}, enabled: ${_this.enabled}, since: ${_this.since})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $PanelHermesGatewayCopyWith<$Res>  {
+  factory $PanelHermesGatewayCopyWith(PanelHermesGateway value, $Res Function(PanelHermesGateway) _then) = _$PanelHermesGatewayCopyWithImpl;
+@useResult
+$Res call({
+ String unit, String description, String status, bool enabled, DateTime? since
+});
+
+
+
+
+}
+/// @nodoc
+class _$PanelHermesGatewayCopyWithImpl<$Res>
+    implements $PanelHermesGatewayCopyWith<$Res> {
+  _$PanelHermesGatewayCopyWithImpl(this._self, this._then);
+
+  final PanelHermesGateway _self;
+  final $Res Function(PanelHermesGateway) _then;
+
+/// Create a copy of PanelHermesGateway
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? unit = null,Object? description = null,Object? status = null,Object? enabled = null,Object? since = freezed,}) {
+  return _then(PanelHermesGateway(
+unit: null == unit ? _self.unit : unit // ignore: cast_nullable_to_non_nullable
+as String,description: null == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
+as String,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as String,enabled: null == enabled ? _self.enabled : enabled // ignore: cast_nullable_to_non_nullable
+as bool,since: freezed == since ? _self.since : since // ignore: cast_nullable_to_non_nullable
+as DateTime?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [PanelHermesGateway].
+extension PanelHermesGatewayPatterns on PanelHermesGateway {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _PanelHermesGateway value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _PanelHermesGateway() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _PanelHermesGateway value)  $default,){
+final _that = this;
+switch (_that) {
+case _PanelHermesGateway():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _PanelHermesGateway value)?  $default,){
+final _that = this;
+switch (_that) {
+case _PanelHermesGateway() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String unit,  String description,  String status,  bool enabled,  DateTime? since)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _PanelHermesGateway() when $default != null:
+return $default(_that.unit,_that.description,_that.status,_that.enabled,_that.since);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String unit,  String description,  String status,  bool enabled,  DateTime? since)  $default,) {final _that = this;
+switch (_that) {
+case _PanelHermesGateway():
+return $default(_that.unit,_that.description,_that.status,_that.enabled,_that.since);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String unit,  String description,  String status,  bool enabled,  DateTime? since)?  $default,) {final _that = this;
+switch (_that) {
+case _PanelHermesGateway() when $default != null:
+return $default(_that.unit,_that.description,_that.status,_that.enabled,_that.since);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _PanelHermesGateway implements PanelHermesGateway {
+  const _PanelHermesGateway({this.unit = '', this.description = '', this.status = '', this.enabled = false, this.since});
+  factory _PanelHermesGateway.fromJson(Map<String, dynamic> json) => _$PanelHermesGatewayFromJson(json);
+
+@override@JsonKey() final  String unit;
+@override@JsonKey() final  String description;
+@override@JsonKey() final  String status;
+@override@JsonKey() final  bool enabled;
+@override final  DateTime? since;
+
+/// Create a copy of PanelHermesGateway
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$PanelHermesGatewayCopyWith<_PanelHermesGateway> get copyWith => __$PanelHermesGatewayCopyWithImpl<_PanelHermesGateway>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$PanelHermesGatewayToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelHermesGateway&&(identical(other.unit, unit) || other.unit == unit)&&(identical(other.description, description) || other.description == description)&&(identical(other.status, status) || other.status == status)&&(identical(other.enabled, enabled) || other.enabled == enabled)&&(identical(other.since, since) || other.since == since));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,unit,description,status,enabled,since);
+}
+
+@override
+String toString() {
+    return 'PanelHermesGateway(unit: $unit, description: $description, status: $status, enabled: $enabled, since: $since)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$PanelHermesGatewayCopyWith<$Res> implements $PanelHermesGatewayCopyWith<$Res> {
+  factory _$PanelHermesGatewayCopyWith(_PanelHermesGateway value, $Res Function(_PanelHermesGateway) _then) = __$PanelHermesGatewayCopyWithImpl;
+@override @useResult
+$Res call({
+ String unit, String description, String status, bool enabled, DateTime? since
+});
+
+
+
+
+}
+/// @nodoc
+class __$PanelHermesGatewayCopyWithImpl<$Res>
+    implements _$PanelHermesGatewayCopyWith<$Res> {
+  __$PanelHermesGatewayCopyWithImpl(this._self, this._then);
+
+  final _PanelHermesGateway _self;
+  final $Res Function(_PanelHermesGateway) _then;
+
+/// Create a copy of PanelHermesGateway
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? unit = null,Object? description = null,Object? status = null,Object? enabled = null,Object? since = freezed,}) {
+  return _then(_PanelHermesGateway(
+unit: null == unit ? _self.unit : unit // ignore: cast_nullable_to_non_nullable
+as String,description: null == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
+as String,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as String,enabled: null == enabled ? _self.enabled : enabled // ignore: cast_nullable_to_non_nullable
+as bool,since: freezed == since ? _self.since : since // ignore: cast_nullable_to_non_nullable
+as DateTime?,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$PanelHermesAgent {
+
+ String get account; String get home; String get version; String get model; String get provider; bool get paused; String get pauseReason; DateTime? get pausedAt; bool get soul; List<PanelHermesGateway> get gateways;
+/// Create a copy of PanelHermesAgent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$PanelHermesAgentCopyWith<PanelHermesAgent> get copyWith => _$PanelHermesAgentCopyWithImpl<PanelHermesAgent>(this as PanelHermesAgent, _$identity);
+
+  /// Serializes this PanelHermesAgent to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as PanelHermesAgent;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelHermesAgent&&(identical(other.account, _this.account) || other.account == _this.account)&&(identical(other.home, _this.home) || other.home == _this.home)&&(identical(other.version, _this.version) || other.version == _this.version)&&(identical(other.model, _this.model) || other.model == _this.model)&&(identical(other.provider, _this.provider) || other.provider == _this.provider)&&(identical(other.paused, _this.paused) || other.paused == _this.paused)&&(identical(other.pauseReason, _this.pauseReason) || other.pauseReason == _this.pauseReason)&&(identical(other.pausedAt, _this.pausedAt) || other.pausedAt == _this.pausedAt)&&(identical(other.soul, _this.soul) || other.soul == _this.soul)&&const DeepCollectionEquality().equals(other.gateways, _this.gateways));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as PanelHermesAgent;
+  return Object.hash(runtimeType,_this.account,_this.home,_this.version,_this.model,_this.provider,_this.paused,_this.pauseReason,_this.pausedAt,_this.soul,const DeepCollectionEquality().hash(_this.gateways));
+}
+
+@override
+String toString() {
+  final _this = this as PanelHermesAgent;
+  return 'PanelHermesAgent(account: ${_this.account}, home: ${_this.home}, version: ${_this.version}, model: ${_this.model}, provider: ${_this.provider}, paused: ${_this.paused}, pauseReason: ${_this.pauseReason}, pausedAt: ${_this.pausedAt}, soul: ${_this.soul}, gateways: ${_this.gateways})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $PanelHermesAgentCopyWith<$Res>  {
+  factory $PanelHermesAgentCopyWith(PanelHermesAgent value, $Res Function(PanelHermesAgent) _then) = _$PanelHermesAgentCopyWithImpl;
+@useResult
+$Res call({
+ String account, String home, String version, String model, String provider, bool paused, String pauseReason, DateTime? pausedAt, bool soul, List<PanelHermesGateway> gateways
+});
+
+
+
+
+}
+/// @nodoc
+class _$PanelHermesAgentCopyWithImpl<$Res>
+    implements $PanelHermesAgentCopyWith<$Res> {
+  _$PanelHermesAgentCopyWithImpl(this._self, this._then);
+
+  final PanelHermesAgent _self;
+  final $Res Function(PanelHermesAgent) _then;
+
+/// Create a copy of PanelHermesAgent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? account = null,Object? home = null,Object? version = null,Object? model = null,Object? provider = null,Object? paused = null,Object? pauseReason = null,Object? pausedAt = freezed,Object? soul = null,Object? gateways = null,}) {
+  return _then(PanelHermesAgent(
+account: null == account ? _self.account : account // ignore: cast_nullable_to_non_nullable
+as String,home: null == home ? _self.home : home // ignore: cast_nullable_to_non_nullable
+as String,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
+as String,model: null == model ? _self.model : model // ignore: cast_nullable_to_non_nullable
+as String,provider: null == provider ? _self.provider : provider // ignore: cast_nullable_to_non_nullable
+as String,paused: null == paused ? _self.paused : paused // ignore: cast_nullable_to_non_nullable
+as bool,pauseReason: null == pauseReason ? _self.pauseReason : pauseReason // ignore: cast_nullable_to_non_nullable
+as String,pausedAt: freezed == pausedAt ? _self.pausedAt : pausedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,soul: null == soul ? _self.soul : soul // ignore: cast_nullable_to_non_nullable
+as bool,gateways: null == gateways ? _self.gateways : gateways // ignore: cast_nullable_to_non_nullable
+as List<PanelHermesGateway>,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [PanelHermesAgent].
+extension PanelHermesAgentPatterns on PanelHermesAgent {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _PanelHermesAgent value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _PanelHermesAgent() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _PanelHermesAgent value)  $default,){
+final _that = this;
+switch (_that) {
+case _PanelHermesAgent():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _PanelHermesAgent value)?  $default,){
+final _that = this;
+switch (_that) {
+case _PanelHermesAgent() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String account,  String home,  String version,  String model,  String provider,  bool paused,  String pauseReason,  DateTime? pausedAt,  bool soul,  List<PanelHermesGateway> gateways)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _PanelHermesAgent() when $default != null:
+return $default(_that.account,_that.home,_that.version,_that.model,_that.provider,_that.paused,_that.pauseReason,_that.pausedAt,_that.soul,_that.gateways);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String account,  String home,  String version,  String model,  String provider,  bool paused,  String pauseReason,  DateTime? pausedAt,  bool soul,  List<PanelHermesGateway> gateways)  $default,) {final _that = this;
+switch (_that) {
+case _PanelHermesAgent():
+return $default(_that.account,_that.home,_that.version,_that.model,_that.provider,_that.paused,_that.pauseReason,_that.pausedAt,_that.soul,_that.gateways);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String account,  String home,  String version,  String model,  String provider,  bool paused,  String pauseReason,  DateTime? pausedAt,  bool soul,  List<PanelHermesGateway> gateways)?  $default,) {final _that = this;
+switch (_that) {
+case _PanelHermesAgent() when $default != null:
+return $default(_that.account,_that.home,_that.version,_that.model,_that.provider,_that.paused,_that.pauseReason,_that.pausedAt,_that.soul,_that.gateways);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _PanelHermesAgent implements PanelHermesAgent {
+  const _PanelHermesAgent({this.account = '', this.home = '', this.version = '', this.model = '', this.provider = '', this.paused = false, this.pauseReason = '', this.pausedAt, this.soul = false,  List<PanelHermesGateway> gateways = const []}): _gateways = gateways;
+  factory _PanelHermesAgent.fromJson(Map<String, dynamic> json) => _$PanelHermesAgentFromJson(json);
+
+@override@JsonKey() final  String account;
+@override@JsonKey() final  String home;
+@override@JsonKey() final  String version;
+@override@JsonKey() final  String model;
+@override@JsonKey() final  String provider;
+@override@JsonKey() final  bool paused;
+@override@JsonKey() final  String pauseReason;
+@override final  DateTime? pausedAt;
+@override@JsonKey() final  bool soul;
+ final  List<PanelHermesGateway> _gateways;
+@override@JsonKey() List<PanelHermesGateway> get gateways {
+  if (_gateways is EqualUnmodifiableListView) return _gateways;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_gateways);
+}
+
+
+/// Create a copy of PanelHermesAgent
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$PanelHermesAgentCopyWith<_PanelHermesAgent> get copyWith => __$PanelHermesAgentCopyWithImpl<_PanelHermesAgent>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$PanelHermesAgentToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelHermesAgent&&(identical(other.account, account) || other.account == account)&&(identical(other.home, home) || other.home == home)&&(identical(other.version, version) || other.version == version)&&(identical(other.model, model) || other.model == model)&&(identical(other.provider, provider) || other.provider == provider)&&(identical(other.paused, paused) || other.paused == paused)&&(identical(other.pauseReason, pauseReason) || other.pauseReason == pauseReason)&&(identical(other.pausedAt, pausedAt) || other.pausedAt == pausedAt)&&(identical(other.soul, soul) || other.soul == soul)&&const DeepCollectionEquality().equals(other.gateways, _gateways));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,account,home,version,model,provider,paused,pauseReason,pausedAt,soul,const DeepCollectionEquality().hash(_gateways));
+}
+
+@override
+String toString() {
+    return 'PanelHermesAgent(account: $account, home: $home, version: $version, model: $model, provider: $provider, paused: $paused, pauseReason: $pauseReason, pausedAt: $pausedAt, soul: $soul, gateways: $gateways)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$PanelHermesAgentCopyWith<$Res> implements $PanelHermesAgentCopyWith<$Res> {
+  factory _$PanelHermesAgentCopyWith(_PanelHermesAgent value, $Res Function(_PanelHermesAgent) _then) = __$PanelHermesAgentCopyWithImpl;
+@override @useResult
+$Res call({
+ String account, String home, String version, String model, String provider, bool paused, String pauseReason, DateTime? pausedAt, bool soul, List<PanelHermesGateway> gateways
+});
+
+
+
+
+}
+/// @nodoc
+class __$PanelHermesAgentCopyWithImpl<$Res>
+    implements _$PanelHermesAgentCopyWith<$Res> {
+  __$PanelHermesAgentCopyWithImpl(this._self, this._then);
+
+  final _PanelHermesAgent _self;
+  final $Res Function(_PanelHermesAgent) _then;
+
+/// Create a copy of PanelHermesAgent
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? account = null,Object? home = null,Object? version = null,Object? model = null,Object? provider = null,Object? paused = null,Object? pauseReason = null,Object? pausedAt = freezed,Object? soul = null,Object? gateways = null,}) {
+  return _then(_PanelHermesAgent(
+account: null == account ? _self.account : account // ignore: cast_nullable_to_non_nullable
+as String,home: null == home ? _self.home : home // ignore: cast_nullable_to_non_nullable
+as String,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
+as String,model: null == model ? _self.model : model // ignore: cast_nullable_to_non_nullable
+as String,provider: null == provider ? _self.provider : provider // ignore: cast_nullable_to_non_nullable
+as String,paused: null == paused ? _self.paused : paused // ignore: cast_nullable_to_non_nullable
+as bool,pauseReason: null == pauseReason ? _self.pauseReason : pauseReason // ignore: cast_nullable_to_non_nullable
+as String,pausedAt: freezed == pausedAt ? _self.pausedAt : pausedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,soul: null == soul ? _self.soul : soul // ignore: cast_nullable_to_non_nullable
+as bool,gateways: null == gateways ? _self._gateways : gateways // ignore: cast_nullable_to_non_nullable
+as List<PanelHermesGateway>,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$PanelHermes {
+
+ bool get supported; String get reason; List<PanelHermesAgent> get agents; PanelAppJob? get job;
+/// Create a copy of PanelHermes
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$PanelHermesCopyWith<PanelHermes> get copyWith => _$PanelHermesCopyWithImpl<PanelHermes>(this as PanelHermes, _$identity);
+
+  /// Serializes this PanelHermes to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as PanelHermes;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelHermes&&(identical(other.supported, _this.supported) || other.supported == _this.supported)&&(identical(other.reason, _this.reason) || other.reason == _this.reason)&&const DeepCollectionEquality().equals(other.agents, _this.agents)&&(identical(other.job, _this.job) || other.job == _this.job));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as PanelHermes;
+  return Object.hash(runtimeType,_this.supported,_this.reason,const DeepCollectionEquality().hash(_this.agents),_this.job);
+}
+
+@override
+String toString() {
+  final _this = this as PanelHermes;
+  return 'PanelHermes(supported: ${_this.supported}, reason: ${_this.reason}, agents: ${_this.agents}, job: ${_this.job})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $PanelHermesCopyWith<$Res>  {
+  factory $PanelHermesCopyWith(PanelHermes value, $Res Function(PanelHermes) _then) = _$PanelHermesCopyWithImpl;
+@useResult
+$Res call({
+ bool supported, String reason, List<PanelHermesAgent> agents, PanelAppJob? job
+});
+
+
+$PanelAppJobCopyWith<$Res>? get job;
+
+}
+/// @nodoc
+class _$PanelHermesCopyWithImpl<$Res>
+    implements $PanelHermesCopyWith<$Res> {
+  _$PanelHermesCopyWithImpl(this._self, this._then);
+
+  final PanelHermes _self;
+  final $Res Function(PanelHermes) _then;
+
+/// Create a copy of PanelHermes
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? supported = null,Object? reason = null,Object? agents = null,Object? job = freezed,}) {
+  return _then(PanelHermes(
+supported: null == supported ? _self.supported : supported // ignore: cast_nullable_to_non_nullable
+as bool,reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
+as String,agents: null == agents ? _self.agents : agents // ignore: cast_nullable_to_non_nullable
+as List<PanelHermesAgent>,job: freezed == job ? _self.job : job // ignore: cast_nullable_to_non_nullable
+as PanelAppJob?,
+  ));
+}
+/// Create a copy of PanelHermes
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$PanelAppJobCopyWith<$Res>? get job {
+    if (_self.job == null) {
+    return null;
+  }
+
+  return $PanelAppJobCopyWith<$Res>(_self.job!, (value) {
+    return _then(_self.copyWith(job: value));
+  });
+}
+}
+
+
+/// Adds pattern-matching-related methods to [PanelHermes].
+extension PanelHermesPatterns on PanelHermes {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _PanelHermes value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _PanelHermes() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _PanelHermes value)  $default,){
+final _that = this;
+switch (_that) {
+case _PanelHermes():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _PanelHermes value)?  $default,){
+final _that = this;
+switch (_that) {
+case _PanelHermes() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool supported,  String reason,  List<PanelHermesAgent> agents,  PanelAppJob? job)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _PanelHermes() when $default != null:
+return $default(_that.supported,_that.reason,_that.agents,_that.job);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool supported,  String reason,  List<PanelHermesAgent> agents,  PanelAppJob? job)  $default,) {final _that = this;
+switch (_that) {
+case _PanelHermes():
+return $default(_that.supported,_that.reason,_that.agents,_that.job);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool supported,  String reason,  List<PanelHermesAgent> agents,  PanelAppJob? job)?  $default,) {final _that = this;
+switch (_that) {
+case _PanelHermes() when $default != null:
+return $default(_that.supported,_that.reason,_that.agents,_that.job);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _PanelHermes implements PanelHermes {
+  const _PanelHermes({this.supported = false, this.reason = '',  List<PanelHermesAgent> agents = const [], this.job}): _agents = agents;
+  factory _PanelHermes.fromJson(Map<String, dynamic> json) => _$PanelHermesFromJson(json);
+
+@override@JsonKey() final  bool supported;
+@override@JsonKey() final  String reason;
+ final  List<PanelHermesAgent> _agents;
+@override@JsonKey() List<PanelHermesAgent> get agents {
+  if (_agents is EqualUnmodifiableListView) return _agents;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_agents);
+}
+
+@override final  PanelAppJob? job;
+
+/// Create a copy of PanelHermes
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$PanelHermesCopyWith<_PanelHermes> get copyWith => __$PanelHermesCopyWithImpl<_PanelHermes>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$PanelHermesToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelHermes&&(identical(other.supported, supported) || other.supported == supported)&&(identical(other.reason, reason) || other.reason == reason)&&const DeepCollectionEquality().equals(other.agents, _agents)&&(identical(other.job, job) || other.job == job));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,supported,reason,const DeepCollectionEquality().hash(_agents),job);
+}
+
+@override
+String toString() {
+    return 'PanelHermes(supported: $supported, reason: $reason, agents: $agents, job: $job)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$PanelHermesCopyWith<$Res> implements $PanelHermesCopyWith<$Res> {
+  factory _$PanelHermesCopyWith(_PanelHermes value, $Res Function(_PanelHermes) _then) = __$PanelHermesCopyWithImpl;
+@override @useResult
+$Res call({
+ bool supported, String reason, List<PanelHermesAgent> agents, PanelAppJob? job
+});
+
+
+@override $PanelAppJobCopyWith<$Res>? get job;
+
+}
+/// @nodoc
+class __$PanelHermesCopyWithImpl<$Res>
+    implements _$PanelHermesCopyWith<$Res> {
+  __$PanelHermesCopyWithImpl(this._self, this._then);
+
+  final _PanelHermes _self;
+  final $Res Function(_PanelHermes) _then;
+
+/// Create a copy of PanelHermes
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? supported = null,Object? reason = null,Object? agents = null,Object? job = freezed,}) {
+  return _then(_PanelHermes(
+supported: null == supported ? _self.supported : supported // ignore: cast_nullable_to_non_nullable
+as bool,reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
+as String,agents: null == agents ? _self._agents : agents // ignore: cast_nullable_to_non_nullable
+as List<PanelHermesAgent>,job: freezed == job ? _self.job : job // ignore: cast_nullable_to_non_nullable
+as PanelAppJob?,
+  ));
+}
+
+/// Create a copy of PanelHermes
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$PanelAppJobCopyWith<$Res>? get job {
+    if (_self.job == null) {
+    return null;
+  }
+
+  return $PanelAppJobCopyWith<$Res>(_self.job!, (value) {
+    return _then(_self.copyWith(job: value));
+  });
+}
+}
+
+
+/// @nodoc
+mixin _$PanelHermesSoul {
+
+ String get text; bool get exists;
+/// Create a copy of PanelHermesSoul
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$PanelHermesSoulCopyWith<PanelHermesSoul> get copyWith => _$PanelHermesSoulCopyWithImpl<PanelHermesSoul>(this as PanelHermesSoul, _$identity);
+
+  /// Serializes this PanelHermesSoul to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as PanelHermesSoul;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PanelHermesSoul&&(identical(other.text, _this.text) || other.text == _this.text)&&(identical(other.exists, _this.exists) || other.exists == _this.exists));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as PanelHermesSoul;
+  return Object.hash(runtimeType,_this.text,_this.exists);
+}
+
+@override
+String toString() {
+  final _this = this as PanelHermesSoul;
+  return 'PanelHermesSoul(text: ${_this.text}, exists: ${_this.exists})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $PanelHermesSoulCopyWith<$Res>  {
+  factory $PanelHermesSoulCopyWith(PanelHermesSoul value, $Res Function(PanelHermesSoul) _then) = _$PanelHermesSoulCopyWithImpl;
+@useResult
+$Res call({
+ String text, bool exists
+});
+
+
+
+
+}
+/// @nodoc
+class _$PanelHermesSoulCopyWithImpl<$Res>
+    implements $PanelHermesSoulCopyWith<$Res> {
+  _$PanelHermesSoulCopyWithImpl(this._self, this._then);
+
+  final PanelHermesSoul _self;
+  final $Res Function(PanelHermesSoul) _then;
+
+/// Create a copy of PanelHermesSoul
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? text = null,Object? exists = null,}) {
+  return _then(PanelHermesSoul(
+text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
+as String,exists: null == exists ? _self.exists : exists // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [PanelHermesSoul].
+extension PanelHermesSoulPatterns on PanelHermesSoul {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _PanelHermesSoul value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _PanelHermesSoul() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _PanelHermesSoul value)  $default,){
+final _that = this;
+switch (_that) {
+case _PanelHermesSoul():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _PanelHermesSoul value)?  $default,){
+final _that = this;
+switch (_that) {
+case _PanelHermesSoul() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String text,  bool exists)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _PanelHermesSoul() when $default != null:
+return $default(_that.text,_that.exists);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String text,  bool exists)  $default,) {final _that = this;
+switch (_that) {
+case _PanelHermesSoul():
+return $default(_that.text,_that.exists);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String text,  bool exists)?  $default,) {final _that = this;
+switch (_that) {
+case _PanelHermesSoul() when $default != null:
+return $default(_that.text,_that.exists);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _PanelHermesSoul implements PanelHermesSoul {
+  const _PanelHermesSoul({this.text = '', this.exists = false});
+  factory _PanelHermesSoul.fromJson(Map<String, dynamic> json) => _$PanelHermesSoulFromJson(json);
+
+@override@JsonKey() final  String text;
+@override@JsonKey() final  bool exists;
+
+/// Create a copy of PanelHermesSoul
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$PanelHermesSoulCopyWith<_PanelHermesSoul> get copyWith => __$PanelHermesSoulCopyWithImpl<_PanelHermesSoul>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$PanelHermesSoulToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PanelHermesSoul&&(identical(other.text, text) || other.text == text)&&(identical(other.exists, exists) || other.exists == exists));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,text,exists);
+}
+
+@override
+String toString() {
+    return 'PanelHermesSoul(text: $text, exists: $exists)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$PanelHermesSoulCopyWith<$Res> implements $PanelHermesSoulCopyWith<$Res> {
+  factory _$PanelHermesSoulCopyWith(_PanelHermesSoul value, $Res Function(_PanelHermesSoul) _then) = __$PanelHermesSoulCopyWithImpl;
+@override @useResult
+$Res call({
+ String text, bool exists
+});
+
+
+
+
+}
+/// @nodoc
+class __$PanelHermesSoulCopyWithImpl<$Res>
+    implements _$PanelHermesSoulCopyWith<$Res> {
+  __$PanelHermesSoulCopyWithImpl(this._self, this._then);
+
+  final _PanelHermesSoul _self;
+  final $Res Function(_PanelHermesSoul) _then;
+
+/// Create a copy of PanelHermesSoul
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? text = null,Object? exists = null,}) {
+  return _then(_PanelHermesSoul(
+text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
+as String,exists: null == exists ? _self.exists : exists // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+
 }
 
 // dart format on

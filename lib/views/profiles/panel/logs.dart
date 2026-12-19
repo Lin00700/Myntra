@@ -19,10 +19,71 @@ class PanelEngineLogsView extends ConsumerStatefulWidget {
       _PanelEngineLogsViewState();
 }
 
-class _PanelEngineLogsViewState extends ConsumerState<PanelEngineLogsView>
-    with WidgetsBindingObserver, ActivePollingMixin<PanelEngineLogsView> {
+class _PanelEngineLogsViewState extends _LogsViewState<PanelEngineLogsView> {
+  PanelEngineLogsProvider get _provider =>
+      panelEngineLogsProvider(widget.serverId);
+
+  @override
+  String get title => context.appLocalizations.panelEngineLogs;
+
+  @override
+  AsyncValue<List<String>> watchLogs() => ref.watch(_provider);
+
+  @override
+  bool get loaded => ref.read(_provider).hasValue;
+
+  @override
+  Future<List<String>> refreshLogs() => ref.refresh(_provider.future);
+}
+
+/// The newest lines of one Hermes Agent gateway service.
+class PanelGatewayLogView extends ConsumerStatefulWidget {
+  const PanelGatewayLogView({
+    super.key,
+    required this.serverId,
+    required this.account,
+    required this.unit,
+  });
+
+  final String serverId;
+  final String account;
+  final String unit;
+
+  @override
+  ConsumerState<PanelGatewayLogView> createState() =>
+      _PanelGatewayLogViewState();
+}
+
+class _PanelGatewayLogViewState extends _LogsViewState<PanelGatewayLogView> {
+  PanelGatewayLogProvider get _provider =>
+      panelGatewayLogProvider(widget.serverId, widget.account, widget.unit);
+
+  @override
+  String get title => widget.unit;
+
+  @override
+  AsyncValue<List<String>> watchLogs() => ref.watch(_provider);
+
+  @override
+  bool get loaded => ref.read(_provider).hasValue;
+
+  @override
+  Future<List<String>> refreshLogs() => ref.refresh(_provider.future);
+}
+
+abstract class _LogsViewState<T extends ConsumerStatefulWidget>
+    extends ConsumerState<T>
+    with WidgetsBindingObserver, ActivePollingMixin<T> {
   late final ScrollController _scroll;
   var _refreshing = false;
+
+  String get title;
+
+  AsyncValue<List<String>> watchLogs();
+
+  bool get loaded;
+
+  Future<List<String>> refreshLogs();
 
   @override
   void initState() {
@@ -40,12 +101,11 @@ class _PanelEngineLogsViewState extends ConsumerState<PanelEngineLogsView>
   /// the newest line, so the lines do not move under them.
   @override
   Future<void> poll(PollGuard isCurrent) {
-    final provider = panelEngineLogsProvider(widget.serverId);
     final scrolledBack = _scroll.hasClients && _scroll.offset > _lineExtent;
-    if (!ref.read(provider).hasValue || scrolledBack) {
+    if (!loaded || scrolledBack) {
       return Future.value();
     }
-    return ref.refresh(provider.future);
+    return refreshLogs();
   }
 
   @override
@@ -57,9 +117,7 @@ class _PanelEngineLogsViewState extends ConsumerState<PanelEngineLogsView>
   Future<void> _refresh() async {
     restartPolling();
     setState(() => _refreshing = true);
-    await ref
-        .refresh(panelEngineLogsProvider(widget.serverId).future)
-        .then<void>((_) {}, onError: (Object _) {});
+    await refreshLogs().then<void>((_) {}, onError: (Object _) {});
     if (mounted) {
       setState(() => _refreshing = false);
     }
@@ -68,12 +126,12 @@ class _PanelEngineLogsViewState extends ConsumerState<PanelEngineLogsView>
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
-    final logs = ref.watch(panelEngineLogsProvider(widget.serverId));
+    final logs = watchLogs();
     final lines = logs.value ?? const <String>[];
     return PanelBackdrop(
       child: Scaffold(
         backgroundColor: SkyColors.of(context).clear,
-        title: l.panelEngineLogs,
+        title: title,
         iconActions: [
           IconButtonData(
             glyph: AppGlyphs.copy,

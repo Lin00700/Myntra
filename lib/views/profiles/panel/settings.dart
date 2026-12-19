@@ -6,15 +6,25 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/panel_admin.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/panel/common.dart';
+import 'package:fl_clash/views/profiles/panel/destinations.dart';
 import 'package:fl_clash/views/profiles/panel/settings_forms.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class PanelSettingsView extends ConsumerWidget {
-  const PanelSettingsView({super.key, required this.serverId});
+  const PanelSettingsView({super.key, required this.serverId, this.onOpenPage});
 
   final String serverId;
+
+  /// Opens a page in its own window on the desktop; null pushes it here.
+  final ValueChanged<PanelManagePage>? onOpenPage;
+
+  static const _morePages = [
+    PanelManagePage.account,
+    PanelManagePage.reach,
+    PanelManagePage.attacks,
+  ];
 
   void _refresh(WidgetRef ref) => ref
     ..invalidate(panelSettingsProvider(serverId))
@@ -62,6 +72,7 @@ class PanelSettingsView extends ConsumerWidget {
               _general(context, l, settings),
               _traffic(context, l, traffic),
               _connection(context, l, connection),
+              _more(context, l),
             ],
           ),
         ),
@@ -167,7 +178,6 @@ class PanelSettingsView extends ConsumerWidget {
       return generateSection(
         title: l.panelSettingsConnection,
         items: [panelSectionNote(context, error: value.error)],
-        last: true,
       );
     }
     void open() => _open(
@@ -193,6 +203,30 @@ class PanelSettingsView extends ConsumerWidget {
         ),
       ],
       footer: l.panelSettingsConnectionTip,
+    );
+  }
+
+  Widget _more(BuildContext context, AppLocalizations l) {
+    void open(PanelManagePage page) {
+      if (onOpenPage case final opener?) {
+        opener(page);
+        return;
+      }
+      unawaited(BaseNavigator.push(context, page.page(serverId)));
+    }
+
+    return generateSection(
+      title: l.panelSettingsMore,
+      items: [
+        for (final page in _morePages)
+          DecorationListItem(
+            leading: GlyphIcon(page.glyph),
+            title: Text(page.label(l)),
+            trailing: const DisclosureIndicator(),
+            onPressed: () => open(page),
+          ),
+      ],
+      footer: l.panelSettingsMoreTip,
       last: true,
     );
   }

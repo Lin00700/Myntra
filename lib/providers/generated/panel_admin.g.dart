@@ -1448,6 +1448,236 @@ final class PanelAppsFamily extends $Family
   String toString() => r'panelAppsProvider';
 }
 
+@ProviderFor(panelHermes)
+final panelHermesProvider = PanelHermesFamily._();
+
+final class PanelHermesProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<PanelHermes>,
+          PanelHermes,
+          FutureOr<PanelHermes>
+        >
+    with $FutureModifier<PanelHermes>, $FutureProvider<PanelHermes> {
+  PanelHermesProvider._({
+    required PanelHermesFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: _noRetry,
+         name: r'panelHermesProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$panelHermesHash();
+
+  @override
+  String toString() {
+    return r'panelHermesProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<PanelHermes> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<PanelHermes> create(Ref ref) {
+    final argument = this.argument as String;
+    return panelHermes(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is PanelHermesProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$panelHermesHash() => r'902d80df2977aacc5522f272e7225301d9f03907';
+
+final class PanelHermesFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<PanelHermes>, String> {
+  PanelHermesFamily._()
+    : super(
+        retry: _noRetry,
+        name: r'panelHermesProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  PanelHermesProvider call(String id) =>
+      PanelHermesProvider._(argument: id, from: this);
+
+  @override
+  String toString() => r'panelHermesProvider';
+}
+
+@ProviderFor(panelHermesSoul)
+final panelHermesSoulProvider = PanelHermesSoulFamily._();
+
+final class PanelHermesSoulProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<PanelHermesSoul>,
+          PanelHermesSoul,
+          FutureOr<PanelHermesSoul>
+        >
+    with $FutureModifier<PanelHermesSoul>, $FutureProvider<PanelHermesSoul> {
+  PanelHermesSoulProvider._({
+    required PanelHermesSoulFamily super.from,
+    required (String, String) super.argument,
+  }) : super(
+         retry: _noRetry,
+         name: r'panelHermesSoulProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$panelHermesSoulHash();
+
+  @override
+  String toString() {
+    return r'panelHermesSoulProvider'
+        ''
+        '$argument';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<PanelHermesSoul> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<PanelHermesSoul> create(Ref ref) {
+    final argument = this.argument as (String, String);
+    return panelHermesSoul(ref, argument.$1, argument.$2);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is PanelHermesSoulProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$panelHermesSoulHash() => r'915aa9c2de06297ff33d3305847736e5f53dd339';
+
+final class PanelHermesSoulFamily extends $Family
+    with
+        $FunctionalFamilyOverride<FutureOr<PanelHermesSoul>, (String, String)> {
+  PanelHermesSoulFamily._()
+    : super(
+        retry: _noRetry,
+        name: r'panelHermesSoulProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  PanelHermesSoulProvider call(String id, String account) =>
+      PanelHermesSoulProvider._(argument: (id, account), from: this);
+
+  @override
+  String toString() => r'panelHermesSoulProvider';
+}
+
+@ProviderFor(panelGatewayLog)
+final panelGatewayLogProvider = PanelGatewayLogFamily._();
+
+final class PanelGatewayLogProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<List<String>>,
+          List<String>,
+          FutureOr<List<String>>
+        >
+    with $FutureModifier<List<String>>, $FutureProvider<List<String>> {
+  PanelGatewayLogProvider._({
+    required PanelGatewayLogFamily super.from,
+    required (String, String, String) super.argument,
+  }) : super(
+         retry: _noRetry,
+         name: r'panelGatewayLogProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$panelGatewayLogHash();
+
+  @override
+  String toString() {
+    return r'panelGatewayLogProvider'
+        ''
+        '$argument';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<List<String>> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<List<String>> create(Ref ref) {
+    final argument = this.argument as (String, String, String);
+    return panelGatewayLog(ref, argument.$1, argument.$2, argument.$3);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is PanelGatewayLogProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$panelGatewayLogHash() => r'4fcb39e7978c247e13387a730d5d3e851a0afb8c';
+
+final class PanelGatewayLogFamily extends $Family
+    with
+        $FunctionalFamilyOverride<
+          FutureOr<List<String>>,
+          (String, String, String)
+        > {
+  PanelGatewayLogFamily._()
+    : super(
+        retry: _noRetry,
+        name: r'panelGatewayLogProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  PanelGatewayLogProvider call(String id, String account, String unit) =>
+      PanelGatewayLogProvider._(argument: (id, account, unit), from: this);
+
+  @override
+  String toString() => r'panelGatewayLogProvider';
+}
+
 /// Every change a panel takes from Myntra, each followed by a reload of what
 /// it touched, also when the panel saved it but Xray did not take it.
 
@@ -1486,7 +1716,7 @@ final class PanelAdminProvider extends $NotifierProvider<PanelAdmin, void> {
   }
 }
 
-String _$panelAdminHash() => r'810a3710746e71788d9fa4946b852f1dd6878f2d';
+String _$panelAdminHash() => r'27f48f3c5edd77e58c5cf8c4b329a9c35c5ee7b6';
 
 /// Every change a panel takes from Myntra, each followed by a reload of what
 /// it touched, also when the panel saved it but Xray did not take it.

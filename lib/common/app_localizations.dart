@@ -216,6 +216,8 @@ String userFacingErrorMessage(Object error, AppLocalizations appLocalizations) {
         PanelException(code: 'not_found', message: 'not found') =>
           appLocalizations.panelNotFound,
         PanelException(code: 'internal') => appLocalizations.panelInternalError,
+        PanelException(status: 502, code: 'agent', :final message) =>
+          appLocalizations.panelHermesCommandFailed(message),
         PanelException(:final message) when message.isNotEmpty => message,
         PanelException(:final status) => appLocalizations.panelRequestFailed(
           status,

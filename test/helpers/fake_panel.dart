@@ -131,6 +131,12 @@ class FakePanels {
   var attackReports = <String, PanelAttackReport>{};
   var audit = const <PanelAuditEntry>[];
   var apps = const PanelApps(supported: true);
+  var hermes = const PanelHermes(supported: true);
+
+  /// Each Hermes Agent's persona and each gateway's log, by account and by
+  /// `<account>/<unit>`.
+  final hermesSouls = <String, PanelHermesSoul>{};
+  final gatewayLogs = <String, List<String>>{};
 
   PanelHostHealth? hostHealth;
 
@@ -862,6 +868,74 @@ class FakePanelApi extends Fake implements PanelApi {
   @override
   Future<void> runAppAction(String appId, String action) =>
       _change('app $appId $action', null, () {});
+
+  @override
+  Future<PanelHermes> hermes() => _answer('hermes', () => _panels.hermes);
+
+  PanelHermesAgent _setAgent(
+    String account,
+    PanelHermesAgent Function(PanelHermesAgent agent) change,
+  ) {
+    final agents = [
+      for (final agent in _panels.hermes.agents)
+        agent.account == account ? change(agent) : agent,
+    ];
+    _panels.hermes = _panels.hermes.copyWith(agents: agents);
+    return agents.firstWhere((agent) => agent.account == account);
+  }
+
+  @override
+  Future<PanelHermesAgent> pauseHermes(String account, String reason) =>
+      _change(
+        'hermes-pause $account $reason'.trim(),
+        {'reason': reason},
+        () => _setAgent(
+          account,
+          (agent) => agent.copyWith(paused: true, pauseReason: reason),
+        ),
+      );
+
+  @override
+  Future<PanelHermesAgent> resumeHermes(String account) => _change(
+    'hermes-resume $account',
+    null,
+    () => _setAgent(
+      account,
+      (agent) => agent.copyWith(paused: false, pauseReason: ''),
+    ),
+  );
+
+  @override
+  Future<PanelHermesAgent> setHermesModel(String account, String model) =>
+      _change('hermes-model $account $model', {
+        'model': model,
+      }, () => _setAgent(account, (agent) => agent.copyWith(model: model)));
+
+  @override
+  Future<PanelHermesSoul> hermesSoul(String account) => _answer(
+    'hermes-soul $account',
+    () => _panels.hermesSouls[account] ?? const PanelHermesSoul(),
+  );
+
+  @override
+  Future<void> setHermesSoul(String account, String text) => _change(
+    'hermes-soul-save $account',
+    {'text': text},
+    () {
+      _panels.hermesSouls[account] = PanelHermesSoul(text: text, exists: true);
+      _setAgent(account, (agent) => agent.copyWith(soul: true));
+    },
+  );
+
+  @override
+  Future<void> runGatewayAction(String account, String unit, String action) =>
+      _change('gateway $account $unit $action', null, () {});
+
+  @override
+  Future<List<String>> gatewayLog(String account, String unit) => _answer(
+    'gateway-log $account $unit',
+    () => _panels.gatewayLogs['$account/$unit'] ?? const [],
+  );
 
   /// What the panel answers a wrong admin password with.
   static void _confirm(FakePanelAccount account, String password) {

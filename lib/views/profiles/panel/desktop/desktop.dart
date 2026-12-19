@@ -173,7 +173,7 @@ class _PanelDesktopState extends ConsumerState<PanelDesktop> {
     final apps = ref.watch(panelAppsProvider(widget.server.id)).value;
     return [
       for (final app in apps?.apps ?? const <PanelApp>[])
-        if (app.installed) PanelSoftwareApp(app.id),
+        if (app.onServer) PanelSoftwareApp(app.id),
     ];
   }
 

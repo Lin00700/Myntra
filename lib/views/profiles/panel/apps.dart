@@ -8,6 +8,7 @@ import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/panel_admin.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/panel/common.dart';
+import 'package:fl_clash/views/profiles/panel/hermes.dart';
 import 'package:fl_clash/views/profiles/panel/terminal.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -56,7 +57,7 @@ String _categoryTitle(AppLocalizations l, String category) =>
       _ => category,
     };
 
-String _unsupportedReason(AppLocalizations l, String reason) =>
+String panelAppUnsupportedReason(AppLocalizations l, String reason) =>
     switch (reason) {
       'os' => l.panelAppUnsupportedOs,
       'root' => l.panelAppUnsupportedRoot,
@@ -65,16 +66,17 @@ String _unsupportedReason(AppLocalizations l, String reason) =>
       _ => reason,
     };
 
-String _actionLabel(AppLocalizations l, String action) => switch (action) {
-  'install' => l.panelAppInstall,
-  'remove' => l.panelAppUninstall,
-  'start' => l.panelAppStart,
-  'stop' => l.panelAppStop,
-  'restart' => l.restart,
-  _ => action,
-};
+String panelAppActionLabel(AppLocalizations l, String action) =>
+    switch (action) {
+      'install' => l.panelAppInstall,
+      'remove' => l.panelAppUninstall,
+      'start' => l.panelAppStart,
+      'stop' => l.panelAppStop,
+      'restart' => l.restart,
+      _ => action,
+    };
 
-Glyph _actionGlyph(String action) => switch (action) {
+Glyph panelAppActionGlyph(String action) => switch (action) {
   'install' => AppGlyphs.cloudDownload,
   'remove' => AppGlyphs.delete,
   'start' => AppGlyphs.toggleOn,
@@ -82,7 +84,7 @@ Glyph _actionGlyph(String action) => switch (action) {
   _ => AppGlyphs.reset,
 };
 
-String _busyText(AppLocalizations l, String action) => switch (action) {
+String panelAppBusyText(AppLocalizations l, String action) => switch (action) {
   'install' => l.panelAppBusyInstall,
   'remove' => l.panelAppBusyRemove,
   'start' => l.panelAppBusyStart,
@@ -91,8 +93,12 @@ String _busyText(AppLocalizations l, String action) => switch (action) {
   _ => action,
 };
 
-String _doneText(AppLocalizations l, PanelAppJob job) {
-  final name = panelAppName(job.app);
+/// What a job acted on: a Hermes Agent gateway names its service.
+String _jobSubject(PanelAppJob job) =>
+    job.target.isEmpty ? panelAppName(job.app) : job.target;
+
+String panelAppDoneText(AppLocalizations l, PanelAppJob job) {
+  final name = _jobSubject(job);
   return switch (job.action) {
     'install' => l.panelAppDoneInstall(name),
     'remove' => l.panelAppDoneRemove(name),
@@ -102,8 +108,8 @@ String _doneText(AppLocalizations l, PanelAppJob job) {
   };
 }
 
-String _failedText(AppLocalizations l, PanelAppJob job) {
-  final name = panelAppName(job.app);
+String panelAppFailedText(AppLocalizations l, PanelAppJob job) {
+  final name = _jobSubject(job);
   return switch (job.action) {
     'install' => l.panelAppFailedInstall(name),
     'remove' => l.panelAppFailedRemove(name),
@@ -124,7 +130,12 @@ List<String> _actionsOf(PanelApp app) => [
   final l = context.appLocalizations;
   final colors = context.colorScheme;
   if (!app.installed) {
-    return (text: l.panelAppStatusNotInstalled, color: null);
+    return (
+      text: app.others.isEmpty
+          ? l.panelAppStatusNotInstalled
+          : l.panelAppStatusOthers,
+      color: null,
+    );
   }
   return switch (app.service ? app.status : '') {
     'running' => (text: l.running, color: colors.success),
@@ -202,16 +213,24 @@ mixin _AppsPage<T extends ConsumerStatefulWidget>
     final l = context.appLocalizations;
     switch (after.state) {
       case 'done':
-        dialogs.showBanner(_doneText(l, after), level: BannerLevel.success);
+        dialogs.showBanner(
+          panelAppDoneText(l, after),
+          level: BannerLevel.success,
+        );
       case 'failed':
-        dialogs.showBanner(_failedText(l, after), level: BannerLevel.error);
+        dialogs.showBanner(
+          panelAppFailedText(l, after),
+          level: BannerLevel.error,
+        );
     }
   }
 
   bool _locked(PanelApps apps) =>
       !apps.supported || _sending != null || (apps.job?.isRunning ?? false);
 
-  void _refresh() => ref.invalidate(panelAppsProvider(serverId));
+  void _refresh() => ref
+    ..invalidate(panelAppsProvider(serverId))
+    ..invalidate(panelHermesProvider(serverId));
 
   Future<void> _run(PanelApp app, String action) async {
     final l = context.appLocalizations;
@@ -225,9 +244,9 @@ mixin _AppsPage<T extends ConsumerStatefulWidget>
     };
     if (confirm != null) {
       final confirmed = await dialogs.showMessage(
-        title: _actionLabel(l, action),
+        title: panelAppActionLabel(l, action),
         message: TextSpan(text: confirm),
-        confirmText: _actionLabel(l, action),
+        confirmText: panelAppActionLabel(l, action),
         destructive: true,
       );
       if (confirmed != true || !mounted) {
@@ -340,8 +359,8 @@ class _PanelAppsViewState extends ConsumerState<PanelAppsView>
               : GlyphIcon(AppGlyphs.error, color: colors.error),
           title: Text(
             running
-                ? '${panelAppName(job.app)} · ${_busyText(l, job.action)}'
-                : _failedText(l, job),
+                ? '${panelAppName(job.app)} · ${panelAppBusyText(l, job.action)}'
+                : panelAppFailedText(l, job),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -366,7 +385,7 @@ class _PanelAppsViewState extends ConsumerState<PanelAppsView>
     final locked = _locked(apps);
     final subtitle = switch (jobAction) {
       _ when !apps.supported => _appDescription(l, app.id) ?? '',
-      final action? => _busyText(l, action),
+      final action? => panelAppBusyText(l, action),
       null => [
         status.text,
         if (app.version.isNotEmpty) app.version,
@@ -378,8 +397,8 @@ class _PanelAppsViewState extends ConsumerState<PanelAppsView>
           ? [
               for (final action in _actionsOf(app))
                 PopupMenuItem(
-                  glyph: _actionGlyph(action),
-                  label: _actionLabel(l, action),
+                  glyph: panelAppActionGlyph(action),
+                  label: panelAppActionLabel(l, action),
                   danger: action == 'remove',
                   onPressed: locked ? null : () => _run(app, action),
                 ),
@@ -426,7 +445,7 @@ class _PanelAppsViewState extends ConsumerState<PanelAppsView>
                   color: context.colorScheme.warning,
                 ),
                 title: Text(l.panelAppUnsupported),
-                subtitle: Text(_unsupportedReason(l, apps.reason)),
+                subtitle: Text(panelAppUnsupportedReason(l, apps.reason)),
               ),
             ],
           ),
@@ -495,9 +514,9 @@ class _PanelAppViewState extends ConsumerState<PanelAppView>
               _ => GlyphIcon(AppGlyphs.error, color: colors.error),
             },
             title: Text(switch (job.state) {
-              _ when job.isRunning => _busyText(l, job.action),
-              'done' => _doneText(l, job),
-              _ => _failedText(l, job),
+              _ when job.isRunning => panelAppBusyText(l, job.action),
+              'done' => panelAppDoneText(l, job),
+              _ => panelAppFailedText(l, job),
             }),
             subtitle: job.error.isEmpty ? null : Text(job.error),
           ),
@@ -623,24 +642,38 @@ class _PanelAppViewState extends ConsumerState<PanelAppView>
           ],
           footer: _appDescription(l, app.id),
         ),
+        if (app.id == panelHermesId && app.onServer)
+          PanelHermesSection(serverId: serverId)
+        else if (app.others.isNotEmpty)
+          generateSection(
+            title: l.panelAppOthers,
+            items: [
+              for (final copy in app.others)
+                DecorationListItem(
+                  title: Text(copy.account),
+                  trailing: copy.version.isEmpty ? null : Text(copy.version),
+                ),
+            ],
+            footer: l.panelAppOthersTip,
+          ),
         if (job != null && job.app == app.id) ..._jobSections(job),
         generateSection(
           items: [
             for (final action in _actionsOf(app))
               DecorationListItem(
                 leading: GlyphIcon(
-                  _actionGlyph(action),
+                  panelAppActionGlyph(action),
                   color: actionColor(action),
                 ),
                 title: Text(
-                  _actionLabel(l, action),
+                  panelAppActionLabel(l, action),
                   style: TextStyle(color: actionColor(action)),
                 ),
                 onPressed: locked ? null : () => _run(app, action),
               ),
           ],
           footer: switch (apps.supported) {
-            false => _unsupportedReason(l, apps.reason),
+            false => panelAppUnsupportedReason(l, apps.reason),
             true when otherJob => l.panelAppJobBusy,
             true => null,
           },

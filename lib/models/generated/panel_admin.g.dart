@@ -438,6 +438,7 @@ _PanelReachConfig _$PanelReachConfigFromJson(Map<String, dynamic> json) =>
       smtp: json['smtp'] == null
           ? const PanelSmtp()
           : PanelSmtp.fromJson(json['smtp'] as Map<String, dynamic>),
+      hostAlerts: json['hostAlerts'] as bool? ?? false,
     );
 
 Map<String, dynamic> _$PanelReachConfigToJson(_PanelReachConfig instance) =>
@@ -446,6 +447,7 @@ Map<String, dynamic> _$PanelReachConfigToJson(_PanelReachConfig instance) =>
       'intervalMinutes': instance.intervalMinutes,
       'confirmRounds': instance.confirmRounds,
       'smtp': instance.smtp.toJson(),
+      'hostAlerts': instance.hostAlerts,
     };
 
 _PanelReachTarget _$PanelReachTargetFromJson(Map<String, dynamic> json) =>
@@ -819,6 +821,15 @@ Map<String, dynamic> _$PanelAppOpenToJson(_PanelAppOpen instance) =>
       'port': instance.port,
     };
 
+_PanelAppCopy _$PanelAppCopyFromJson(Map<String, dynamic> json) =>
+    _PanelAppCopy(
+      account: json['account'] as String? ?? '',
+      version: json['version'] as String? ?? '',
+    );
+
+Map<String, dynamic> _$PanelAppCopyToJson(_PanelAppCopy instance) =>
+    <String, dynamic>{'account': instance.account, 'version': instance.version};
+
 _PanelApp _$PanelAppFromJson(Map<String, dynamic> json) => _PanelApp(
   id: json['id'] as String,
   category: json['category'] as String? ?? '',
@@ -834,6 +845,11 @@ _PanelApp _$PanelAppFromJson(Map<String, dynamic> json) => _PanelApp(
   installed: json['installed'] as bool? ?? false,
   version: json['version'] as String? ?? '',
   status: json['status'] as String? ?? '',
+  others:
+      (json['others'] as List<dynamic>?)
+          ?.map((e) => PanelAppCopy.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [],
 );
 
 Map<String, dynamic> _$PanelAppToJson(_PanelApp instance) => <String, dynamic>{
@@ -845,11 +861,13 @@ Map<String, dynamic> _$PanelAppToJson(_PanelApp instance) => <String, dynamic>{
   'installed': instance.installed,
   'version': instance.version,
   'status': instance.status,
+  'others': instance.others,
 };
 
 _PanelAppJob _$PanelAppJobFromJson(Map<String, dynamic> json) => _PanelAppJob(
   app: json['app'] as String? ?? '',
   action: json['action'] as String? ?? '',
+  target: json['target'] as String? ?? '',
   state: json['state'] as String? ?? 'running',
   startedAt: json['startedAt'] == null
       ? null
@@ -867,6 +885,7 @@ Map<String, dynamic> _$PanelAppJobToJson(_PanelAppJob instance) =>
     <String, dynamic>{
       'app': instance.app,
       'action': instance.action,
+      'target': instance.target,
       'state': instance.state,
       'startedAt': instance.startedAt?.toIso8601String(),
       'endedAt': instance.endedAt?.toIso8601String(),
@@ -894,3 +913,89 @@ Map<String, dynamic> _$PanelAppsToJson(_PanelApps instance) =>
       'apps': instance.apps,
       'job': instance.job,
     };
+
+_PanelHermesGateway _$PanelHermesGatewayFromJson(Map<String, dynamic> json) =>
+    _PanelHermesGateway(
+      unit: json['unit'] as String? ?? '',
+      description: json['description'] as String? ?? '',
+      status: json['status'] as String? ?? '',
+      enabled: json['enabled'] as bool? ?? false,
+      since: json['since'] == null
+          ? null
+          : DateTime.parse(json['since'] as String),
+    );
+
+Map<String, dynamic> _$PanelHermesGatewayToJson(_PanelHermesGateway instance) =>
+    <String, dynamic>{
+      'unit': instance.unit,
+      'description': instance.description,
+      'status': instance.status,
+      'enabled': instance.enabled,
+      'since': instance.since?.toIso8601String(),
+    };
+
+_PanelHermesAgent _$PanelHermesAgentFromJson(Map<String, dynamic> json) =>
+    _PanelHermesAgent(
+      account: json['account'] as String? ?? '',
+      home: json['home'] as String? ?? '',
+      version: json['version'] as String? ?? '',
+      model: json['model'] as String? ?? '',
+      provider: json['provider'] as String? ?? '',
+      paused: json['paused'] as bool? ?? false,
+      pauseReason: json['pauseReason'] as String? ?? '',
+      pausedAt: json['pausedAt'] == null
+          ? null
+          : DateTime.parse(json['pausedAt'] as String),
+      soul: json['soul'] as bool? ?? false,
+      gateways:
+          (json['gateways'] as List<dynamic>?)
+              ?.map(
+                (e) => PanelHermesGateway.fromJson(e as Map<String, dynamic>),
+              )
+              .toList() ??
+          const [],
+    );
+
+Map<String, dynamic> _$PanelHermesAgentToJson(_PanelHermesAgent instance) =>
+    <String, dynamic>{
+      'account': instance.account,
+      'home': instance.home,
+      'version': instance.version,
+      'model': instance.model,
+      'provider': instance.provider,
+      'paused': instance.paused,
+      'pauseReason': instance.pauseReason,
+      'pausedAt': instance.pausedAt?.toIso8601String(),
+      'soul': instance.soul,
+      'gateways': instance.gateways,
+    };
+
+_PanelHermes _$PanelHermesFromJson(Map<String, dynamic> json) => _PanelHermes(
+  supported: json['supported'] as bool? ?? false,
+  reason: json['reason'] as String? ?? '',
+  agents:
+      (json['agents'] as List<dynamic>?)
+          ?.map((e) => PanelHermesAgent.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [],
+  job: json['job'] == null
+      ? null
+      : PanelAppJob.fromJson(json['job'] as Map<String, dynamic>),
+);
+
+Map<String, dynamic> _$PanelHermesToJson(_PanelHermes instance) =>
+    <String, dynamic>{
+      'supported': instance.supported,
+      'reason': instance.reason,
+      'agents': instance.agents,
+      'job': instance.job,
+    };
+
+_PanelHermesSoul _$PanelHermesSoulFromJson(Map<String, dynamic> json) =>
+    _PanelHermesSoul(
+      text: json['text'] as String? ?? '',
+      exists: json['exists'] as bool? ?? false,
+    );
+
+Map<String, dynamic> _$PanelHermesSoulToJson(_PanelHermesSoul instance) =>
+    <String, dynamic>{'text': instance.text, 'exists': instance.exists};

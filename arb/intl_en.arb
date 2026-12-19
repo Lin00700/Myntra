@@ -3609,5 +3609,82 @@
         "type": "String"
       }
     }
-  }
+  },
+  "panelAppStatusOthers": "Installed by other accounts",
+  "panelAppOthers": "Other accounts' copies",
+  "panelAppOthersTip": "These accounts installed it in their own home folders. The panel lists those copies but never uninstalls them; you can still install one for root.",
+  "panelHermesAgents": "Hermes Agents on this server",
+  "panelHermesAgentsTip": "Each one runs under its own account; the panel runs Hermes' commands as that account, never as root.",
+  "panelHermesOutdated": "The Mintyx on this server is older; update it to manage Hermes Agent here.",
+  "panelHermesTitle": "Hermes ({account})",
+  "@panelHermesTitle": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHermesModel": "Default model",
+  "panelHermesProvider": "Provider",
+  "panelHermesModelTip": "Changes the model only; the provider stays. To switch providers, sign in to the new one first: connect over SSH and run hermes model.",
+  "panelHermesModelInvalid": "Use letters, digits and . _ : / @ + -, starting with a letter or digit, up to 128 characters.",
+  "panelHermesSoul": "Persona",
+  "panelHermesSoulHint": "Who Hermes is and how it talks",
+  "panelHermesSoulTip": "This is Hermes' SOUL.md, replaced as a whole when you save. The panel keeps the file's owner and permissions, so a persona only root may change stays that way.",
+  "panelHermesSoulTooLong": "The persona must be text of at most 48 KiB.",
+  "panelHermesSoulRefused": "The persona file is a link, not a regular file, or too large, so the panel leaves it alone. Change it over SSH.",
+  "panelHermesApplyTip": "Hermes picks up a new model or persona in a new conversation (/new) or after its gateway restarts.",
+  "panelHermesPause": "Emergency stop",
+  "panelHermesResume": "Resume",
+  "panelHermesPaused": "Stopped",
+  "panelHermesPauseTip": "While stopped, scheduled jobs, the board and the gateways start no new conversations; ones already under way are not cut off. Resume to go back to normal.",
+  "panelHermesPauseReason": "Reason",
+  "panelHermesPauseReasonHint": "Optional",
+  "panelHermesPauseReasonInvalid": "The reason is one line of at most 200 characters.",
+  "panelHermesGateways": "Gateway",
+  "panelHermesGatewayMissing": "No gateway service",
+  "panelHermesGatewayNone": "The gateway keeps Hermes answering in chat apps. Install it over SSH with hermes gateway install, and it shows up here.",
+  "panelHermesGatewaysUp": "Gateways running {running}/{total}",
+  "@panelHermesGatewaysUp": {
+    "placeholders": {
+      "running": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "panelHermesGatewayLog": "Log",
+  "panelHermesGatewayStopConfirm": "Stop {unit}? Hermes stops answering in chat apps and the gateway no longer starts at boot, until you start it again.",
+  "@panelHermesGatewayStopConfirm": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHermesGatewayTip": "Starting a gateway also starts it at boot; stopping it also stops that. Its log holds what people sent Hermes, so a read-only sign-in cannot open it.",
+  "panelHermesCommandFailed": "Hermes' command failed: {message}",
+  "@panelHermesCommandFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReachHostAlerts": "Host resource alerts",
+  "panelReachHostAlertsHelp": "Get an email when the server's disk or memory is running out, and another when it recovers. Checked every 5 minutes; mail goes out after two checks in a row. Independent of the scheduled check, but it needs the mail server below.",
+  "panelSettingsMore": "More settings",
+  "panelSettingsMoreTip": "The rest of the web panel's settings live on these pages.",
+  "panelAuditActionHermesPause": "Hermes stopped",
+  "panelAuditActionHermesResume": "Hermes resumed",
+  "panelAuditActionHermesModel": "Hermes model changed",
+  "panelAuditActionHermesSoul": "Hermes persona changed",
+  "panelAuditActionHermesGatewayStart": "Hermes gateway started",
+  "panelAuditActionHermesGatewayStartFail": "Hermes gateway start failed",
+  "panelAuditActionHermesGatewayStop": "Hermes gateway stopped",
+  "panelAuditActionHermesGatewayStopFail": "Hermes gateway stop failed",
+  "panelAuditActionHermesGatewayRestart": "Hermes gateway restarted",
+  "panelAuditActionHermesGatewayRestartFail": "Hermes gateway restart failed"
 }

@@ -305,6 +305,25 @@ void main() {
     expect(find.text(l().panelReachEvery(60)), findsOneWidget);
   });
 
+  testWidgets('host resource alerts switch on apart from the schedule', (
+    tester,
+  ) async {
+    await pumpReach(tester);
+    await openSettings(tester);
+
+    final hostAlerts = find.widgetWithText(FormRow, l().panelReachHostAlerts);
+    await scrollTo(tester, hostAlerts);
+    expect(find.text(l().panelReachHostAlertsHelp), findsOneWidget);
+    await tester.tap(hostAlerts);
+    await tester.pumpAndSettle();
+    await save(tester);
+
+    final body = panels.bodies['updateReachConfig']! as Map<String, Object?>;
+    expect(body['hostAlerts'], true);
+    expect(body['enabled'], true);
+    expect(panels.reachConfig.hostAlerts, isTrue);
+  });
+
   testWidgets('the form marks a value out of range, a plain sign-in and the '
       'field the panel refuses', (tester) async {
     await pumpReach(tester);

@@ -105,7 +105,7 @@ class _KeyPanel implements HttpClientAdapter {
   /// How many key sign-ins to fail before they reach the panel.
   var unreachableSignIns = 0;
 
-  String? _cookieOf(Map<String, dynamic> headers) =>
+  String? cookieOf(Map<String, dynamic> headers) =>
       (_header(headers, 'cookie') as String?)?.split('=').last;
 
   ResponseBody _json(Object body, {int status = 200, String? cookie}) =>
@@ -172,10 +172,10 @@ class _KeyPanel implements HttpClientAdapter {
         }, cookie: cookie);
       case 'GET api/session':
         final known =
-            !sessionsEnd && sessions.containsKey(_cookieOf(options.headers));
+            !sessionsEnd && sessions.containsKey(cookieOf(options.headers));
         return _json({'needsSetup': false, 'username': known ? 'admin' : null});
     }
-    final key = sessions[_cookieOf(options.headers)];
+    final key = sessions[cookieOf(options.headers)];
     if (key == null) {
       return _unauthorized();
     }
@@ -184,7 +184,11 @@ class _KeyPanel implements HttpClientAdapter {
         'error': {'code': 'forbidden', 'message': '', 'field': 'scope'},
       }, status: 403);
     }
-    return _json(path == 'api/status' ? _status : <String, Object>{});
+    return _json(switch (path) {
+      'api/status' => _status,
+      _ when path.endsWith('/log') => {'lines': <String>[]},
+      _ => <String, Object>{},
+    });
   }
 
   static const _status = {
@@ -239,6 +243,17 @@ void main() {
     }
     final change = calls.lastWhere((call) => call.method == 'POST');
     expect(change.headers['X-Mintyx'], '1');
+  });
+
+  test('a gateway log, holding what people sent, is read with the key that '
+      'may change things', () async {
+    await api.status();
+    await api.gatewayLog('hermes', 'hermes-gateway.service');
+
+    expect(signer.signed, ['everyday', 'hardware']);
+    final read = panel.seen.lastWhere((call) => call.path.endsWith('/log'));
+    expect(read.method, 'GET');
+    expect(panel.sessions[panel.cookieOf(read.headers)], 'hardware');
   });
 
   test('a Touch ID key restored from another Mac still reads, and a change '

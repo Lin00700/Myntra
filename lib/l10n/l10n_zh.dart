@@ -7684,4 +7684,161 @@ class AppLocalizationsZh extends AppLocalizations {
   String panelAppOpenStartConfirm(String name) {
     return '$name 尚未运行。要先启动它吗？';
   }
+
+  @override
+  String get panelAppStatusOthers => '其他账户已安装';
+
+  @override
+  String get panelAppOthers => '其他账户装的';
+
+  @override
+  String get panelAppOthersTip =>
+      '这些账户在自己的家目录里装了一份。面板只列出来，不会卸载它们；需要的话仍可以给 root 另装一份。';
+
+  @override
+  String get panelHermesAgents => '这台服务器上的 Hermes';
+
+  @override
+  String get panelHermesAgentsTip =>
+      '每一个都在自己的账户下运行，面板也以那个账户的身份执行 Hermes 的命令，不会用 root。';
+
+  @override
+  String get panelHermesOutdated =>
+      '这台服务器上的 Mintyx 版本较旧，更新后才能在这里管理 Hermes Agent。';
+
+  @override
+  String panelHermesTitle(String account) {
+    return 'Hermes（$account）';
+  }
+
+  @override
+  String get panelHermesModel => '默认模型';
+
+  @override
+  String get panelHermesProvider => '服务商';
+
+  @override
+  String get panelHermesModelTip =>
+      '只换模型，服务商不变。要换服务商得先登录新的服务商，请用 SSH 登录服务器运行 hermes model。';
+
+  @override
+  String get panelHermesModelInvalid =>
+      '模型名只能用字母、数字和 . _ : / @ + -，以字母或数字开头，最多 128 个字符。';
+
+  @override
+  String get panelHermesSoul => '人设';
+
+  @override
+  String get panelHermesSoulHint => 'Hermes 是谁、怎么说话';
+
+  @override
+  String get panelHermesSoulTip =>
+      '这是 Hermes 的 SOUL.md，保存时整份替换。面板会保留文件原来的属主和权限，原来只有 root 能改的人设，保存后仍然只有 root 能改。';
+
+  @override
+  String get panelHermesSoulTooLong => '人设最多 48 KiB 的文本。';
+
+  @override
+  String get panelHermesSoulRefused =>
+      '人设文件是链接、不是普通文件或者太大，面板不会改它。请用 SSH 登录服务器处理。';
+
+  @override
+  String get panelHermesApplyTip => '换了模型或人设后，Hermes 在新对话（/new）或网关重启后才会用上。';
+
+  @override
+  String get panelHermesPause => '急停';
+
+  @override
+  String get panelHermesResume => '恢复';
+
+  @override
+  String get panelHermesPaused => '已急停';
+
+  @override
+  String get panelHermesPauseTip =>
+      '急停后，定时任务、看板和网关都不再开始新的对话，正在进行的不会被打断。恢复后照常工作。';
+
+  @override
+  String get panelHermesPauseReason => '原因';
+
+  @override
+  String get panelHermesPauseReasonHint => '可不填';
+
+  @override
+  String get panelHermesPauseReasonInvalid => '原因最多 200 个字，不能换行。';
+
+  @override
+  String get panelHermesGateways => '网关';
+
+  @override
+  String get panelHermesGatewayMissing => '没有网关服务';
+
+  @override
+  String get panelHermesGatewayNone =>
+      '网关让 Hermes 在聊天软件里一直能回复。用 SSH 登录服务器运行 hermes gateway install 装好后，就会显示在这里。';
+
+  @override
+  String panelHermesGatewaysUp(int running, int total) {
+    return '网关 $running/$total 运行中';
+  }
+
+  @override
+  String get panelHermesGatewayLog => '日志';
+
+  @override
+  String panelHermesGatewayStopConfirm(String unit) {
+    return '停止 $unit？停下后 Hermes 不再回复聊天软件里的消息，在你再次启动之前，开机时也不会自动启动。';
+  }
+
+  @override
+  String get panelHermesGatewayTip =>
+      '启动网关会同时设为开机启动，停止会同时取消。日志里有别人发给 Hermes 的内容，只读的登录方式看不了。';
+
+  @override
+  String panelHermesCommandFailed(String message) {
+    return 'Hermes 的命令失败了：$message';
+  }
+
+  @override
+  String get panelReachHostAlerts => '主机资源提醒';
+
+  @override
+  String get panelReachHostAlertsHelp =>
+      '服务器的磁盘或内存快用完时发一封邮件，恢复后再发一封。每 5 分钟检查一次，连续两次都告急才发。和定时检测互不影响，但要先填好下面的发信服务器。';
+
+  @override
+  String get panelSettingsMore => '更多设置';
+
+  @override
+  String get panelSettingsMoreTip => '网页面板设置里的其余部分在这几个页面里。';
+
+  @override
+  String get panelAuditActionHermesPause => 'Hermes 急停';
+
+  @override
+  String get panelAuditActionHermesResume => 'Hermes 恢复';
+
+  @override
+  String get panelAuditActionHermesModel => '更换 Hermes 模型';
+
+  @override
+  String get panelAuditActionHermesSoul => '修改 Hermes 人设';
+
+  @override
+  String get panelAuditActionHermesGatewayStart => '启动 Hermes 网关';
+
+  @override
+  String get panelAuditActionHermesGatewayStartFail => '启动 Hermes 网关失败';
+
+  @override
+  String get panelAuditActionHermesGatewayStop => '停止 Hermes 网关';
+
+  @override
+  String get panelAuditActionHermesGatewayStopFail => '停止 Hermes 网关失败';
+
+  @override
+  String get panelAuditActionHermesGatewayRestart => '重启 Hermes 网关';
+
+  @override
+  String get panelAuditActionHermesGatewayRestartFail => '重启 Hermes 网关失败';
 }

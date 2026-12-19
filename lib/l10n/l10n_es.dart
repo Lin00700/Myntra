@@ -8359,4 +8359,170 @@ class AppLocalizationsEs extends AppLocalizations {
   String panelAppOpenStartConfirm(String name) {
     return '$name no está en ejecución. ¿Iniciarlo primero?';
   }
+
+  @override
+  String get panelAppStatusOthers => 'Instalado por otras cuentas';
+
+  @override
+  String get panelAppOthers => 'Copias de otras cuentas';
+
+  @override
+  String get panelAppOthersTip =>
+      'Estas cuentas lo instalaron en su propia carpeta personal. El panel muestra esas copias pero nunca las desinstala; aún puedes instalar una para root.';
+
+  @override
+  String get panelHermesAgents => 'Hermes en este servidor';
+
+  @override
+  String get panelHermesAgentsTip =>
+      'Cada uno se ejecuta con su propia cuenta; el panel ejecuta los comandos de Hermes como esa cuenta, nunca como root.';
+
+  @override
+  String get panelHermesOutdated =>
+      'El Mintyx de este servidor es antiguo; actualízalo para gestionar Hermes Agent aquí.';
+
+  @override
+  String panelHermesTitle(String account) {
+    return 'Hermes ($account)';
+  }
+
+  @override
+  String get panelHermesModel => 'Modelo predeterminado';
+
+  @override
+  String get panelHermesProvider => 'Proveedor';
+
+  @override
+  String get panelHermesModelTip =>
+      'Solo cambia el modelo; el proveedor se mantiene. Para cambiar de proveedor, primero inicia sesión en el nuevo: conéctate por SSH y ejecuta hermes model.';
+
+  @override
+  String get panelHermesModelInvalid =>
+      'Usa letras, números y . _ : / @ + -, empezando por una letra o un número, hasta 128 caracteres.';
+
+  @override
+  String get panelHermesSoul => 'Personalidad';
+
+  @override
+  String get panelHermesSoulHint => 'Quién es Hermes y cómo habla';
+
+  @override
+  String get panelHermesSoulTip =>
+      'Es el SOUL.md de Hermes y se reemplaza entero al guardar. El panel conserva el propietario y los permisos del archivo, así que una personalidad que solo root puede cambiar sigue así.';
+
+  @override
+  String get panelHermesSoulTooLong =>
+      'La personalidad debe ser un texto de 48 KiB como máximo.';
+
+  @override
+  String get panelHermesSoulRefused =>
+      'El archivo de personalidad es un enlace, no es un archivo normal o es demasiado grande, así que el panel no lo toca. Cámbialo por SSH.';
+
+  @override
+  String get panelHermesApplyTip =>
+      'Hermes usa el nuevo modelo o la nueva personalidad en una conversación nueva (/new) o después de reiniciar su pasarela.';
+
+  @override
+  String get panelHermesPause => 'Parada de emergencia';
+
+  @override
+  String get panelHermesResume => 'Reanudar';
+
+  @override
+  String get panelHermesPaused => 'Detenido';
+
+  @override
+  String get panelHermesPauseTip =>
+      'Mientras está detenido, las tareas programadas, el tablero y las pasarelas no inician conversaciones nuevas; las que están en curso no se cortan. Reanuda para volver a la normalidad.';
+
+  @override
+  String get panelHermesPauseReason => 'Motivo';
+
+  @override
+  String get panelHermesPauseReasonHint => 'Opcional';
+
+  @override
+  String get panelHermesPauseReasonInvalid =>
+      'El motivo es una sola línea de 200 caracteres como máximo.';
+
+  @override
+  String get panelHermesGateways => 'Pasarela';
+
+  @override
+  String get panelHermesGatewayMissing => 'Sin servicio de pasarela';
+
+  @override
+  String get panelHermesGatewayNone =>
+      'La pasarela mantiene a Hermes respondiendo en las aplicaciones de chat. Instálala por SSH con hermes gateway install y aparecerá aquí.';
+
+  @override
+  String panelHermesGatewaysUp(int running, int total) {
+    return 'Pasarelas activas $running/$total';
+  }
+
+  @override
+  String get panelHermesGatewayLog => 'Registro';
+
+  @override
+  String panelHermesGatewayStopConfirm(String unit) {
+    return '¿Detener $unit? Hermes deja de responder en las aplicaciones de chat y la pasarela ya no se inicia al arrancar, hasta que la vuelvas a iniciar.';
+  }
+
+  @override
+  String get panelHermesGatewayTip =>
+      'Iniciar una pasarela también la activa al arrancar; detenerla lo desactiva. Su registro contiene lo que se le envió a Hermes, así que un inicio de sesión de solo lectura no puede abrirlo.';
+
+  @override
+  String panelHermesCommandFailed(String message) {
+    return 'El comando de Hermes falló: $message';
+  }
+
+  @override
+  String get panelReachHostAlerts => 'Alertas de recursos';
+
+  @override
+  String get panelReachHostAlertsHelp =>
+      'Recibe un correo cuando el disco o la memoria del servidor se estén agotando, y otro cuando se recupere. Se comprueba cada 5 minutos; el correo sale tras dos comprobaciones seguidas. Es independiente de la comprobación programada, pero necesita el servidor de correo de abajo.';
+
+  @override
+  String get panelSettingsMore => 'Más ajustes';
+
+  @override
+  String get panelSettingsMoreTip =>
+      'El resto de los ajustes del panel web está en estas páginas.';
+
+  @override
+  String get panelAuditActionHermesPause => 'Hermes detenido';
+
+  @override
+  String get panelAuditActionHermesResume => 'Hermes reanudado';
+
+  @override
+  String get panelAuditActionHermesModel => 'Modelo de Hermes cambiado';
+
+  @override
+  String get panelAuditActionHermesSoul => 'Personalidad de Hermes cambiada';
+
+  @override
+  String get panelAuditActionHermesGatewayStart =>
+      'Pasarela de Hermes iniciada';
+
+  @override
+  String get panelAuditActionHermesGatewayStartFail =>
+      'Error al iniciar la pasarela de Hermes';
+
+  @override
+  String get panelAuditActionHermesGatewayStop => 'Pasarela de Hermes detenida';
+
+  @override
+  String get panelAuditActionHermesGatewayStopFail =>
+      'Error al detener la pasarela de Hermes';
+
+  @override
+  String get panelAuditActionHermesGatewayRestart =>
+      'Pasarela de Hermes reiniciada';
+
+  @override
+  String get panelAuditActionHermesGatewayRestartFail =>
+      'Error al reiniciar la pasarela de Hermes';
 }

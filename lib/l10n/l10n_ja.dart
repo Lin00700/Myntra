@@ -7813,4 +7813,162 @@ class AppLocalizationsJa extends AppLocalizations {
   String panelAppOpenStartConfirm(String name) {
     return '$name は実行されていません。先に起動しますか？';
   }
+
+  @override
+  String get panelAppStatusOthers => '他のアカウントがインストール済み';
+
+  @override
+  String get panelAppOthers => '他のアカウントのコピー';
+
+  @override
+  String get panelAppOthersTip =>
+      'これらのアカウントが自分のホームフォルダーにインストールしたものです。パネルは一覧に表示するだけで、アンインストールはしません。必要なら root 用に別途インストールできます。';
+
+  @override
+  String get panelHermesAgents => 'このサーバーの Hermes';
+
+  @override
+  String get panelHermesAgentsTip =>
+      'それぞれ自分のアカウントで動いています。パネルも Hermes のコマンドをそのアカウントとして実行し、root では実行しません。';
+
+  @override
+  String get panelHermesOutdated =>
+      'このサーバーの Mintyx は古いバージョンです。更新すると、ここで Hermes Agent を管理できます。';
+
+  @override
+  String panelHermesTitle(String account) {
+    return 'Hermes（$account）';
+  }
+
+  @override
+  String get panelHermesModel => '既定のモデル';
+
+  @override
+  String get panelHermesProvider => 'プロバイダー';
+
+  @override
+  String get panelHermesModelTip =>
+      'モデルだけを変更し、プロバイダーはそのままです。プロバイダーを変えるには、先に新しいプロバイダーにログインする必要があります。SSH でサーバーに接続し、hermes model を実行してください。';
+
+  @override
+  String get panelHermesModelInvalid =>
+      'モデル名には英数字と . _ : / @ + - を使い、英数字で始め、128 文字以内にしてください。';
+
+  @override
+  String get panelHermesSoul => '人格設定';
+
+  @override
+  String get panelHermesSoulHint => 'Hermes の人物像と話し方';
+
+  @override
+  String get panelHermesSoulTip =>
+      'Hermes の SOUL.md です。保存するとファイル全体が置き換わります。パネルはファイルの所有者と権限をそのまま残すので、root だけが変更できる人格設定は保存後もそのままです。';
+
+  @override
+  String get panelHermesSoulTooLong => '人格設定は 48 KiB 以内のテキストにしてください。';
+
+  @override
+  String get panelHermesSoulRefused =>
+      '人格設定ファイルがリンクか、通常のファイルでないか、大きすぎるため、パネルは変更しません。SSH で変更してください。';
+
+  @override
+  String get panelHermesApplyTip =>
+      'モデルや人格設定の変更は、新しい会話（/new）またはゲートウェイの再起動後に反映されます。';
+
+  @override
+  String get panelHermesPause => '緊急停止';
+
+  @override
+  String get panelHermesResume => '再開';
+
+  @override
+  String get panelHermesPaused => '緊急停止中';
+
+  @override
+  String get panelHermesPauseTip =>
+      '緊急停止中は、定期タスク、ボード、ゲートウェイが新しい会話を始めません。進行中の会話は中断されません。再開すると通常どおり動きます。';
+
+  @override
+  String get panelHermesPauseReason => '理由';
+
+  @override
+  String get panelHermesPauseReasonHint => '任意';
+
+  @override
+  String get panelHermesPauseReasonInvalid => '理由は 1 行、200 文字以内にしてください。';
+
+  @override
+  String get panelHermesGateways => 'ゲートウェイ';
+
+  @override
+  String get panelHermesGatewayMissing => 'ゲートウェイサービスなし';
+
+  @override
+  String get panelHermesGatewayNone =>
+      'ゲートウェイがあると、Hermes はチャットアプリでいつでも返信できます。SSH でサーバーに接続して hermes gateway install でインストールすると、ここに表示されます。';
+
+  @override
+  String panelHermesGatewaysUp(int running, int total) {
+    return 'ゲートウェイ $running/$total 稼働中';
+  }
+
+  @override
+  String get panelHermesGatewayLog => 'ログ';
+
+  @override
+  String panelHermesGatewayStopConfirm(String unit) {
+    return '$unit を停止しますか？停止すると Hermes はチャットアプリで返信しなくなり、再び起動するまでサーバー起動時にも自動では起動しません。';
+  }
+
+  @override
+  String get panelHermesGatewayTip =>
+      'ゲートウェイを起動すると自動起動も有効になり、停止すると自動起動も解除されます。ログには Hermes に送られたメッセージが含まれるため、読み取り専用のサインインでは開けません。';
+
+  @override
+  String panelHermesCommandFailed(String message) {
+    return 'Hermes のコマンドが失敗しました：$message';
+  }
+
+  @override
+  String get panelReachHostAlerts => 'ホストリソースの警告';
+
+  @override
+  String get panelReachHostAlertsHelp =>
+      'サーバーのディスクやメモリが不足しそうなときにメールを送り、回復したらもう一通送ります。5 分ごとに確認し、2 回続けて不足したときだけ送ります。定期チェックとは独立していますが、下のメールサーバーの設定が必要です。';
+
+  @override
+  String get panelSettingsMore => 'その他の設定';
+
+  @override
+  String get panelSettingsMoreTip => 'Web パネルの設定の残りはこれらのページにあります。';
+
+  @override
+  String get panelAuditActionHermesPause => 'Hermes を緊急停止';
+
+  @override
+  String get panelAuditActionHermesResume => 'Hermes を再開';
+
+  @override
+  String get panelAuditActionHermesModel => 'Hermes のモデルを変更';
+
+  @override
+  String get panelAuditActionHermesSoul => 'Hermes の人格設定を変更';
+
+  @override
+  String get panelAuditActionHermesGatewayStart => 'Hermes ゲートウェイを起動';
+
+  @override
+  String get panelAuditActionHermesGatewayStartFail => 'Hermes ゲートウェイの起動に失敗';
+
+  @override
+  String get panelAuditActionHermesGatewayStop => 'Hermes ゲートウェイを停止';
+
+  @override
+  String get panelAuditActionHermesGatewayStopFail => 'Hermes ゲートウェイの停止に失敗';
+
+  @override
+  String get panelAuditActionHermesGatewayRestart => 'Hermes ゲートウェイを再起動';
+
+  @override
+  String get panelAuditActionHermesGatewayRestartFail => 'Hermes ゲートウェイの再起動に失敗';
 }
