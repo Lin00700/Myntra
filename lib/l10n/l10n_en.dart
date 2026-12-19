@@ -8273,4 +8273,168 @@ class AppLocalizationsEn extends AppLocalizations {
   String panelAppOpenStartConfirm(String name) {
     return '$name is not running. Start it first?';
   }
+
+  @override
+  String get panelAppStatusOthers => 'Installed by other accounts';
+
+  @override
+  String get panelAppOthers => 'Other accounts\' copies';
+
+  @override
+  String get panelAppOthersTip =>
+      'These accounts installed it in their own home folders. The panel lists those copies but never uninstalls them; you can still install one for root.';
+
+  @override
+  String get panelHermesAgents => 'Hermes Agents on this server';
+
+  @override
+  String get panelHermesAgentsTip =>
+      'Each one runs under its own account; the panel runs Hermes\' commands as that account, never as root.';
+
+  @override
+  String get panelHermesOutdated =>
+      'The Mintyx on this server is older; update it to manage Hermes Agent here.';
+
+  @override
+  String panelHermesTitle(String account) {
+    return 'Hermes ($account)';
+  }
+
+  @override
+  String get panelHermesModel => 'Default model';
+
+  @override
+  String get panelHermesProvider => 'Provider';
+
+  @override
+  String get panelHermesModelTip =>
+      'Changes the model only; the provider stays. To switch providers, sign in to the new one first: connect over SSH and run hermes model.';
+
+  @override
+  String get panelHermesModelInvalid =>
+      'Use letters, digits and . _ : / @ + -, starting with a letter or digit, up to 128 characters.';
+
+  @override
+  String get panelHermesSoul => 'Persona';
+
+  @override
+  String get panelHermesSoulHint => 'Who Hermes is and how it talks';
+
+  @override
+  String get panelHermesSoulTip =>
+      'This is Hermes\' SOUL.md, replaced as a whole when you save. The panel keeps the file\'s owner and permissions, so a persona only root may change stays that way.';
+
+  @override
+  String get panelHermesSoulTooLong =>
+      'The persona must be text of at most 48 KiB.';
+
+  @override
+  String get panelHermesSoulRefused =>
+      'The persona file is a link, not a regular file, or too large, so the panel leaves it alone. Change it over SSH.';
+
+  @override
+  String get panelHermesApplyTip =>
+      'Hermes picks up a new model or persona in a new conversation (/new) or after its gateway restarts.';
+
+  @override
+  String get panelHermesPause => 'Emergency stop';
+
+  @override
+  String get panelHermesResume => 'Resume';
+
+  @override
+  String get panelHermesPaused => 'Stopped';
+
+  @override
+  String get panelHermesPauseTip =>
+      'While stopped, scheduled jobs, the board and the gateways start no new conversations; ones already under way are not cut off. Resume to go back to normal.';
+
+  @override
+  String get panelHermesPauseReason => 'Reason';
+
+  @override
+  String get panelHermesPauseReasonHint => 'Optional';
+
+  @override
+  String get panelHermesPauseReasonInvalid =>
+      'The reason is one line of at most 200 characters.';
+
+  @override
+  String get panelHermesGateways => 'Gateway';
+
+  @override
+  String get panelHermesGatewayMissing => 'No gateway service';
+
+  @override
+  String get panelHermesGatewayNone =>
+      'The gateway keeps Hermes answering in chat apps. Install it over SSH with hermes gateway install, and it shows up here.';
+
+  @override
+  String panelHermesGatewaysUp(int running, int total) {
+    return 'Gateways running $running/$total';
+  }
+
+  @override
+  String get panelHermesGatewayLog => 'Log';
+
+  @override
+  String panelHermesGatewayStopConfirm(String unit) {
+    return 'Stop $unit? Hermes stops answering in chat apps and the gateway no longer starts at boot, until you start it again.';
+  }
+
+  @override
+  String get panelHermesGatewayTip =>
+      'Starting a gateway also starts it at boot; stopping it also stops that. Its log holds what people sent Hermes, so a read-only sign-in cannot open it.';
+
+  @override
+  String panelHermesCommandFailed(String message) {
+    return 'Hermes\' command failed: $message';
+  }
+
+  @override
+  String get panelReachHostAlerts => 'Host resource alerts';
+
+  @override
+  String get panelReachHostAlertsHelp =>
+      'Get an email when the server\'s disk or memory is running out, and another when it recovers. Checked every 5 minutes; mail goes out after two checks in a row. Independent of the scheduled check, but it needs the mail server below.';
+
+  @override
+  String get panelSettingsMore => 'More settings';
+
+  @override
+  String get panelSettingsMoreTip =>
+      'The rest of the web panel\'s settings live on these pages.';
+
+  @override
+  String get panelAuditActionHermesPause => 'Hermes stopped';
+
+  @override
+  String get panelAuditActionHermesResume => 'Hermes resumed';
+
+  @override
+  String get panelAuditActionHermesModel => 'Hermes model changed';
+
+  @override
+  String get panelAuditActionHermesSoul => 'Hermes persona changed';
+
+  @override
+  String get panelAuditActionHermesGatewayStart => 'Hermes gateway started';
+
+  @override
+  String get panelAuditActionHermesGatewayStartFail =>
+      'Hermes gateway start failed';
+
+  @override
+  String get panelAuditActionHermesGatewayStop => 'Hermes gateway stopped';
+
+  @override
+  String get panelAuditActionHermesGatewayStopFail =>
+      'Hermes gateway stop failed';
+
+  @override
+  String get panelAuditActionHermesGatewayRestart => 'Hermes gateway restarted';
+
+  @override
+  String get panelAuditActionHermesGatewayRestartFail =>
+      'Hermes gateway restart failed';
 }

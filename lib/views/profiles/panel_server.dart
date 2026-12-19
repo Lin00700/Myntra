@@ -23,6 +23,7 @@ import 'package:fl_clash/views/profiles/panel/desktop_tabs.dart';
 import 'package:fl_clash/views/profiles/panel/lines.dart';
 import 'package:fl_clash/views/profiles/panel/overview_board.dart';
 import 'package:fl_clash/views/profiles/panel/quick_open.dart';
+import 'package:fl_clash/views/profiles/panel/settings.dart';
 import 'package:fl_clash/views/profiles/panel/terminal.dart';
 import 'package:fl_clash/views/profiles/panel/visitors.dart';
 import 'package:fl_clash/views/profiles/panel/visitors_detail.dart';
@@ -204,7 +205,7 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
       final apps = await ref.read(panelAppsProvider(serverId).future);
       installed.addAll([
         for (final app in apps.apps)
-          if (app.installed) app.id,
+          if (app.onServer) app.id,
       ]);
     } catch (_) {
       softwareUnknown = true;
@@ -422,6 +423,10 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
         PanelFunction.account => PanelAccountView(
           serverId: server.id,
           withSignInMode: true,
+        ),
+        PanelFunction.settings => PanelSettingsView(
+          serverId: server.id,
+          onOpenPage: _openManagePage,
         ),
         _ => function.page!.page(server.id),
       },

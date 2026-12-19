@@ -8366,4 +8366,169 @@ class AppLocalizationsFr extends AppLocalizations {
   String panelAppOpenStartConfirm(String name) {
     return '$name n’est pas en cours d’exécution. Le démarrer d’abord ?';
   }
+
+  @override
+  String get panelAppStatusOthers => 'Installé par d\'autres comptes';
+
+  @override
+  String get panelAppOthers => 'Copies d\'autres comptes';
+
+  @override
+  String get panelAppOthersTip =>
+      'Ces comptes l\'ont installé dans leur propre dossier personnel. Le panneau affiche ces copies mais ne les désinstalle jamais ; vous pouvez toujours en installer une pour root.';
+
+  @override
+  String get panelHermesAgents => 'Hermes sur ce serveur';
+
+  @override
+  String get panelHermesAgentsTip =>
+      'Chacun tourne sous son propre compte ; le panneau exécute les commandes de Hermes en tant que ce compte, jamais en root.';
+
+  @override
+  String get panelHermesOutdated =>
+      'Le Mintyx de ce serveur est trop ancien ; mettez-le à jour pour gérer Hermes Agent ici.';
+
+  @override
+  String panelHermesTitle(String account) {
+    return 'Hermes ($account)';
+  }
+
+  @override
+  String get panelHermesModel => 'Modèle par défaut';
+
+  @override
+  String get panelHermesProvider => 'Fournisseur';
+
+  @override
+  String get panelHermesModelTip =>
+      'Seul le modèle change ; le fournisseur reste le même. Pour changer de fournisseur, connectez-vous d\'abord au nouveau : ouvrez une session SSH et lancez hermes model.';
+
+  @override
+  String get panelHermesModelInvalid =>
+      'Utilisez des lettres, des chiffres et . _ : / @ + -, en commençant par une lettre ou un chiffre, 128 caractères au plus.';
+
+  @override
+  String get panelHermesSoul => 'Personnalité';
+
+  @override
+  String get panelHermesSoulHint => 'Qui est Hermes et comment il parle';
+
+  @override
+  String get panelHermesSoulTip =>
+      'C\'est le SOUL.md de Hermes, remplacé en entier à l\'enregistrement. Le panneau conserve le propriétaire et les droits du fichier : une personnalité que seul root peut modifier le reste.';
+
+  @override
+  String get panelHermesSoulTooLong =>
+      'La personnalité doit être un texte de 48 Kio au plus.';
+
+  @override
+  String get panelHermesSoulRefused =>
+      'Le fichier de personnalité est un lien, n\'est pas un fichier ordinaire ou est trop volumineux : le panneau n\'y touche pas. Modifiez-le via SSH.';
+
+  @override
+  String get panelHermesApplyTip =>
+      'Hermes prend en compte un nouveau modèle ou une nouvelle personnalité dans une nouvelle conversation (/new) ou après le redémarrage de sa passerelle.';
+
+  @override
+  String get panelHermesPause => 'Arrêt d\'urgence';
+
+  @override
+  String get panelHermesResume => 'Reprendre';
+
+  @override
+  String get panelHermesPaused => 'Arrêté';
+
+  @override
+  String get panelHermesPauseTip =>
+      'À l\'arrêt, les tâches planifiées, le tableau et les passerelles ne démarrent plus de nouvelles conversations ; celles en cours ne sont pas interrompues. Reprenez pour revenir à la normale.';
+
+  @override
+  String get panelHermesPauseReason => 'Motif';
+
+  @override
+  String get panelHermesPauseReasonHint => 'Facultatif';
+
+  @override
+  String get panelHermesPauseReasonInvalid =>
+      'Le motif tient sur une ligne de 200 caractères au plus.';
+
+  @override
+  String get panelHermesGateways => 'Passerelle';
+
+  @override
+  String get panelHermesGatewayMissing => 'Aucun service de passerelle';
+
+  @override
+  String get panelHermesGatewayNone =>
+      'La passerelle permet à Hermes de répondre en continu dans les applications de discussion. Installez-la via SSH avec hermes gateway install et elle apparaîtra ici.';
+
+  @override
+  String panelHermesGatewaysUp(int running, int total) {
+    return 'Passerelles actives $running/$total';
+  }
+
+  @override
+  String get panelHermesGatewayLog => 'Journal';
+
+  @override
+  String panelHermesGatewayStopConfirm(String unit) {
+    return 'Arrêter $unit ? Hermes ne répond plus dans les applications de discussion et la passerelle ne démarre plus au démarrage du serveur, jusqu\'à ce que vous la relanciez.';
+  }
+
+  @override
+  String get panelHermesGatewayTip =>
+      'Démarrer une passerelle l\'active aussi au démarrage, l\'arrêter le désactive. Son journal contient ce que l\'on a envoyé à Hermes : une connexion en lecture seule ne peut pas l\'ouvrir.';
+
+  @override
+  String panelHermesCommandFailed(String message) {
+    return 'La commande de Hermes a échoué : $message';
+  }
+
+  @override
+  String get panelReachHostAlerts => 'Alertes de ressources';
+
+  @override
+  String get panelReachHostAlertsHelp =>
+      'Recevez un e-mail quand le disque ou la mémoire du serveur arrive à saturation, et un autre quand tout revient à la normale. Vérifié toutes les 5 minutes ; l\'e-mail part après deux vérifications d\'affilée. Indépendant de la vérification planifiée, mais nécessite le serveur de messagerie ci-dessous.';
+
+  @override
+  String get panelSettingsMore => 'Autres réglages';
+
+  @override
+  String get panelSettingsMoreTip =>
+      'Le reste des réglages du panneau web se trouve sur ces pages.';
+
+  @override
+  String get panelAuditActionHermesPause => 'Hermes arrêté';
+
+  @override
+  String get panelAuditActionHermesResume => 'Hermes repris';
+
+  @override
+  String get panelAuditActionHermesModel => 'Modèle de Hermes modifié';
+
+  @override
+  String get panelAuditActionHermesSoul => 'Personnalité de Hermes modifiée';
+
+  @override
+  String get panelAuditActionHermesGatewayStart => 'Passerelle Hermes démarrée';
+
+  @override
+  String get panelAuditActionHermesGatewayStartFail =>
+      'Échec du démarrage de la passerelle Hermes';
+
+  @override
+  String get panelAuditActionHermesGatewayStop => 'Passerelle Hermes arrêtée';
+
+  @override
+  String get panelAuditActionHermesGatewayStopFail =>
+      'Échec de l\'arrêt de la passerelle Hermes';
+
+  @override
+  String get panelAuditActionHermesGatewayRestart =>
+      'Passerelle Hermes redémarrée';
+
+  @override
+  String get panelAuditActionHermesGatewayRestartFail =>
+      'Échec du redémarrage de la passerelle Hermes';
 }

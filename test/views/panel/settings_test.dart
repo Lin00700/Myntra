@@ -8,7 +8,9 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/panel_admin.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/profiles/panel/attacks.dart';
 import 'package:fl_clash/views/profiles/panel/common.dart';
+import 'package:fl_clash/views/profiles/panel/destinations.dart';
 import 'package:fl_clash/views/profiles/panel/settings.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -91,6 +93,27 @@ void main() {
       find.text(l.panelSettingsDefaultValue(l.secondsCount(4))),
       findsOneWidget,
     );
+  });
+
+  testWidgets('the rest of the web panel settings open from here', (
+    tester,
+  ) async {
+    await pumpSettings(tester);
+    final l = currentAppLocalizations;
+
+    for (final page in [
+      PanelManagePage.account,
+      PanelManagePage.reach,
+      PanelManagePage.attacks,
+    ]) {
+      expect(find.text(page.label(l)), findsOneWidget);
+    }
+    expect(find.text(l.panelSettingsMoreTip), findsOneWidget);
+
+    await openForm(tester, PanelManagePage.attacks.label(l));
+
+    expect(find.byType(PanelAttacksView), findsOneWidget);
+    expect(panels.calls, contains('attackSummary'));
   });
 
   testWidgets('general settings are checked before they are sent whole', (

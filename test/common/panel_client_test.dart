@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/panel.dart';
 import 'package:fl_clash/common/panel_client.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _token = 'mtx_Q2hhbmdlTWVJbkNsZWFyVGV4dE5ldmVyX0V2ZXI';
@@ -220,6 +221,124 @@ void main() {
       }),
     });
     expect((await _api(empty).status()).lineCount, 0);
+  });
+
+  test(
+    'reads other accounts\' copies and the Hermes Agents they run',
+    () async {
+      const done = (status: 204, body: '', contentType: 'text/plain');
+      const accepted = (status: 202, body: '', contentType: 'text/plain');
+      final agent = {'account': 'hermes', 'model': 'grok-4', 'paused': true};
+      final adapter = _Adapter({
+        'GET /mintyx/api/apps': _ok({
+          'supported': true,
+          'apps': [
+            {
+              'id': 'hermes-agent',
+              'installed': false,
+              'others': [
+                {'account': 'hermes', 'version': '0.21.5'},
+              ],
+            },
+          ],
+          'job': {
+            'app': 'hermes-agent',
+            'action': 'restart',
+            'target': 'hermes-gateway.service',
+            'state': 'running',
+          },
+        }),
+        'GET /mintyx/api/hermes': _ok({
+          'supported': true,
+          'agents': [
+            {
+              'account': 'hermes',
+              'model': 'grok-4.7',
+              'provider': 'xai-oauth',
+              'gateways': [
+                {
+                  'unit': 'hermes-gateway.service',
+                  'status': 'running',
+                  'enabled': true,
+                  'since': '2026-12-14T14:21:37Z',
+                },
+              ],
+            },
+          ],
+          'job': null,
+        }),
+        'POST /mintyx/api/hermes/hermes/pause': _ok(agent),
+        'POST /mintyx/api/hermes/hermes/resume': _ok(agent),
+        'PUT /mintyx/api/hermes/hermes/model': _ok(agent),
+        'GET /mintyx/api/hermes/hermes/soul': _ok({
+          'text': 'You are calm.',
+          'exists': true,
+        }),
+        'PUT /mintyx/api/hermes/hermes/soul': done,
+        'POST /mintyx/api/hermes/hermes/gateways/hermes-gateway.service/stop':
+            accepted,
+        'GET /mintyx/api/hermes/hermes/gateways/hermes-gateway.service/log':
+            _ok({
+              'lines': ['started', 'ready'],
+            }),
+      });
+      final api = _api(adapter);
+
+      final apps = await api.apps();
+      expect(apps.apps.single.onServer, isTrue);
+      expect(apps.apps.single.others.single.account, 'hermes');
+      expect(apps.job?.target, 'hermes-gateway.service');
+
+      final hermes = await api.hermes();
+      final gateway = hermes.agents.single.gateways.single;
+      expect(hermes.agents.single.provider, 'xai-oauth');
+      expect(gateway.since, DateTime.utc(2026, 12, 14, 14, 21, 37));
+      expect(gateway.enabled, isTrue);
+
+      expect((await api.pauseHermes('hermes', 'rotating keys')).paused, isTrue);
+      await api.resumeHermes('hermes');
+      expect((await api.setHermesModel('hermes', 'grok-4')).model, 'grok-4');
+      expect((await api.hermesSoul('hermes')).text, 'You are calm.');
+      await api.setHermesSoul('hermes', 'You are brisk.');
+      await api.runGatewayAction('hermes', 'hermes-gateway.service', 'stop');
+      expect(await api.gatewayLog('hermes', 'hermes-gateway.service'), [
+        'started',
+        'ready',
+      ]);
+
+      final bodies = {
+        for (final request in adapter.requests)
+          '${request.method} ${request.uri.path}': request.body,
+      };
+      expect(bodies['POST /mintyx/api/hermes/hermes/pause'], {
+        'reason': 'rotating keys',
+      });
+      expect(bodies['PUT /mintyx/api/hermes/hermes/model'], {
+        'model': 'grok-4',
+      });
+      expect(bodies['PUT /mintyx/api/hermes/hermes/soul'], {
+        'text': 'You are brisk.',
+      });
+    },
+  );
+
+  test('a Hermes command that failed says what it printed', () async {
+    final adapter = _Adapter({
+      'PUT /mintyx/api/hermes/hermes/model': _error(
+        502,
+        'agent',
+        'config is locked',
+      ),
+    });
+
+    await expectLater(
+      _api(adapter).setHermesModel('hermes', 'grok-4'),
+      throwsA(
+        isA<PanelException>()
+            .having((error) => error.code, 'code', 'agent')
+            .having((error) => error.message, 'message', 'config is locked'),
+      ),
+    );
   });
 
   test('switches a line on its own route, without reading it first', () async {

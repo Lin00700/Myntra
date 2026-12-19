@@ -105,6 +105,26 @@ Future<List<PanelAuditEntry>> panelAudit(
 Future<PanelApps> panelApps(Ref ref, String id) async =>
     (await ref.watch(panelApiProvider(id).future)).apps();
 
+@Riverpod(retry: _noRetry)
+Future<PanelHermes> panelHermes(Ref ref, String id) async =>
+    (await ref.watch(panelApiProvider(id).future)).hermes();
+
+@Riverpod(retry: _noRetry)
+Future<PanelHermesSoul> panelHermesSoul(
+  Ref ref,
+  String id,
+  String account,
+) async => (await ref.watch(panelApiProvider(id).future)).hermesSoul(account);
+
+@Riverpod(retry: _noRetry)
+Future<List<String>> panelGatewayLog(
+  Ref ref,
+  String id,
+  String account,
+  String unit,
+) async =>
+    (await ref.watch(panelApiProvider(id).future)).gatewayLog(account, unit);
+
 /// Every change a panel takes from Myntra, each followed by a reload of what
 /// it touched, also when the panel saved it but Xray did not take it.
 @Riverpod(keepAlive: true)
@@ -378,9 +398,58 @@ class PanelAdmin extends _$PanelAdmin {
     () => ref.invalidate(panelConnectionPolicyProvider(id)),
   );
 
+  /// The Hermes Agent list carries the apps' job too.
+  void _hermesChanged(String id) => ref
+    ..invalidate(panelHermesProvider(id))
+    ..invalidate(panelAppsProvider(id));
+
   Future<void> runAppAction(String id, String appId, String action) => _change(
     id,
     (api) => api.runAppAction(appId, action),
-    () => ref.invalidate(panelAppsProvider(id)),
+    () => _hermesChanged(id),
+  );
+
+  Future<PanelHermesAgent> pauseHermes(
+    String id,
+    String account,
+    String reason,
+  ) => _change(
+    id,
+    (api) => api.pauseHermes(account, reason),
+    () => ref.invalidate(panelHermesProvider(id)),
+  );
+
+  Future<PanelHermesAgent> resumeHermes(String id, String account) => _change(
+    id,
+    (api) => api.resumeHermes(account),
+    () => ref.invalidate(panelHermesProvider(id)),
+  );
+
+  Future<PanelHermesAgent> setHermesModel(
+    String id,
+    String account,
+    String model,
+  ) => _change(
+    id,
+    (api) => api.setHermesModel(account, model),
+    () => ref.invalidate(panelHermesProvider(id)),
+  );
+
+  Future<void> setHermesSoul(String id, String account, String text) =>
+      _change(id, (api) => api.setHermesSoul(account, text), () {
+        ref
+          ..invalidate(panelHermesSoulProvider(id, account))
+          ..invalidate(panelHermesProvider(id));
+      });
+
+  Future<void> runGatewayAction(
+    String id,
+    String account,
+    String unit,
+    String action,
+  ) => _change(
+    id,
+    (api) => api.runGatewayAction(account, unit, action),
+    () => _hermesChanged(id),
   );
 }

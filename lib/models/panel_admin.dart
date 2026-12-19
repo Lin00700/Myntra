@@ -326,6 +326,9 @@ abstract class PanelReachConfig with _$PanelReachConfig {
     @Default(30) int intervalMinutes,
     @Default(2) int confirmRounds,
     @Default(PanelSmtp()) PanelSmtp smtp,
+
+    /// Mails when disk or memory runs low, whether or not [enabled].
+    @Default(false) bool hostAlerts,
   }) = _PanelReachConfig;
 
   factory PanelReachConfig.fromJson(Map<String, Object?> json) =>
@@ -593,6 +596,18 @@ abstract class PanelAppOpen with _$PanelAppOpen {
       _$PanelAppOpenFromJson(json);
 }
 
+/// Another account's own install, which the panel leaves alone.
+@freezed
+abstract class PanelAppCopy with _$PanelAppCopy {
+  const factory PanelAppCopy({
+    @Default('') String account,
+    @Default('') String version,
+  }) = _PanelAppCopy;
+
+  factory PanelAppCopy.fromJson(Map<String, Object?> json) =>
+      _$PanelAppCopyFromJson(json);
+}
+
 /// [status] is `running`, `stopped`, `failed`, or "" for a tool or an app
 /// that is not installed.
 @freezed
@@ -606,10 +621,15 @@ abstract class PanelApp with _$PanelApp {
     @Default(false) bool installed,
     @Default('') String version,
     @Default('') String status,
+    @Default([]) List<PanelAppCopy> others,
   }) = _PanelApp;
 
   factory PanelApp.fromJson(Map<String, Object?> json) =>
       _$PanelAppFromJson(json);
+}
+
+extension PanelAppExt on PanelApp {
+  bool get onServer => installed || others.isNotEmpty;
 }
 
 /// [state] is `running`, `done` or `failed`.
@@ -618,6 +638,7 @@ abstract class PanelAppJob with _$PanelAppJob {
   const factory PanelAppJob({
     @Default('') String app,
     @Default('') String action,
+    @Default('') String target,
     @Default('running') String state,
     DateTime? startedAt,
     DateTime? endedAt,
@@ -645,4 +666,65 @@ abstract class PanelApps with _$PanelApps {
 
   factory PanelApps.fromJson(Map<String, Object?> json) =>
       _$PanelAppsFromJson(json);
+}
+
+const panelHermesId = 'hermes-agent';
+const panelGatewayActions = ['start', 'stop', 'restart'];
+
+/// [status] is `running`, `stopped` or `failed`; no [since] while stopped.
+@freezed
+abstract class PanelHermesGateway with _$PanelHermesGateway {
+  const factory PanelHermesGateway({
+    @Default('') String unit,
+    @Default('') String description,
+    @Default('') String status,
+    @Default(false) bool enabled,
+    DateTime? since,
+  }) = _PanelHermesGateway;
+
+  factory PanelHermesGateway.fromJson(Map<String, Object?> json) =>
+      _$PanelHermesGatewayFromJson(json);
+}
+
+@freezed
+abstract class PanelHermesAgent with _$PanelHermesAgent {
+  const factory PanelHermesAgent({
+    @Default('') String account,
+    @Default('') String home,
+    @Default('') String version,
+    @Default('') String model,
+    @Default('') String provider,
+    @Default(false) bool paused,
+    @Default('') String pauseReason,
+    DateTime? pausedAt,
+    @Default(false) bool soul,
+    @Default([]) List<PanelHermesGateway> gateways,
+  }) = _PanelHermesAgent;
+
+  factory PanelHermesAgent.fromJson(Map<String, Object?> json) =>
+      _$PanelHermesAgentFromJson(json);
+}
+
+@freezed
+abstract class PanelHermes with _$PanelHermes {
+  const factory PanelHermes({
+    @Default(false) bool supported,
+    @Default('') String reason,
+    @Default([]) List<PanelHermesAgent> agents,
+    PanelAppJob? job,
+  }) = _PanelHermes;
+
+  factory PanelHermes.fromJson(Map<String, Object?> json) =>
+      _$PanelHermesFromJson(json);
+}
+
+@freezed
+abstract class PanelHermesSoul with _$PanelHermesSoul {
+  const factory PanelHermesSoul({
+    @Default('') String text,
+    @Default(false) bool exists,
+  }) = _PanelHermesSoul;
+
+  factory PanelHermesSoul.fromJson(Map<String, Object?> json) =>
+      _$PanelHermesSoulFromJson(json);
 }

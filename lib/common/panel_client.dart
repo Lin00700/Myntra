@@ -726,6 +726,70 @@ class PanelApi {
     'api/apps/${Uri.encodeComponent(appId)}/${Uri.encodeComponent(action)}',
   );
 
+  Future<PanelHermes> hermes() async {
+    final data = await _request('GET', 'api/hermes');
+    return _parse(() => PanelHermes.fromJson(_object(data)));
+  }
+
+  String _hermesPath(String account) =>
+      'api/hermes/${Uri.encodeComponent(account)}';
+
+  Future<PanelHermesAgent> _hermesChange(
+    String method,
+    String path, [
+    Object? body,
+  ]) async {
+    final data = await _request(
+      method,
+      path,
+      data: body,
+      receiveTimeout: _slowReceiveTimeout,
+    );
+    return _parse(() => PanelHermesAgent.fromJson(_object(data)));
+  }
+
+  Future<PanelHermesAgent> pauseHermes(String account, String reason) =>
+      _hermesChange('POST', '${_hermesPath(account)}/pause', {
+        'reason': reason,
+      });
+
+  Future<PanelHermesAgent> resumeHermes(String account) =>
+      _hermesChange('POST', '${_hermesPath(account)}/resume');
+
+  Future<PanelHermesAgent> setHermesModel(String account, String model) =>
+      _hermesChange('PUT', '${_hermesPath(account)}/model', {'model': model});
+
+  Future<PanelHermesSoul> hermesSoul(String account) async {
+    final data = await _request('GET', '${_hermesPath(account)}/soul');
+    return _parse(() => PanelHermesSoul.fromJson(_object(data)));
+  }
+
+  Future<void> setHermesSoul(String account, String text) =>
+      _request('PUT', '${_hermesPath(account)}/soul', data: {'text': text});
+
+  String _gatewayPath(String account, String unit) =>
+      '${_hermesPath(account)}/gateways/${Uri.encodeComponent(unit)}';
+
+  Future<void> runGatewayAction(String account, String unit, String action) =>
+      _request(
+        'POST',
+        '${_gatewayPath(account, unit)}/${Uri.encodeComponent(action)}',
+      );
+
+  /// It holds what people sent the agent, so only a key that may write reads it.
+  Future<List<String>> gatewayLog(String account, String unit) async {
+    final data = _object(
+      await _request(
+        'GET',
+        '${_gatewayPath(account, unit)}/log',
+        writeKey: true,
+      ),
+    );
+    return _parse(
+      () => [for (final line in _list(data['lines'])) line! as String],
+    );
+  }
+
   Future<String> rawShareSubscriptionUrl(int visitorId) async {
     final data = _object(await _request('GET', 'api/clients/$visitorId/share'));
     final subscriptions = [
@@ -1094,8 +1158,9 @@ class PanelApi {
     Object? data,
     Map<String, String>? query,
     Duration? receiveTimeout,
+    bool writeKey = false,
   }) async {
-    final write = method != 'GET' && method != 'HEAD';
+    final write = writeKey || (method != 'GET' && method != 'HEAD');
     for (var attempt = 1; ; attempt++) {
       final cookie = await _keyCookie(login, write: write);
       _rejected = null;
@@ -1349,6 +1414,7 @@ class PanelApi {
     Object? data,
     Map<String, String>? query,
     Duration? receiveTimeout,
+    bool writeKey = false,
   }) async {
     final login = _keyLogin;
     Future<Object?> viaKey(PanelKeyLogin login) => _keyRequest(
@@ -1358,6 +1424,7 @@ class PanelApi {
       data: data,
       query: query,
       receiveTimeout: receiveTimeout,
+      writeKey: writeKey,
     );
     if (login != null && !_viaToken) {
       return viaKey(login);
