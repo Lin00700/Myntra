@@ -101,6 +101,12 @@ void main() {
     await pumpSettings(tester);
     final l = currentAppLocalizations;
 
+    await tester.scrollUntilVisible(
+      find.text(l.panelSettingsMoreTip),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     for (final page in [
       PanelManagePage.account,
       PanelManagePage.reach,
@@ -108,7 +114,6 @@ void main() {
     ]) {
       expect(find.text(page.label(l)), findsOneWidget);
     }
-    expect(find.text(l.panelSettingsMoreTip), findsOneWidget);
 
     await openForm(tester, PanelManagePage.attacks.label(l));
 

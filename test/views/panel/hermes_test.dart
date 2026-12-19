@@ -270,7 +270,10 @@ void main() {
     );
     await save(tester, l.save);
 
-    expect(banner(l.panelHermesSoulTooLong), findsOneWidget);
+    expect(
+      tester.widget<FormPage>(find.byType(FormPage)).error,
+      l.panelHermesSoulTooLong,
+    );
     expect(panels.bodies, isNot(contains('hermes-soul-save hermes')));
   });
 
@@ -306,7 +309,14 @@ void main() {
     );
     panels.hermes = panels.hermes.copyWith(job: job);
 
-    await tapRow(tester, l.restart);
+    await tester.scrollUntilVisible(
+      find.text(l.restart),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l.restart));
+    await tester.pump();
     await tester.pump();
     await tester.pump();
 
