@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 
 import '../concord/china_geodata.dart';
+import '../concord/outbound_compat.dart';
 import '../concord/policy_builder.dart';
 import '../concord/udp_carrier.dart';
 import '../concord/udp_pair.dart';
@@ -67,6 +68,7 @@ final class ConcordService extends CoreHandlerInterface {
   bool _carrierDue = false;
   String? _udpCarrier;
   String? _matchTarget;
+  Map<String, ConcordJson> _nodeFacts = {};
   late final ConcordRunGuard? _guard;
   StreamSubscription<ConcordEngineStatus>? _guardWatch;
 
@@ -294,6 +296,7 @@ final class ConcordService extends CoreHandlerInterface {
       _readyMixedPort = null;
       _configured = false;
       _profilePath = null;
+      _nodeFacts = {};
       try {
         if (saved != null) {
           final engine = await engineStates().first;
@@ -372,6 +375,28 @@ final class ConcordService extends CoreHandlerInterface {
     }
   });
 
+  /// Provider nodes are not in the applied profile; Concord is asked once each.
+  Future<void> _learnNodeFacts(
+    ConcordJson node,
+    Map<String, ConcordJson> facts,
+  ) async {
+    final name = node['name'] as String;
+    if (facts.containsKey(name) ||
+        concordReservedProxyNames.contains(name) ||
+        isConcordServerlessType('${node['type'] ?? ''}')) {
+      return;
+    }
+    try {
+      final result = await call('proxy.definition', {'name': name});
+      facts[name] = switch (result['proxy']) {
+        final Map definition => concordNodeFacts(definition),
+        _ => const {},
+      };
+    } on ConcordRpcError catch (error) {
+      if (error.code == 'not_found') facts[name] = const {};
+    }
+  }
+
   /// The first stamp is the answer; each later one is an event.
   Future<ConcordJson> _watchRoute(bool watch) async {
     await _routeWatch?.cancel();
@@ -428,6 +453,11 @@ final class ConcordService extends CoreHandlerInterface {
     var yaml = await _buildProfile(base);
     final config = loadPlainYaml(yaml) as Map<String, dynamic>;
     _matchTarget = lastMatchTarget((config['rules'] as List).cast<String>());
+    _nodeFacts = {
+      for (final proxy
+          in (config['proxies'] as List? ?? const []).whereType<Map>())
+        if (proxy['name'] case final String name) name: concordNodeFacts(proxy),
+    };
     _tunDevice = null;
     if (guardsTraffic && hasConcordTun(config)) {
       final device = _tunDevice = await _newTunDevice();
@@ -778,16 +808,22 @@ final class ConcordService extends CoreHandlerInterface {
           return {'all': <String>[], 'proxies': <String, dynamic>{}};
         }
         final snapshot = await call('proxy.groups');
+        final nodes = (snapshot['nodes'] as List).cast<ConcordJson>();
+        final facts = _nodeFacts;
+        for (final node in nodes) {
+          await _learnNodeFacts(node, facts);
+        }
         return {
           'all': [
             for (final name in snapshot['order'] as List)
               if (!_hiddenGroups.contains(name)) name,
           ],
           'proxies': <String, dynamic>{
-            for (final node in (snapshot['nodes'] as List).cast<ConcordJson>())
+            for (final node in nodes)
               node['name'] as String: {
                 ...node,
                 'provider-name': node['provider'],
+                ...?facts[node['name']],
               },
             for (final group
                 in (snapshot['groups'] as List).cast<ConcordJson>())
