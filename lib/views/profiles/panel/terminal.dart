@@ -5,11 +5,13 @@ import 'dart:io';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/panel_client.dart';
 import 'package:fl_clash/providers/panel.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:xterm2/xterm.dart';
 
-/// One shell, carried by the panel's terminal WebSocket, whose close ends it.
+/// A terminal window can start a fresh shell after losing its WebSocket.
 /// It outlives its view, so a window built anew finds it running.
 class PanelTerminalSession {
   PanelTerminalSession({this.command = ''}) {
@@ -18,15 +20,12 @@ class PanelTerminalSession {
       onOutput: _sendInput,
       onResize: _resized,
     );
-    // Holds back a character split across frames; bad UTF-8 shows as U+FFFD.
-    _output = const Utf8Decoder(allowMalformed: true).startChunkedConversion(
-      StringConversionSink.fromStringSink(_TerminalSink(terminal)),
-    );
   }
 
   final String command;
   late final Terminal terminal;
-  late final ByteConversionSink _output;
+  late ByteConversionSink _output;
+  final _canReconnect = ValueNotifier(false);
   WebSocket? _socket;
   StreamSubscription<Object?>? _subscription;
   final _pendingInput = StringBuffer();
@@ -42,7 +41,17 @@ class PanelTerminalSession {
       return;
     }
     _started = true;
-    unawaited(_connect(api));
+    unawaited(_connect(api, command));
+  }
+
+  void _reconnect(Future<PanelApi> Function() api) {
+    if (_disposed || !_canReconnect.value) {
+      return;
+    }
+    _canReconnect.value = false;
+    _ended = false;
+    // A dropped connection does not tell us whether the command already ran.
+    unawaited(_connect(api, ''));
   }
 
   void dispose() {
@@ -50,6 +59,7 @@ class PanelTerminalSession {
       return;
     }
     _disposed = true;
+    _canReconnect.dispose();
     _ended = true;
     unawaited(_subscription?.cancel() ?? Future.value());
     unawaited(_socket?.close() ?? Future.value());
@@ -71,7 +81,7 @@ class PanelTerminalSession {
     try {
       _socket?.add(data);
     } on StateError {
-      _ended = true;
+      _closed(currentAppLocalizations.panelTerminalClosed);
     }
   }
 
@@ -84,13 +94,17 @@ class PanelTerminalSession {
     _send(jsonEncode({'type': 'resize', 'cols': cols, 'rows': rows}));
   }
 
-  Future<void> _connect(Future<PanelApi> Function() openApi) async {
+  Future<void> _connect(
+    Future<PanelApi> Function() openApi,
+    String initialCommand,
+  ) async {
     try {
       final api = await openApi();
+      if (_disposed) return;
       final cols = _cols;
       final rows = _rows;
       final socket = await api.terminal(
-        command: command,
+        command: initialCommand,
         cols: cols,
         rows: rows,
       );
@@ -98,15 +112,12 @@ class PanelTerminalSession {
         unawaited(socket.close());
         return;
       }
+      // Holds back a character split across frames; bad UTF-8 shows as U+FFFD.
+      _output = const Utf8Decoder(allowMalformed: true).startChunkedConversion(
+        StringConversionSink.fromStringSink(_TerminalSink(terminal)),
+      );
       _socket = socket;
       _connected = true;
-      if (_cols != cols || _rows != rows) {
-        _send(jsonEncode({'type': 'resize', 'cols': _cols, 'rows': _rows}));
-      }
-      if (_pendingInput.isNotEmpty) {
-        _send(utf8.encode(_pendingInput.toString()));
-        _pendingInput.clear();
-      }
       _subscription = socket.listen(
         _received,
         onError: (Object error) =>
@@ -117,6 +128,13 @@ class PanelTerminalSession {
           }
         },
       );
+      if (_cols != cols || _rows != rows) {
+        _send(jsonEncode({'type': 'resize', 'cols': _cols, 'rows': _rows}));
+      }
+      if (!_ended && _pendingInput.isNotEmpty) {
+        _send(utf8.encode(_pendingInput.toString()));
+        _pendingInput.clear();
+      }
     } catch (error) {
       if (!_disposed) {
         _closed(userFacingErrorMessage(error, currentAppLocalizations));
@@ -149,6 +167,13 @@ class PanelTerminalSession {
       return;
     }
     _ended = true;
+    _connected = false;
+    _pendingInput.clear();
+    unawaited(_subscription?.cancel() ?? Future.value());
+    unawaited(_socket?.close() ?? Future.value());
+    _subscription = null;
+    _socket = null;
+    _canReconnect.value = true;
     terminal.write('\r\n\x1b[31m$message\x1b[0m\r\n');
   }
 }
@@ -174,10 +199,13 @@ class _PanelTerminalViewState extends ConsumerState<PanelTerminalView> {
   late final PanelTerminalSession _session =
       widget.session ?? PanelTerminalSession(command: widget.command);
 
+  Future<PanelApi> _openApi() =>
+      ref.read(panelApiProvider(widget.serverId).future);
+
   @override
   void initState() {
     super.initState();
-    _session.start(() => ref.read(panelApiProvider(widget.serverId).future));
+    _session.start(_openApi);
   }
 
   @override
@@ -192,11 +220,34 @@ class _PanelTerminalViewState extends ConsumerState<PanelTerminalView> {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: TerminalThemes.defaultTheme.background,
-      child: TerminalView(
-        _session.terminal,
-        theme: TerminalThemes.defaultTheme,
-        padding: const EdgeInsets.all(8),
-        autofocus: true,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          TerminalView(
+            _session.terminal,
+            theme: TerminalThemes.defaultTheme,
+            padding: const EdgeInsets.all(8),
+            autofocus: true,
+          ),
+          ValueListenableBuilder(
+            valueListenable: _session._canReconnect,
+            builder: (context, canReconnect, _) {
+              if (!canReconnect) return const SizedBox.shrink();
+              return Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: TonalButton(
+                    size: TonalButtonSize.bar,
+                    glyph: AppGlyphs.refresh,
+                    label: context.appLocalizations.panelConnectionReconnect,
+                    onPressed: () => _session._reconnect(_openApi),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
