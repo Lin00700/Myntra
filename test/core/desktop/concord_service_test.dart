@@ -126,11 +126,12 @@ void main() {
     expect(service.capabilities?.core.proxyTypes, {'ss'});
 
     await service.setupConfig(_setup);
-    expect(params('config.apply')['selection'], {'choice': 'one'});
-    expect(
-      params('config.apply')['options'],
-      containsPair('testUrl', _options.testUrl),
-    );
+    final whole =
+        (params('config.apply')['source']! as ConcordJson)['whole']!
+            as ConcordJson;
+    expect(whole['path'], p.join('concord-home', 'config.yaml'));
+    expect(whole['selection'], {'choice': 'one'});
+    expect(whole['options'], containsPair('testUrl', _options.testUrl));
     await service.startListener();
     await service.updateConfig(_update);
     expect(params('config.patch'), containsPair('mixedPort', 7890));
@@ -156,13 +157,14 @@ void main() {
       });
       home = directory.path;
       setup = _setup.copyWith(
-        base: SetupBase(path: p.join(home, 'profile.yaml'), overlay: ''),
+        base: SetupBase(
+          path: p.join(home, 'profile.yaml'),
+          overlay:
+              'tun: {enable: true}\n'
+              'listeners: [{name: open, type: mixed, port: 1}]\n',
+        ),
       );
-      results['profile.build'] = {
-        'text':
-            'tun: {enable: true}\nrules: [MATCH,REJECT]\n'
-            'listeners: [{name: open, type: mixed, port: 1}]\n',
-      };
+      results['profile.preview'] = {'document': 'rules: [MATCH,REJECT]\n'};
       void enter(String state) => results['engine.state'] = {
         'sub': 1,
         'snapshot': {'state': state},
@@ -209,7 +211,7 @@ void main() {
     test('a profile that breaks a run leaves the machine blocked', () async {
       await guarded.setupConfig(setup);
       await guarded.startListener();
-      errors['profile.build'] = {'code': -32000, 'message': 'broken'};
+      errors['profile.preview'] = {'code': -32000, 'message': 'broken'};
       await expectLater(guarded.setupConfig(setup), throwsA(isA<Object>()));
       expect(guarded.readyMixedPort, isNull);
       expect(guarded.holdsRun, isTrue);
@@ -226,8 +228,11 @@ void main() {
     });
 
     test('a run without the TUN is exposed', () async {
-      results['profile.build'] = {'text': 'rules: [MATCH,REJECT]\n'};
-      await guarded.setupConfig(setup);
+      await guarded.setupConfig(
+        setup.copyWith(
+          base: SetupBase(path: p.join(home, 'profile.yaml'), overlay: ''),
+        ),
+      );
       expect((await guarded.getGuardStatus()).state, GuardState.off);
       await guarded.startListener();
       expect(helper.requests, isEmpty);
@@ -293,8 +298,8 @@ void main() {
     final home = await Directory.systemTemp.createTemp('concord-nodes-');
     addTearDown(() => home.delete(recursive: true));
     await service.initialize(home.path);
-    results['profile.build'] = {
-      'text': '''
+    results['profile.preview'] = {
+      'document': '''
 proxies:
   - {name: R, type: vless, server: One.Example., reality-opts: {public-key: k}, myntra-warning: ' Netflix '}
   - {name: T, type: vless, server: one.example, tls: true}
@@ -383,8 +388,8 @@ rules: [MATCH,REJECT]
     await service.updateConfig(_update.copyWith(mode: Mode.direct));
     expect(params('config.patch'), isNot(contains('mode')));
 
-    results['profile.build'] = {
-      'text': 'mode: global\nrules: [MATCH,REJECT]\n',
+    results['profile.preview'] = {
+      'document': 'mode: direct\nrules: [MATCH,REJECT]\n',
     };
     await service.setupConfig(
       _setup.copyWith(
@@ -394,7 +399,12 @@ rules: [MATCH,REJECT]
         ),
       ),
     );
-    expect(params('profile.build')['overlay'], {'mode': 'global'});
+    expect(params('profile.preview'), {
+      'compose': {
+        'source': {'path': p.join(home.path, 'profile.yaml')},
+      },
+      'document': true,
+    });
     await service.updateConfig(
       _update.copyWith(
         mode: Mode.direct,
@@ -422,7 +432,7 @@ rules: [MATCH,REJECT]
       final home = await Directory.systemTemp.createTemp('concord-generated-');
       addTearDown(() => home.delete(recursive: true));
       await service.initialize(home.path);
-      results['profile.build'] = {'text': 'rules: ["MATCH,REJECT"]\n'};
+      results['profile.preview'] = {'document': 'rules: ["MATCH,REJECT"]\n'};
       final yaml = await service.buildProfile(
         SetupBase(
           path: p.join(home.path, 'missing.yaml'),
@@ -431,9 +441,8 @@ rules: [MATCH,REJECT]
         ),
       );
       expect((loadPlainYaml(yaml)! as Map)['rules'], ['MATCH,REJECT']);
-      expect(params('profile.build')['overlay'], {'mode': 'rule'});
       expect(
-        params('profile.build')['profile'],
+        (params('profile.preview')['compose']! as ConcordJson)['source'],
         params('profile.inspect')['profile'],
       );
       expect(home.listSync(), isEmpty);
@@ -599,5 +608,45 @@ rules: [MATCH,REJECT]
       service.startEngine(),
       throwsA(_failure('config_not_applied')),
     );
+  });
+
+  test('a profile gives its outbounds and rules, the overlay the rest', () {
+    final merged = mergeConcordOverlay(
+      {
+        'mode': 'global',
+        'dns': {'enable': false},
+        'proxies': [
+          {'name': 'a'},
+        ],
+        'proxy-groups': [
+          {'name': 'g'},
+        ],
+        'sub-rules': {
+          's': ['MATCH,DIRECT'],
+        },
+        'rules': ['MATCH,g'],
+      },
+      {
+        'mode': 'rule',
+        'proxies': [
+          {'name': 'b'},
+        ],
+        'rules': ['DOMAIN,x.test,DIRECT'],
+      },
+    );
+    expect(merged, {
+      'mode': 'rule',
+      'proxies': [
+        {'name': 'a'},
+      ],
+      'proxy-groups': [
+        {'name': 'g'},
+      ],
+      'sub-rules': {
+        's': ['MATCH,DIRECT'],
+      },
+      'rules': ['DOMAIN,x.test,DIRECT', 'MATCH,g'],
+    });
+    expect(mergeConcordOverlay({'mode': 'rule'}, {}), isEmpty);
   });
 }

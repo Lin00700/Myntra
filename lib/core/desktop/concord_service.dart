@@ -288,7 +288,21 @@ final class ConcordService extends CoreHandlerInterface {
     R Function(List<TrackerInfo>) present,
   ) async => present(_liveTelemetry.getConnections());
 
-  Future<void> apply([ConcordJson params = const {}]) => _apply(params);
+  Future<void> apply([String? path]) => _apply(_wholeSource(path: path));
+
+  ConcordJson _wholeSource({
+    String? path,
+    Map<String, String>? selection,
+    ConcordJson? options,
+  }) => {
+    'source': {
+      'whole': {
+        'path': path ?? p.join(_home, 'config.yaml'),
+        'selection': ?selection,
+        'options': ?options,
+      },
+    },
+  };
 
   Future<void> _apply(ConcordJson params, {SetupBase? saved}) => _engineCommand(
     (generation) async {
@@ -605,17 +619,30 @@ final class ConcordService extends CoreHandlerInterface {
     }
     return _buildSavedProfile(
       base.path,
-      loadPlainYaml(base.overlay) ?? <String, Object?>{},
+      loadPlainYaml(base.overlay) as Map<String, dynamic>? ?? {},
     );
   }
 
-  Future<String> _buildSavedProfile(String path, Object overlay) async {
-    final result = await call('profile.build', {
-      'profile': {'path': path},
-      'overlay': overlay,
-    });
-    final config =
-        loadPlainYaml(result['text'] as String) as Map<String, dynamic>;
+  Future<ConcordJson> _previewProfile(Object source, {bool document = false}) =>
+      call('profile.preview', {
+        'compose': {'source': source},
+        if (document) 'document': true,
+      });
+
+  Future<Map<String, dynamic>> _readProfile(Object source) async {
+    final preview = await _previewProfile(source, document: true);
+    return loadPlainYaml(preview['document']! as String)
+        as Map<String, dynamic>;
+  }
+
+  Future<String> _buildSavedProfile(
+    String path,
+    Map<String, dynamic> overlay,
+  ) async {
+    final config = mergeConcordOverlay(
+      await _readProfile({'path': path}),
+      overlay,
+    );
     final rules = (config['rules'] as List? ?? const []).cast<String>();
     final guarded = guardsTraffic && hasConcordTun(config);
     final routed = routeConcordProfile(
@@ -634,10 +661,13 @@ final class ConcordService extends CoreHandlerInterface {
 
   @override
   Future<void> setupConfig(SetupParams params) async {
-    await _apply({
-      'selection': params.selectedMap,
-      'options': _options(params.options),
-    }, saved: params.base);
+    await _apply(
+      _wholeSource(
+        selection: params.selectedMap,
+        options: _options(params.options),
+      ),
+      saved: params.base,
+    );
   }
 
   @override
@@ -780,7 +810,7 @@ final class ConcordService extends CoreHandlerInterface {
           'key': params['age-secret-key'],
         }))['text'];
       case CoreMethod.configRead:
-        return (await call('config.read', {'profile': arguments}))['config'];
+        return _readProfile(arguments!);
       case CoreMethod.profileBase:
         final inspected = await call('profile.inspect', {'profile': arguments});
         return {
@@ -789,9 +819,7 @@ final class ConcordService extends CoreHandlerInterface {
           'proxy-groups': inspected['proxyGroups'],
         };
       case CoreMethod.profileOutbounds:
-        final outbounds = await call('profile.outbounds', {
-          'profile': arguments,
-        });
+        final outbounds = await _previewProfile(arguments!);
         return {
           'proxies': outbounds['proxies'],
           'proxy-groups': outbounds['proxyGroups'],
@@ -901,4 +929,22 @@ final class ConcordService extends CoreHandlerInterface {
         );
     }
   }
+}
+
+/// What Concord 0.1.0's `profile.build` made: the overlay, with the profile's
+/// outbounds and sub-rules, and the overlay's rules ahead of the profile's.
+Map<String, dynamic> mergeConcordOverlay(
+  Map<String, dynamic> profile,
+  Map<String, dynamic> overlay,
+) {
+  final merged = {...overlay}..remove('rules');
+  for (final key in const ['proxies', 'proxy-groups', 'sub-rules']) {
+    if (profile.containsKey(key)) merged[key] = profile[key];
+  }
+  final added = overlay['rules'] as List? ?? const [];
+  final own = profile['rules'] as List?;
+  if (own != null || overlay.containsKey('rules')) {
+    merged['rules'] = [...added, ...?own];
+  }
+  return merged;
 }

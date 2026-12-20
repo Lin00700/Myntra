@@ -59,7 +59,7 @@ final class ConcordDesktop {
     if (issue != null) {
       throw FormatException(issue);
     }
-    await rpc.command('config.apply');
+    await rpc.apply(config.path);
     await rpc.command('engine.start');
     await whileRunning();
     await rpc.command('engine.stop');
@@ -79,7 +79,7 @@ final class ConcordDesktop {
       if (issue != null) {
         throw const FormatException('Invalid Concord profile');
       }
-      await rpc.command('config.apply');
+      await rpc.apply(file.path);
       await file.delete();
       final group = await rpc.group();
       if (!listEquals(group.nodes, config.names) ||
@@ -333,6 +333,14 @@ final class _Session {
       'lines': links,
     }).timeout(_timeout);
     return normalizeConcordLinks(links, result['results'] as List);
+  }
+
+  Future<void> apply(String path) async {
+    await _call('config.apply', {
+      'source': {
+        'whole': {'path': path},
+      },
+    }).timeout(_timeout);
   }
 
   Future<void> command(String method) async {

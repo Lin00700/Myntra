@@ -149,10 +149,7 @@ rules:
       expect(backend.readyMixedPort, port);
       await base.writeAsString('rules: [');
       await expectLater(
-        backend.apply({
-          'profile': {'path': base.path},
-          'overlay': <String, Object?>{},
-        }),
+        backend.apply(base.path),
         throwsA(
           isA<ConcordRpcError>().having(
             (error) => error.fellBack,

@@ -364,7 +364,14 @@ final class ConcordPolicySession {
           .join('\n');
       throw FormatException('Invalid Concord profile: $msg');
     }
-    await _call('config.apply', {'selection': _policy.initialSelection});
+    await _call('config.apply', {
+      'source': {
+        'whole': {
+          'path': configFile.path,
+          'selection': _policy.initialSelection,
+        },
+      },
+    });
   }
 
   Future<Map<String, dynamic>> _call(
