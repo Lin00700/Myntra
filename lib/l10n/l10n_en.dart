@@ -8437,4 +8437,309 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get panelAuditActionHermesGatewayRestartFail =>
       'Hermes gateway restart failed';
+
+  @override
+  String get mintyxDeployGuide => 'Standalone guide';
+
+  @override
+  String get mintyxDeployTitle => 'Deploy Mintyx server';
+
+  @override
+  String get mintyxDeployAction => 'Deploy';
+
+  @override
+  String get mintyxDeploySubtitle =>
+      'Connect over SSH once to set up Mintyx, proxy lines, and pair with this device.';
+
+  @override
+  String get mintyxServerHostHint => 'Server IP or hostname';
+
+  @override
+  String get mintyxSshPortHint => 'SSH port';
+
+  @override
+  String get mintyxSshUserHint => 'SSH username (root or sudo)';
+
+  @override
+  String get mintyxAuthPrivateKey => 'SSH key';
+
+  @override
+  String get mintyxSshPasswordHint => 'SSH / sudo password';
+
+  @override
+  String get mintyxPrivateKeyHint => 'Paste OpenSSH or PEM private key';
+
+  @override
+  String get mintyxImportKeyFile => 'Import key file';
+
+  @override
+  String get mintyxKeyPassphraseHint => 'Key passphrase (if encrypted)';
+
+  @override
+  String get mintyxServerNameHint => 'Display name (optional)';
+
+  @override
+  String get mintyxDomainHint => 'Domain pointing to this VPS (optional)';
+
+  @override
+  String get mintyxDomainTip =>
+      'Entering a domain pointing to this server automatically sets up NaiveProxy and Hysteria2 with a Let\'s Encrypt certificate.';
+
+  @override
+  String get mintyxAdvancedOptions => 'Advanced options';
+
+  @override
+  String get mintyxSkipFirstLine => 'Skip first line for 3x-ui migration';
+
+  @override
+  String get mintyxSkipFirstLineTip =>
+      'Stops after creating the admin account so port 443 stays free before importing from 3x-ui.';
+
+  @override
+  String get mintyxInvalidHost =>
+      'Enter a valid server IP address or hostname.';
+
+  @override
+  String get mintyxInvalidPort => 'Enter an SSH port between 1 and 65535.';
+
+  @override
+  String get mintyxInvalidUser => 'Enter a valid SSH username without spaces.';
+
+  @override
+  String get mintyxPasswordRequired => 'Enter the SSH password.';
+
+  @override
+  String get mintyxPrivateKeyRequired => 'Paste or import an SSH private key.';
+
+  @override
+  String get mintyxHostKeyChangedTitle => 'SSH host key changed';
+
+  @override
+  String mintyxHostKeyChangedDesc(
+    String endpoint,
+    String keyType,
+    String previous,
+    String presented,
+  ) {
+    return 'The SSH host key for $endpoint ($keyType) does not match the saved key, for example after reinstalling the VPS.\n\nNow: $previous\nNew: $presented\n\nReplace the saved key and continue?';
+  }
+
+  @override
+  String get mintyxStepInspect => 'Inspect server';
+
+  @override
+  String get mintyxStepPanel => 'Install Mintyx panel';
+
+  @override
+  String get mintyxStepXray => 'Install routing engines';
+
+  @override
+  String get mintyxStepService => 'Start systemd service';
+
+  @override
+  String get mintyxStepSetup => 'Set up admin account';
+
+  @override
+  String get mintyxStepLine => 'Create proxy lines';
+
+  @override
+  String get mintyxStepFirewall => 'Open firewall ports';
+
+  @override
+  String get mintyxStepMyntra => 'Pair with Myntra';
+
+  @override
+  String get mintyxDeploySuccessTitle => 'Server deployed';
+
+  @override
+  String get mintyxAlreadyDeployedTitle =>
+      'Connected to existing Mintyx server';
+
+  @override
+  String get mintyxAlreadyDeployedNote =>
+      'Mintyx was already configured on this server. Existing admin credentials and lines were kept unchanged.';
+
+  @override
+  String get mintyxAdminCredentials => 'Admin credentials';
+
+  @override
+  String get mintyxAdminPasswordOnceNote =>
+      'Save this admin password now — it is shown only once.';
+
+  @override
+  String get mintyxCopyPassword => 'Copy password';
+
+  @override
+  String get mintyxPairedStatus => 'Paired with this device';
+
+  @override
+  String get mintyxLineSkippedNote =>
+      'Initial line creation was skipped for migration.';
+
+  @override
+  String get mintyxOpenServer => 'Open server';
+
+  @override
+  String get panelRepairServer => 'Re-pair server';
+
+  @override
+  String get mintyxRepairSubtitle =>
+      'Sign in over SSH once as root or a sudo user to rotate this device\'s restricted tunnel key and panel token. Accounts and lines stay untouched.';
+
+  @override
+  String get mintyxRepairAction => 'Re-pair';
+
+  @override
+  String get mintyxRepairSuccess => 'Server re-paired';
+
+  @override
+  String get panelSettingsMaintenance => 'Server maintenance';
+
+  @override
+  String get panelSettingsMaintenanceTip =>
+      'Runs directly over root or sudo SSH without storing your admin SSH credentials.';
+
+  @override
+  String get mintyxUpgradeTitle => 'Upgrade server components';
+
+  @override
+  String get mintyxUpgradeSubtitle =>
+      'Updates Mintyx panel, Xray, and Caddy Naive over SSH and restarts the service cleanly.';
+
+  @override
+  String get mintyxUpgradeUpdateGeo => 'Refresh GeoIP and GeoSite data';
+
+  @override
+  String get mintyxUpgradeAction => 'Upgrade';
+
+  @override
+  String get mintyxUpgradeDoneTitle => 'Components updated';
+
+  @override
+  String get mintyxComponentCaddy => 'Caddy Naive';
+
+  @override
+  String get mintyxResetPasswordTitle => 'Reset admin password';
+
+  @override
+  String get mintyxResetPasswordSubtitle =>
+      'Generates a new one-time password for the panel admin account over SSH.';
+
+  @override
+  String get mintyxResetDisableTotp =>
+      'Turn off two-factor authentication (2FA)';
+
+  @override
+  String get mintyxResetDisableTotpTip =>
+      'Turn this on if you lost access to your authenticator app.';
+
+  @override
+  String get mintyxResetPasswordAction => 'Reset password';
+
+  @override
+  String get mintyxResetPasswordDoneTitle => 'Admin password reset';
+
+  @override
+  String get mintyxResetTotpDisabledDone =>
+      'Two-factor authentication has been turned off.';
+
+  @override
+  String mintyxErrorInvalidInput(String reason) {
+    return 'Invalid deployment input: $reason';
+  }
+
+  @override
+  String get mintyxErrorUnreachable =>
+      'Could not reach the server over SSH. Check the IP address, port, and firewall.';
+
+  @override
+  String get mintyxErrorAuthFailed =>
+      'SSH authentication failed. Check the username and password or private key.';
+
+  @override
+  String get mintyxErrorHostKeyChanged =>
+      'The server\'s SSH host key changed and was not accepted.';
+
+  @override
+  String get mintyxErrorNeedsRoot =>
+      'This SSH user could not run commands with root privileges via sudo.';
+
+  @override
+  String get mintyxErrorPassphraseRequired =>
+      'This SSH private key is encrypted. Enter its passphrase.';
+
+  @override
+  String get mintyxErrorPassphraseWrong =>
+      'Incorrect passphrase for the SSH private key.';
+
+  @override
+  String get mintyxErrorBadKey =>
+      'Could not read the SSH private key. Use a valid OpenSSH or PEM key.';
+
+  @override
+  String mintyxErrorUnsupportedServer(String reason) {
+    return 'Unsupported server ($reason). Mintyx requires Linux (x86_64 or arm64) with systemd.';
+  }
+
+  @override
+  String get mintyxErrorNoPayload =>
+      'Could not download or locate the Mintyx server binary for this architecture.';
+
+  @override
+  String get mintyxErrorUploadCorrupt =>
+      'Uploaded binary failed SHA-256 verification. Please try again.';
+
+  @override
+  String get mintyxErrorNoCoverSite =>
+      'The panel could not find a reachable TLS cover site for REALITY.';
+
+  @override
+  String get mintyxErrorPanelNotAnswering =>
+      'The Mintyx service started, but its API did not answer in time.';
+
+  @override
+  String get mintyxErrorPanelTaken =>
+      'Another root session initialized the panel during installation. Verify server access.';
+
+  @override
+  String mintyxErrorPanel(String reason) {
+    return 'Panel error: $reason';
+  }
+
+  @override
+  String get mintyxErrorNotDeployed =>
+      'Mintyx is not installed on this server yet.';
+
+  @override
+  String get mintyxErrorPanelTooOld =>
+      'The Mintyx build on this server does not support this operation yet. Upgrade server components first.';
+
+  @override
+  String get mintyxErrorTooManyTokens =>
+      'This panel has reached its API token limit. Revoke unused tokens first.';
+
+  @override
+  String get mintyxErrorPanelServesTls =>
+      'The panel listens with TLS rather than plain loopback HTTP required for SSH tunneling.';
+
+  @override
+  String get mintyxErrorSshdForwardingDisabled =>
+      'The server\'s SSH daemon refused local TCP forwarding. Enable AllowTcpForwarding in sshd_config.';
+
+  @override
+  String get mintyxErrorLinkVerifyFailed =>
+      'Could not verify the restricted mintyx-link SSH tunnel on the server.';
+
+  @override
+  String get mintyxErrorPairingFailed =>
+      'Server setup completed, but saving the pairing on this device failed.';
+
+  @override
+  String get mintyxErrorTimeout => 'Timed out while waiting for the server.';
+
+  @override
+  String get mintyxErrorCanceled => 'Operation canceled.';
+
+  @override
+  String get mintyxErrorUnknown => 'Deployment failed.';
 }

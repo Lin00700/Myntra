@@ -7841,4 +7841,281 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get panelAuditActionHermesGatewayRestartFail => '重启 Hermes 网关失败';
+
+  @override
+  String get mintyxDeployGuide => '独立部署指南';
+
+  @override
+  String get mintyxDeployTitle => '部署 Mintyx 服务器';
+
+  @override
+  String get mintyxDeployAction => '开始部署';
+
+  @override
+  String get mintyxDeploySubtitle => '通过 SSH 连接一次，自动部署 Mintyx 面板、代理线路并配对到本机。';
+
+  @override
+  String get mintyxServerHostHint => '服务器 IP 或主机名';
+
+  @override
+  String get mintyxSshPortHint => 'SSH 端口';
+
+  @override
+  String get mintyxSshUserHint => 'SSH 用户名（root 或 sudo）';
+
+  @override
+  String get mintyxAuthPrivateKey => 'SSH 密钥';
+
+  @override
+  String get mintyxSshPasswordHint => 'SSH / sudo 密码';
+
+  @override
+  String get mintyxPrivateKeyHint => '粘贴 OpenSSH 或 PEM 私钥';
+
+  @override
+  String get mintyxImportKeyFile => '导入密钥文件';
+
+  @override
+  String get mintyxKeyPassphraseHint => '密钥口令（若已加密）';
+
+  @override
+  String get mintyxServerNameHint => '显示名称（选填）';
+
+  @override
+  String get mintyxDomainHint => '已解析到此 VPS 的域名（选填）';
+
+  @override
+  String get mintyxDomainTip =>
+      '填写已解析到该服务器的域名，会自动申请 Let\'s Encrypt 证书并配置 NaiveProxy 与 Hysteria2 线路。';
+
+  @override
+  String get mintyxAdvancedOptions => '高级选项';
+
+  @override
+  String get mintyxSkipFirstLine => '跳过首条线路（用于 3x-ui 迁移）';
+
+  @override
+  String get mintyxSkipFirstLineTip => '创建管理员账号后即停止，保留 443 端口以便先导入 3x-ui 数据。';
+
+  @override
+  String get mintyxInvalidHost => '请输入有效的服务器 IP 地址或主机名。';
+
+  @override
+  String get mintyxInvalidPort => '请输入 1 到 65535 之间的 SSH 端口。';
+
+  @override
+  String get mintyxInvalidUser => '请输入不含空格的 SSH 用户名。';
+
+  @override
+  String get mintyxPasswordRequired => '请输入 SSH 密码。';
+
+  @override
+  String get mintyxPrivateKeyRequired => '请粘贴或导入 SSH 私钥。';
+
+  @override
+  String get mintyxHostKeyChangedTitle => 'SSH 主机密钥已变更';
+
+  @override
+  String mintyxHostKeyChangedDesc(
+    String endpoint,
+    String keyType,
+    String previous,
+    String presented,
+  ) {
+    return '$endpoint（$keyType）的 SSH 主机密钥与保存的不一致（例如重装了 VPS 系统）。\n\n当前保存：$previous\n服务器提供：$presented\n\n要替换保存的密钥并继续吗？';
+  }
+
+  @override
+  String get mintyxStepInspect => '检查服务器环境';
+
+  @override
+  String get mintyxStepPanel => '安装 Mintyx 面板';
+
+  @override
+  String get mintyxStepXray => '安装代理内核';
+
+  @override
+  String get mintyxStepService => '启动系统服务';
+
+  @override
+  String get mintyxStepSetup => '初始化管理员账号';
+
+  @override
+  String get mintyxStepLine => '创建代理线路';
+
+  @override
+  String get mintyxStepFirewall => '放行防火墙端口';
+
+  @override
+  String get mintyxStepMyntra => '与 Myntra 配对';
+
+  @override
+  String get mintyxDeploySuccessTitle => '服务器部署完成';
+
+  @override
+  String get mintyxAlreadyDeployedTitle => '已连接现有 Mintyx 服务器';
+
+  @override
+  String get mintyxAlreadyDeployedNote => '该服务器已配置过 Mintyx，原有的管理员密码与线路保持不变。';
+
+  @override
+  String get mintyxAdminCredentials => '管理员凭据';
+
+  @override
+  String get mintyxAdminPasswordOnceNote => '请立即保存此管理员密码——它只会显示这一次。';
+
+  @override
+  String get mintyxCopyPassword => '复制密码';
+
+  @override
+  String get mintyxPairedStatus => '已与此设备配对';
+
+  @override
+  String get mintyxLineSkippedNote => '已按迁移选项跳过首条线路创建。';
+
+  @override
+  String get mintyxOpenServer => '打开服务器';
+
+  @override
+  String get panelRepairServer => '重新配对服务器';
+
+  @override
+  String get mintyxRepairSubtitle =>
+      '使用 root 或 sudo 账号通过 SSH 登录一次，自动轮换本机专用的受限隧道密钥与面板令牌，现有账号与线路不受影响。';
+
+  @override
+  String get mintyxRepairAction => '重新配对';
+
+  @override
+  String get mintyxRepairSuccess => '服务器已重新配对';
+
+  @override
+  String get panelSettingsMaintenance => '服务器维护';
+
+  @override
+  String get panelSettingsMaintenanceTip =>
+      '通过 root 或 sudo SSH 直接执行，不会保存管理员 SSH 凭据。';
+
+  @override
+  String get mintyxUpgradeTitle => '升级服务端组件';
+
+  @override
+  String get mintyxUpgradeSubtitle =>
+      '通过 SSH 升级 Mintyx 面板、Xray 与 Caddy Naive 并平滑重启服务。';
+
+  @override
+  String get mintyxUpgradeUpdateGeo => '同时更新 GeoIP 与 GeoSite 数据';
+
+  @override
+  String get mintyxUpgradeAction => '开始升级';
+
+  @override
+  String get mintyxUpgradeDoneTitle => '服务端组件已更新';
+
+  @override
+  String get mintyxComponentCaddy => 'Caddy Naive';
+
+  @override
+  String get mintyxResetPasswordTitle => '重置管理员密码';
+
+  @override
+  String get mintyxResetPasswordSubtitle => '通过 SSH 为面板管理员账号生成新的随机密码。';
+
+  @override
+  String get mintyxResetDisableTotp => '同时关闭两步验证（2FA）';
+
+  @override
+  String get mintyxResetDisableTotpTip => '如果丢失了验证器设备，可开启此项关闭两步验证。';
+
+  @override
+  String get mintyxResetPasswordAction => '重置密码';
+
+  @override
+  String get mintyxResetPasswordDoneTitle => '管理员密码已重置';
+
+  @override
+  String get mintyxResetTotpDisabledDone => '两步验证已关闭。';
+
+  @override
+  String mintyxErrorInvalidInput(String reason) {
+    return '部署参数无效：$reason';
+  }
+
+  @override
+  String get mintyxErrorUnreachable => '无法通过 SSH 连接到服务器，请检查 IP 地址、端口和防火墙。';
+
+  @override
+  String get mintyxErrorAuthFailed => 'SSH 认证失败，请检查用户名以及密码或私钥。';
+
+  @override
+  String get mintyxErrorHostKeyChanged => '服务器 SSH 主机密钥已变更且未获确认。';
+
+  @override
+  String get mintyxErrorNeedsRoot => '该 SSH 用户无法通过 sudo 获取 root 权限。';
+
+  @override
+  String get mintyxErrorPassphraseRequired => '该 SSH 私钥已加密，请输入密钥口令。';
+
+  @override
+  String get mintyxErrorPassphraseWrong => 'SSH 私钥口令不正确。';
+
+  @override
+  String get mintyxErrorBadKey => '无法读取 SSH 私钥，请使用有效的 OpenSSH 或 PEM 私钥。';
+
+  @override
+  String mintyxErrorUnsupportedServer(String reason) {
+    return '不支持该服务器（$reason）。Mintyx 需要使用 systemd 的 Linux（x86_64 或 arm64）。';
+  }
+
+  @override
+  String get mintyxErrorNoPayload => '无法下载或找到适用于该 CPU 架构的 Mintyx 服务端程序。';
+
+  @override
+  String get mintyxErrorUploadCorrupt => '上传的程序未通过 SHA-256 校验，请重试。';
+
+  @override
+  String get mintyxErrorNoCoverSite => '面板未能找到可用于 REALITY 的可达伪装站点。';
+
+  @override
+  String get mintyxErrorPanelNotAnswering => 'Mintyx 服务已启动，但面板接口未及时响应。';
+
+  @override
+  String get mintyxErrorPanelTaken => '安装过程中面板已被其他 root 会话初始化，请检查服务器访问安全。';
+
+  @override
+  String mintyxErrorPanel(String reason) {
+    return '面板错误：$reason';
+  }
+
+  @override
+  String get mintyxErrorNotDeployed => '该服务器尚未安装 Mintyx。';
+
+  @override
+  String get mintyxErrorPanelTooOld => '服务器上的 Mintyx 版本较旧，暂不支持此操作，请先升级服务端组件。';
+
+  @override
+  String get mintyxErrorTooManyTokens => '面板 API 令牌数量已达上限，请先撤销未使用的令牌。';
+
+  @override
+  String get mintyxErrorPanelServesTls =>
+      '面板启用了直接 TLS 监听，无法用于需要本地明文 HTTP 的 SSH 隧道模式。';
+
+  @override
+  String get mintyxErrorSshdForwardingDisabled =>
+      '服务器 sshd 拒绝了本地端口转发，请在 sshd_config 中启用 AllowTcpForwarding。';
+
+  @override
+  String get mintyxErrorLinkVerifyFailed => '无法验证服务器上的受限 mintyx-link SSH 隧道。';
+
+  @override
+  String get mintyxErrorPairingFailed => '服务端配置已完成，但在本机保存配对信息时失败。';
+
+  @override
+  String get mintyxErrorTimeout => '等待服务器响应超时。';
+
+  @override
+  String get mintyxErrorCanceled => '操作已取消。';
+
+  @override
+  String get mintyxErrorUnknown => '部署失败。';
 }

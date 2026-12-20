@@ -3686,5 +3686,128 @@
   "panelAuditActionHermesGatewayStop": "Hermes gateway stopped",
   "panelAuditActionHermesGatewayStopFail": "Hermes gateway stop failed",
   "panelAuditActionHermesGatewayRestart": "Hermes gateway restarted",
-  "panelAuditActionHermesGatewayRestartFail": "Hermes gateway restart failed"
+  "panelAuditActionHermesGatewayRestartFail": "Hermes gateway restart failed",
+  "mintyxDeployGuide": "Standalone guide",
+  "mintyxDeployTitle": "Deploy Mintyx server",
+  "mintyxDeployAction": "Deploy",
+  "mintyxDeploySubtitle": "Connect over SSH once to set up Mintyx, proxy lines, and pair with this device.",
+  "mintyxServerHostHint": "Server IP or hostname",
+  "mintyxSshPortHint": "SSH port",
+  "mintyxSshUserHint": "SSH username (root or sudo)",
+  "mintyxAuthPrivateKey": "SSH key",
+  "mintyxSshPasswordHint": "SSH / sudo password",
+  "mintyxPrivateKeyHint": "Paste OpenSSH or PEM private key",
+  "mintyxImportKeyFile": "Import key file",
+  "mintyxKeyPassphraseHint": "Key passphrase (if encrypted)",
+  "mintyxServerNameHint": "Display name (optional)",
+  "mintyxDomainHint": "Domain pointing to this VPS (optional)",
+  "mintyxDomainTip": "Entering a domain pointing to this server automatically sets up NaiveProxy and Hysteria2 with a Let's Encrypt certificate.",
+  "mintyxAdvancedOptions": "Advanced options",
+  "mintyxSkipFirstLine": "Skip first line for 3x-ui migration",
+  "mintyxSkipFirstLineTip": "Stops after creating the admin account so port 443 stays free before importing from 3x-ui.",
+  "mintyxInvalidHost": "Enter a valid server IP address or hostname.",
+  "mintyxInvalidPort": "Enter an SSH port between 1 and 65535.",
+  "mintyxInvalidUser": "Enter a valid SSH username without spaces.",
+  "mintyxPasswordRequired": "Enter the SSH password.",
+  "mintyxPrivateKeyRequired": "Paste or import an SSH private key.",
+  "mintyxHostKeyChangedTitle": "SSH host key changed",
+  "mintyxHostKeyChangedDesc": "The SSH host key for {endpoint} ({keyType}) does not match the saved key, for example after reinstalling the VPS.\n\nNow: {previous}\nNew: {presented}\n\nReplace the saved key and continue?",
+  "@mintyxHostKeyChangedDesc": {
+    "placeholders": {
+      "endpoint": {
+        "type": "String"
+      },
+      "keyType": {
+        "type": "String"
+      },
+      "previous": {
+        "type": "String"
+      },
+      "presented": {
+        "type": "String"
+      }
+    }
+  },
+  "mintyxStepInspect": "Inspect server",
+  "mintyxStepPanel": "Install Mintyx panel",
+  "mintyxStepXray": "Install routing engines",
+  "mintyxStepService": "Start systemd service",
+  "mintyxStepSetup": "Set up admin account",
+  "mintyxStepLine": "Create proxy lines",
+  "mintyxStepFirewall": "Open firewall ports",
+  "mintyxStepMyntra": "Pair with Myntra",
+  "mintyxDeploySuccessTitle": "Server deployed",
+  "mintyxAlreadyDeployedTitle": "Connected to existing Mintyx server",
+  "mintyxAlreadyDeployedNote": "Mintyx was already configured on this server. Existing admin credentials and lines were kept unchanged.",
+  "mintyxAdminCredentials": "Admin credentials",
+  "mintyxAdminPasswordOnceNote": "Save this admin password now — it is shown only once.",
+  "mintyxCopyPassword": "Copy password",
+  "mintyxPairedStatus": "Paired with this device",
+  "mintyxLineSkippedNote": "Initial line creation was skipped for migration.",
+  "mintyxOpenServer": "Open server",
+  "panelRepairServer": "Re-pair server",
+  "mintyxRepairSubtitle": "Sign in over SSH once as root or a sudo user to rotate this device's restricted tunnel key and panel token. Accounts and lines stay untouched.",
+  "mintyxRepairAction": "Re-pair",
+  "mintyxRepairSuccess": "Server re-paired",
+  "panelSettingsMaintenance": "Server maintenance",
+  "panelSettingsMaintenanceTip": "Runs directly over root or sudo SSH without storing your admin SSH credentials.",
+  "mintyxUpgradeTitle": "Upgrade server components",
+  "mintyxUpgradeSubtitle": "Updates Mintyx panel, Xray, and Caddy Naive over SSH and restarts the service cleanly.",
+  "mintyxUpgradeUpdateGeo": "Refresh GeoIP and GeoSite data",
+  "mintyxUpgradeAction": "Upgrade",
+  "mintyxUpgradeDoneTitle": "Components updated",
+  "mintyxComponentCaddy": "Caddy Naive",
+  "mintyxResetPasswordTitle": "Reset admin password",
+  "mintyxResetPasswordSubtitle": "Generates a new one-time password for the panel admin account over SSH.",
+  "mintyxResetDisableTotp": "Turn off two-factor authentication (2FA)",
+  "mintyxResetDisableTotpTip": "Turn this on if you lost access to your authenticator app.",
+  "mintyxResetPasswordAction": "Reset password",
+  "mintyxResetPasswordDoneTitle": "Admin password reset",
+  "mintyxResetTotpDisabledDone": "Two-factor authentication has been turned off.",
+  "mintyxErrorInvalidInput": "Invalid deployment input: {reason}",
+  "@mintyxErrorInvalidInput": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "mintyxErrorUnreachable": "Could not reach the server over SSH. Check the IP address, port, and firewall.",
+  "mintyxErrorAuthFailed": "SSH authentication failed. Check the username and password or private key.",
+  "mintyxErrorHostKeyChanged": "The server's SSH host key changed and was not accepted.",
+  "mintyxErrorNeedsRoot": "This SSH user could not run commands with root privileges via sudo.",
+  "mintyxErrorPassphraseRequired": "This SSH private key is encrypted. Enter its passphrase.",
+  "mintyxErrorPassphraseWrong": "Incorrect passphrase for the SSH private key.",
+  "mintyxErrorBadKey": "Could not read the SSH private key. Use a valid OpenSSH or PEM key.",
+  "mintyxErrorUnsupportedServer": "Unsupported server ({reason}). Mintyx requires Linux (x86_64 or arm64) with systemd.",
+  "@mintyxErrorUnsupportedServer": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "mintyxErrorNoPayload": "Could not download or locate the Mintyx server binary for this architecture.",
+  "mintyxErrorUploadCorrupt": "Uploaded binary failed SHA-256 verification. Please try again.",
+  "mintyxErrorNoCoverSite": "The panel could not find a reachable TLS cover site for REALITY.",
+  "mintyxErrorPanelNotAnswering": "The Mintyx service started, but its API did not answer in time.",
+  "mintyxErrorPanelTaken": "Another root session initialized the panel during installation. Verify server access.",
+  "mintyxErrorPanel": "Panel error: {reason}",
+  "@mintyxErrorPanel": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "mintyxErrorNotDeployed": "Mintyx is not installed on this server yet.",
+  "mintyxErrorPanelTooOld": "The Mintyx build on this server does not support this operation yet. Upgrade server components first.",
+  "mintyxErrorTooManyTokens": "This panel has reached its API token limit. Revoke unused tokens first.",
+  "mintyxErrorPanelServesTls": "The panel listens with TLS rather than plain loopback HTTP required for SSH tunneling.",
+  "mintyxErrorSshdForwardingDisabled": "The server's SSH daemon refused local TCP forwarding. Enable AllowTcpForwarding in sshd_config.",
+  "mintyxErrorLinkVerifyFailed": "Could not verify the restricted mintyx-link SSH tunnel on the server.",
+  "mintyxErrorPairingFailed": "Server setup completed, but saving the pairing on this device failed.",
+  "mintyxErrorTimeout": "Timed out while waiting for the server.",
+  "mintyxErrorCanceled": "Operation canceled.",
+  "mintyxErrorUnknown": "Deployment failed."
 }

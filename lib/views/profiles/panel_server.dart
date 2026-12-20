@@ -11,6 +11,7 @@ import 'package:fl_clash/providers/panel_admin.dart';
 import 'package:fl_clash/providers/panel_overview.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/profiles/deploy_panel_server.dart';
 import 'package:fl_clash/views/profiles/panel/account.dart';
 import 'package:fl_clash/views/profiles/panel/activity_monitor.dart';
 import 'package:fl_clash/views/profiles/panel/apps.dart';
@@ -719,11 +720,28 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
       );
     }
     final (:text, :command) = panelRepairHint(appLocalizations, server);
+    final canRepairInApp =
+        ref.watch(secretStoreProvider) != null &&
+        canRepairPanelServerOverSsh(server);
+    final repairActions = PanelRepairActions(command: command, retry: retry);
     return NullStatus(
       illustration: NullStatusIllustration.error,
       label: appLocalizations.panelNeedsPairing,
       description: [?_pairingCause(appLocalizations, error), text].join('\n'),
-      action: PanelRepairActions(command: command, retry: retry),
+      action: canRepairInApp
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 14,
+              children: [
+                FilledButton.icon(
+                  onPressed: () => showRepairPanelServerSheet(context, server),
+                  icon: const GlyphIcon(AppGlyphs.key, fill: 1),
+                  label: Text(appLocalizations.panelRepairServer),
+                ),
+                repairActions,
+              ],
+            )
+          : repairActions,
     );
   }
 
@@ -845,6 +863,10 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
       }
     }
     _desktop = !ViewScope.isMobileOf(context);
+    final canMaintainSsh =
+        server != null &&
+        ref.watch(secretStoreProvider) != null &&
+        canRepairPanelServerOverSsh(server);
     final actions = server == null
         ? const <PopupMenuItem>[]
         : [
@@ -865,7 +887,26 @@ class _PanelServerViewState extends ConsumerState<PanelServerView>
               label: appLocalizations.restartXray,
               onPressed: _restartXray,
             ),
+            if (canMaintainSsh) ...[
+              PopupMenuItem(
+                section: const PopupMenuSection(),
+                glyph: AppGlyphs.key,
+                label: appLocalizations.panelRepairServer,
+                onPressed: () => showRepairPanelServerSheet(context, server),
+              ),
+              PopupMenuItem(
+                glyph: AppGlyphs.upload,
+                label: appLocalizations.mintyxUpgradeTitle,
+                onPressed: () => showUpgradePanelServerSheet(context, server),
+              ),
+              PopupMenuItem(
+                glyph: AppGlyphs.password,
+                label: appLocalizations.mintyxResetPasswordTitle,
+                onPressed: () => showResetPanelPasswordSheet(context, server),
+              ),
+            ],
             PopupMenuItem(
+              section: canMaintainSsh ? const PopupMenuSection() : null,
               danger: true,
               glyph: AppGlyphs.delete,
               label: appLocalizations.remove,

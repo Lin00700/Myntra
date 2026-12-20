@@ -23,6 +23,9 @@ PanelPairingIssue? panelPairingIssueOf(Object error) => switch (error) {
 };
 
 /// Pairing matches the stored host and port; -no-client spares the visitors.
+bool canRepairPanelServerOverSsh(PanelServer server) =>
+    server.isSsh && normalizeSshHost(server.sshHost) != null;
+
 String? panelRepairCommand(PanelServer server, {bool? windows}) {
   final normalized = normalizeSshHost(server.sshHost);
   final quote = (windows ?? Platform.isWindows) ? _windowsQuoted : _posixQuoted;

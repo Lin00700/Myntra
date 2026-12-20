@@ -4,6 +4,7 @@ import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/profiles/deploy_panel_server.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -250,14 +251,15 @@ class _AddServerFormState extends ConsumerState<AddServerForm> {
 
 /// The way to a first server: Mintyx deploys one and pairs it with this
 /// computer, so it belongs only where panels can be added.
-class MintyxDeployNote extends StatelessWidget {
+class MintyxDeployNote extends ConsumerWidget {
   const MintyxDeployNote({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     final colors = SkyColors.of(context);
     final style = AppTextStyle.footnote.of(context);
+    final canDeployInApp = ref.watch(secretStoreProvider) != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 10,
@@ -266,27 +268,73 @@ class MintyxDeployNote extends StatelessWidget {
           appLocalizations.mintyxDeployHint,
           style: style.copyWith(color: colors.inkMuted),
         ),
-        SizedBox(
-          height: 34,
-          child: PressSurface(
-            fill: colors.well,
-            shape: AppShape.full,
-            look: PressLook.tint,
-            foreground: colors.ink,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            onPressed: () => openMintyxQuickStart(appLocalizations.localeName),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 6,
-              children: [
-                GlyphIcon(AppGlyphs.openExternal, size: 16, color: colors.ink),
-                Text(
-                  appLocalizations.mintyxDeploy,
-                  style: style.copyWith(color: colors.ink),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              height: 34,
+              child: PressSurface(
+                fill: colors.well,
+                shape: AppShape.full,
+                look: PressLook.tint,
+                foreground: colors.ink,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                onPressed: canDeployInApp
+                    ? () => showDeployPanelServerSheet(
+                        context,
+                        closeCallerOnSuccess: true,
+                      )
+                    : () => openMintyxQuickStart(appLocalizations.localeName),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    GlyphIcon(
+                      canDeployInApp
+                          ? AppGlyphs.sparkle
+                          : AppGlyphs.openExternal,
+                      size: 16,
+                      color: colors.ink,
+                    ),
+                    Text(
+                      appLocalizations.mintyxDeploy,
+                      style: style.copyWith(color: colors.ink),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
+            if (canDeployInApp)
+              SizedBox(
+                height: 34,
+                child: PressSurface(
+                  fill: const Color(0x00000000),
+                  shape: AppShape.full,
+                  look: PressLook.tint,
+                  foreground: colors.inkMuted,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  onPressed: () =>
+                      openMintyxQuickStart(appLocalizations.localeName),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 5,
+                    children: [
+                      GlyphIcon(
+                        AppGlyphs.openExternal,
+                        size: 15,
+                        color: colors.inkMuted,
+                      ),
+                      Text(
+                        appLocalizations.mintyxDeployGuide,
+                        style: style.copyWith(color: colors.inkMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ),
       ],
     );

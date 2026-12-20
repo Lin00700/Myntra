@@ -8525,4 +8525,315 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get panelAuditActionHermesGatewayRestartFail =>
       'Error al reiniciar la pasarela de Hermes';
+
+  @override
+  String get mintyxDeployGuide => 'Guía independiente';
+
+  @override
+  String get mintyxDeployTitle => 'Desplegar servidor Mintyx';
+
+  @override
+  String get mintyxDeployAction => 'Desplegar';
+
+  @override
+  String get mintyxDeploySubtitle =>
+      'Conéctate una vez por SSH para instalar Mintyx, crear las líneas proxy y emparejar este dispositivo.';
+
+  @override
+  String get mintyxServerHostHint => 'IP o nombre de host del servidor';
+
+  @override
+  String get mintyxSshPortHint => 'Puerto SSH';
+
+  @override
+  String get mintyxSshUserHint => 'Usuario SSH (root o sudo)';
+
+  @override
+  String get mintyxAuthPrivateKey => 'Clave SSH';
+
+  @override
+  String get mintyxSshPasswordHint => 'Contraseña SSH / sudo';
+
+  @override
+  String get mintyxPrivateKeyHint => 'Pega la clave privada OpenSSH o PEM';
+
+  @override
+  String get mintyxImportKeyFile => 'Importar archivo de clave';
+
+  @override
+  String get mintyxKeyPassphraseHint =>
+      'Frase de contraseña de la clave (si está cifrada)';
+
+  @override
+  String get mintyxServerNameHint => 'Nombre visible (opcional)';
+
+  @override
+  String get mintyxDomainHint => 'Dominio que apunte a este VPS (opcional)';
+
+  @override
+  String get mintyxDomainTip =>
+      'Al escribir un dominio que apunte a este servidor se configuran automáticamente NaiveProxy y Hysteria2 con un certificado de Let\'s Encrypt.';
+
+  @override
+  String get mintyxAdvancedOptions => 'Opciones avanzadas';
+
+  @override
+  String get mintyxSkipFirstLine =>
+      'Omitir la primera línea para migrar desde 3x-ui';
+
+  @override
+  String get mintyxSkipFirstLineTip =>
+      'Se detiene tras crear la cuenta de administrador para dejar libre el puerto 443 antes de importar desde 3x-ui.';
+
+  @override
+  String get mintyxInvalidHost =>
+      'Introduce una dirección IP o un nombre de host válido.';
+
+  @override
+  String get mintyxInvalidPort => 'Introduce un puerto SSH entre 1 y 65535.';
+
+  @override
+  String get mintyxInvalidUser =>
+      'Introduce un usuario SSH válido sin espacios.';
+
+  @override
+  String get mintyxPasswordRequired => 'Introduce la contraseña SSH.';
+
+  @override
+  String get mintyxPrivateKeyRequired =>
+      'Pega o importa una clave privada SSH.';
+
+  @override
+  String get mintyxHostKeyChangedTitle => 'La clave de host SSH cambió';
+
+  @override
+  String mintyxHostKeyChangedDesc(
+    String endpoint,
+    String keyType,
+    String previous,
+    String presented,
+  ) {
+    return 'La clave de host SSH de $endpoint ($keyType) no coincide con la guardada, por ejemplo tras reinstalar el VPS.\n\nGuardada: $previous\nNueva: $presented\n\n¿Reemplazar la clave guardada y continuar?';
+  }
+
+  @override
+  String get mintyxStepInspect => 'Inspeccionar servidor';
+
+  @override
+  String get mintyxStepPanel => 'Instalar panel Mintyx';
+
+  @override
+  String get mintyxStepXray => 'Instalar motores de enrutamiento';
+
+  @override
+  String get mintyxStepService => 'Iniciar servicio systemd';
+
+  @override
+  String get mintyxStepSetup => 'Configurar cuenta de administrador';
+
+  @override
+  String get mintyxStepLine => 'Crear líneas proxy';
+
+  @override
+  String get mintyxStepFirewall => 'Abrir puertos del cortafuegos';
+
+  @override
+  String get mintyxStepMyntra => 'Emparejar con Myntra';
+
+  @override
+  String get mintyxDeploySuccessTitle => 'Servidor desplegado';
+
+  @override
+  String get mintyxAlreadyDeployedTitle =>
+      'Conectado al servidor Mintyx existente';
+
+  @override
+  String get mintyxAlreadyDeployedNote =>
+      'Mintyx ya estaba configurado en este servidor. Las credenciales de administrador y las líneas existentes no se modificaron.';
+
+  @override
+  String get mintyxAdminCredentials => 'Credenciales de administrador';
+
+  @override
+  String get mintyxAdminPasswordOnceNote =>
+      'Guarda esta contraseña de administrador ahora: solo se muestra una vez.';
+
+  @override
+  String get mintyxCopyPassword => 'Copiar contraseña';
+
+  @override
+  String get mintyxPairedStatus => 'Emparejado con este dispositivo';
+
+  @override
+  String get mintyxLineSkippedNote =>
+      'Se omitió la creación de la primera línea para la migración.';
+
+  @override
+  String get mintyxOpenServer => 'Abrir servidor';
+
+  @override
+  String get panelRepairServer => 'Volver a emparejar';
+
+  @override
+  String get mintyxRepairSubtitle =>
+      'Inicia sesión por SSH una vez como root o usuario con sudo para rotar la clave restringida del túnel y el token de este dispositivo. Las cuentas y líneas no cambian.';
+
+  @override
+  String get mintyxRepairAction => 'Emparejar';
+
+  @override
+  String get mintyxRepairSuccess => 'Servidor emparejado de nuevo';
+
+  @override
+  String get panelSettingsMaintenance => 'Mantenimiento del servidor';
+
+  @override
+  String get panelSettingsMaintenanceTip =>
+      'Se ejecuta directamente por SSH (root o sudo) sin guardar tus credenciales SSH de administrador.';
+
+  @override
+  String get mintyxUpgradeTitle => 'Actualizar componentes del servidor';
+
+  @override
+  String get mintyxUpgradeSubtitle =>
+      'Actualiza el panel Mintyx, Xray y Caddy Naive por SSH y reinicia el servicio.';
+
+  @override
+  String get mintyxUpgradeUpdateGeo => 'Actualizar bases GeoIP y GeoSite';
+
+  @override
+  String get mintyxUpgradeAction => 'Actualizar';
+
+  @override
+  String get mintyxUpgradeDoneTitle => 'Componentes actualizados';
+
+  @override
+  String get mintyxComponentCaddy => 'Caddy Naive';
+
+  @override
+  String get mintyxResetPasswordTitle =>
+      'Restablecer contraseña de administrador';
+
+  @override
+  String get mintyxResetPasswordSubtitle =>
+      'Genera una nueva contraseña de un solo uso para el administrador del panel por SSH.';
+
+  @override
+  String get mintyxResetDisableTotp =>
+      'Desactivar la autenticación en dos pasos (2FA)';
+
+  @override
+  String get mintyxResetDisableTotpTip =>
+      'Actívalo si perdiste el acceso a tu aplicación de autenticación.';
+
+  @override
+  String get mintyxResetPasswordAction => 'Restablecer contraseña';
+
+  @override
+  String get mintyxResetPasswordDoneTitle =>
+      'Contraseña de administrador restablecida';
+
+  @override
+  String get mintyxResetTotpDisabledDone =>
+      'Se ha desactivado la autenticación en dos pasos.';
+
+  @override
+  String mintyxErrorInvalidInput(String reason) {
+    return 'Entrada de despliegue no válida: $reason';
+  }
+
+  @override
+  String get mintyxErrorUnreachable =>
+      'No se pudo conectar al servidor por SSH. Comprueba la dirección IP, el puerto y el cortafuegos.';
+
+  @override
+  String get mintyxErrorAuthFailed =>
+      'Falló la autenticación SSH. Comprueba el usuario y la contraseña o la clave privada.';
+
+  @override
+  String get mintyxErrorHostKeyChanged =>
+      'La clave de host SSH del servidor cambió y no fue aceptada.';
+
+  @override
+  String get mintyxErrorNeedsRoot =>
+      'Este usuario SSH no pudo obtener privilegios de root mediante sudo.';
+
+  @override
+  String get mintyxErrorPassphraseRequired =>
+      'Esta clave privada SSH está cifrada. Introduce su frase de contraseña.';
+
+  @override
+  String get mintyxErrorPassphraseWrong =>
+      'Frase de contraseña incorrecta para la clave privada SSH.';
+
+  @override
+  String get mintyxErrorBadKey =>
+      'No se pudo leer la clave privada SSH. Usa una clave OpenSSH o PEM válida.';
+
+  @override
+  String mintyxErrorUnsupportedServer(String reason) {
+    return 'Servidor no compatible ($reason). Mintyx requiere Linux (x86_64 o arm64) con systemd.';
+  }
+
+  @override
+  String get mintyxErrorNoPayload =>
+      'No se pudo descargar o localizar el binario del servidor Mintyx para esta arquitectura.';
+
+  @override
+  String get mintyxErrorUploadCorrupt =>
+      'El binario subido no superó la verificación SHA-256. Inténtalo de nuevo.';
+
+  @override
+  String get mintyxErrorNoCoverSite =>
+      'El panel no encontró ningún sitio TLS de cobertura accesible para REALITY.';
+
+  @override
+  String get mintyxErrorPanelNotAnswering =>
+      'El servicio Mintyx se inició, pero su API no respondió a tiempo.';
+
+  @override
+  String get mintyxErrorPanelTaken =>
+      'Otra sesión root inicializó el panel durante la instalación. Verifica el acceso al servidor.';
+
+  @override
+  String mintyxErrorPanel(String reason) {
+    return 'Error del panel: $reason';
+  }
+
+  @override
+  String get mintyxErrorNotDeployed =>
+      'Mintyx aún no está instalado en este servidor.';
+
+  @override
+  String get mintyxErrorPanelTooOld =>
+      'La versión de Mintyx en este servidor es demasiado antigua para esta operación. Actualiza primero los componentes.';
+
+  @override
+  String get mintyxErrorTooManyTokens =>
+      'Este panel alcanzó el límite de tokens de API. Revoca primero los tokens que no uses.';
+
+  @override
+  String get mintyxErrorPanelServesTls =>
+      'El panel escucha con TLS en lugar del HTTP local sin cifrar necesario para el túnel SSH.';
+
+  @override
+  String get mintyxErrorSshdForwardingDisabled =>
+      'El servidor SSH rechazó el reenvío TCP local. Activa AllowTcpForwarding en sshd_config.';
+
+  @override
+  String get mintyxErrorLinkVerifyFailed =>
+      'No se pudo verificar el túnel SSH restringido mintyx-link en el servidor.';
+
+  @override
+  String get mintyxErrorPairingFailed =>
+      'La configuración del servidor terminó, pero falló el guardado del emparejamiento en este dispositivo.';
+
+  @override
+  String get mintyxErrorTimeout => 'Se agotó el tiempo de espera del servidor.';
+
+  @override
+  String get mintyxErrorCanceled => 'Operación cancelada.';
+
+  @override
+  String get mintyxErrorUnknown => 'Falló el despliegue.';
 }
