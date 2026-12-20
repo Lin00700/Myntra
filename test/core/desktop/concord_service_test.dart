@@ -289,6 +289,81 @@ void main() {
     },
   );
 
+  test('nodes carry REALITY, server and warning for Home', () async {
+    final home = await Directory.systemTemp.createTemp('concord-nodes-');
+    addTearDown(() => home.delete(recursive: true));
+    await service.initialize(home.path);
+    results['profile.build'] = {
+      'text': '''
+proxies:
+  - {name: R, type: vless, server: One.Example., reality-opts: {public-key: k}, myntra-warning: ' Netflix '}
+  - {name: T, type: vless, server: one.example, tls: true}
+  - {name: H, type: hysteria2, server: one.example}
+rules: [MATCH,REJECT]
+''',
+    };
+    await service.setupConfig(
+      _setup.copyWith(
+        base: SetupBase(path: p.join(home.path, 'profile.yaml'), overlay: ''),
+      ),
+    );
+    results['proxy.groups'] = {
+      'order': ['Myntra'],
+      'nodes': [
+        {'name': 'R', 'type': 'Vless'},
+        {'name': 'T', 'type': 'Vless'},
+        {'name': 'H', 'type': 'Hysteria2'},
+        {'name': 'P', 'type': 'Vless', 'provider': 'sub'},
+        {'name': 'DIRECT', 'type': 'Direct'},
+      ],
+      'groups': [
+        {
+          'name': 'Myntra',
+          'type': 'Selector',
+          'now': 'R',
+          'all': ['R', 'T', 'H', 'P'],
+        },
+      ],
+    };
+    results['proxy.definition'] = {
+      'proxy': {
+        'name': 'P',
+        'type': 'vless',
+        'server': 'two.example',
+        'reality-opts': {'public-key': 'k'},
+      },
+    };
+
+    Future<Map<String, Proxy>> listed() async {
+      final data = ProxiesData.fromJson(
+        (await service.invokeMethod(method: CoreMethod.proxyList))!
+            as Map<String, dynamic>,
+      );
+      return {
+        for (final name in ['R', 'T', 'H', 'P'])
+          name: Proxy.fromJson(data.proxies[name] as Map<String, dynamic>),
+      };
+    }
+
+    final nodes = await listed();
+    expect(nodes.map((name, node) => MapEntry(name, node.reality)), {
+      'R': true,
+      'T': false,
+      'H': false,
+      'P': true,
+    });
+    expect(nodes['R']!.server, 'one.example');
+    expect(nodes['R']!.warning, 'Netflix');
+    expect(nodes['P']!.server, 'two.example');
+    await listed();
+    expect(
+      requests
+          .where((request) => request['method'] == 'proxy.definition')
+          .map((request) => (request['params'] as ConcordJson)['name']),
+      ['P'],
+    );
+  });
+
   test('refuse-all apply is rejected and listeners are stopped', () async {
     await service.initialize('concord-home');
     results['config.general'] = {'fellBack': true};

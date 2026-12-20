@@ -2,6 +2,8 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
+import '../concord/udp_pair.dart' show normalizeServerHost;
+
 int _asInt(Object? value, [int fallback = 0]) =>
     value is num ? value.toInt() : fallback;
 
@@ -40,6 +42,20 @@ Traffic concordTrafficToTotal(Map<String, Object?> json) =>
 
 CoreMemoryStats concordCoreStatsToMemory(Map<String, Object?> json) =>
     CoreMemoryStats(rss: _asInt(json['rss']));
+
+/// What Home reads off a node that Concord's node list leaves out, taken
+/// from its definition as the Go core's `proxyView` took it from the outbound.
+Map<String, Object?> concordNodeFacts(Map<Object?, Object?> definition) {
+  final reality = definition['reality-opts'];
+  return {
+    'reality':
+        _asString(definition['type']).toLowerCase() == 'vless' &&
+        reality is Map &&
+        _asString(reality['public-key']).isNotEmpty,
+    'server': normalizeServerHost(_asString(definition['server'])),
+    'warning': _asString(definition['myntra-warning']).trim(),
+  };
+}
 
 Map<String, NodeTraffic> concordUsageBatchToNodeTraffic(
   Map<String, Object?> batch, {
