@@ -177,6 +177,26 @@ void main() {
       size: _desktop,
     );
 
+    testWidgets('software another account installed gets its icon too', (
+      tester,
+    ) async {
+      panels.apps = panels.apps.copyWith(
+        apps: [
+          ...panels.apps.apps,
+          const PanelApp(
+            id: panelHermesId,
+            category: 'ai',
+            others: [PanelAppCopy(account: 'hermes', version: '0.21.5')],
+          ),
+          const PanelApp(id: 'codex', category: 'ai'),
+        ],
+      );
+      await pumpDesktop(tester);
+
+      expect(_onDesktop(panelAppName(panelHermesId)), findsOneWidget);
+      expect(_onDesktop(panelAppName('codex')), findsNothing);
+    });
+
     testWidgets('the desktop shows every function and the installed software '
         'as icons, keeps the everyday ones and the running ones in the dock, '
         'and opens one window an app, raised when opened again', (

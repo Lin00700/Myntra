@@ -4598,6 +4598,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get exitChecking => 'Проверяем адрес выхода';
 
   @override
+  String get exitUnavailable => 'Не удалось узнать адрес выхода';
+
+  @override
   String currentNode(String name) {
     return 'Узел $name';
   }
@@ -8260,6 +8263,170 @@ class AppLocalizationsRu extends AppLocalizations {
   String panelAppOpenStartConfirm(String name) {
     return '$name не запущено. Сначала запустить?';
   }
+
+  @override
+  String get panelAppStatusOthers => 'Установлено другими учётными записями';
+
+  @override
+  String get panelAppOthers => 'Копии других учётных записей';
+
+  @override
+  String get panelAppOthersTip =>
+      'Эти учётные записи установили его в свои домашние папки. Панель показывает эти копии, но никогда их не удаляет; для root можно установить отдельную копию.';
+
+  @override
+  String get panelHermesAgents => 'Hermes на этом сервере';
+
+  @override
+  String get panelHermesAgentsTip =>
+      'Каждый работает под своей учётной записью; панель выполняет команды Hermes от её имени, а не от root.';
+
+  @override
+  String get panelHermesOutdated =>
+      'Mintyx на этом сервере устарел; обновите его, чтобы управлять Hermes Agent здесь.';
+
+  @override
+  String panelHermesTitle(String account) {
+    return 'Hermes ($account)';
+  }
+
+  @override
+  String get panelHermesModel => 'Модель по умолчанию';
+
+  @override
+  String get panelHermesProvider => 'Провайдер';
+
+  @override
+  String get panelHermesModelTip =>
+      'Меняется только модель, провайдер остаётся прежним. Чтобы сменить провайдера, сначала войдите в новый: подключитесь по SSH и выполните hermes model.';
+
+  @override
+  String get panelHermesModelInvalid =>
+      'Используйте буквы, цифры и . _ : / @ + -, начиная с буквы или цифры, не более 128 символов.';
+
+  @override
+  String get panelHermesSoul => 'Личность';
+
+  @override
+  String get panelHermesSoulHint => 'Кто такой Hermes и как он говорит';
+
+  @override
+  String get panelHermesSoulTip =>
+      'Это SOUL.md Hermes, при сохранении он заменяется целиком. Панель сохраняет владельца и права файла, так что личность, которую может менять только root, такой и останется.';
+
+  @override
+  String get panelHermesSoulTooLong =>
+      'Личность должна быть текстом не больше 48 КиБ.';
+
+  @override
+  String get panelHermesSoulRefused =>
+      'Файл личности — ссылка, не обычный файл или слишком большой, поэтому панель его не трогает. Измените его по SSH.';
+
+  @override
+  String get panelHermesApplyTip =>
+      'Новую модель или личность Hermes начнёт использовать в новом диалоге (/new) или после перезапуска шлюза.';
+
+  @override
+  String get panelHermesPause => 'Экстренная остановка';
+
+  @override
+  String get panelHermesResume => 'Возобновить';
+
+  @override
+  String get panelHermesPaused => 'Остановлен';
+
+  @override
+  String get panelHermesPauseTip =>
+      'Во время остановки задания по расписанию, доска и шлюзы не начинают новых диалогов; уже идущие не прерываются. Возобновите, чтобы вернуться к обычной работе.';
+
+  @override
+  String get panelHermesPauseReason => 'Причина';
+
+  @override
+  String get panelHermesPauseReasonHint => 'Необязательно';
+
+  @override
+  String get panelHermesPauseReasonInvalid =>
+      'Причина — одна строка не длиннее 200 символов.';
+
+  @override
+  String get panelHermesGateways => 'Шлюз';
+
+  @override
+  String get panelHermesGatewayMissing => 'Нет службы шлюза';
+
+  @override
+  String get panelHermesGatewayNone =>
+      'Шлюз позволяет Hermes постоянно отвечать в мессенджерах. Установите его по SSH командой hermes gateway install, и он появится здесь.';
+
+  @override
+  String panelHermesGatewaysUp(int running, int total) {
+    return 'Шлюзы работают $running/$total';
+  }
+
+  @override
+  String get panelHermesGatewayLog => 'Журнал';
+
+  @override
+  String panelHermesGatewayStopConfirm(String unit) {
+    return 'Остановить $unit? Hermes перестанет отвечать в мессенджерах, а шлюз не будет запускаться при загрузке, пока вы снова его не запустите.';
+  }
+
+  @override
+  String get panelHermesGatewayTip =>
+      'Запуск шлюза также включает автозапуск, остановка его отключает. В журнале есть то, что люди писали Hermes, поэтому вход только для чтения его не откроет.';
+
+  @override
+  String panelHermesCommandFailed(String message) {
+    return 'Команда Hermes не выполнена: $message';
+  }
+
+  @override
+  String get panelReachHostAlerts => 'Оповещения о ресурсах';
+
+  @override
+  String get panelReachHostAlertsHelp =>
+      'Письмо приходит, когда на сервере заканчивается диск или память, и ещё одно, когда всё приходит в норму. Проверка каждые 5 минут; письмо уходит после двух проверок подряд. Не зависит от проверки по расписанию, но нужен почтовый сервер ниже.';
+
+  @override
+  String get panelSettingsMore => 'Другие настройки';
+
+  @override
+  String get panelSettingsMoreTip =>
+      'Остальные настройки веб-панели находятся на этих страницах.';
+
+  @override
+  String get panelAuditActionHermesPause => 'Hermes остановлен';
+
+  @override
+  String get panelAuditActionHermesResume => 'Hermes возобновлён';
+
+  @override
+  String get panelAuditActionHermesModel => 'Модель Hermes изменена';
+
+  @override
+  String get panelAuditActionHermesSoul => 'Личность Hermes изменена';
+
+  @override
+  String get panelAuditActionHermesGatewayStart => 'Шлюз Hermes запущен';
+
+  @override
+  String get panelAuditActionHermesGatewayStartFail =>
+      'Не удалось запустить шлюз Hermes';
+
+  @override
+  String get panelAuditActionHermesGatewayStop => 'Шлюз Hermes остановлен';
+
+  @override
+  String get panelAuditActionHermesGatewayStopFail =>
+      'Не удалось остановить шлюз Hermes';
+
+  @override
+  String get panelAuditActionHermesGatewayRestart => 'Шлюз Hermes перезапущен';
+
+  @override
+  String get panelAuditActionHermesGatewayRestartFail =>
+      'Не удалось перезапустить шлюз Hermes';
 
   @override
   String get mintyxDeployGuide => 'Инструкция';

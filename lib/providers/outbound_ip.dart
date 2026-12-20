@@ -1,4 +1,6 @@
+import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/common/service_probe.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -17,6 +19,9 @@ class OutboundIpProbe extends _$OutboundIpProbe
   RoutedProbeState<String, IpInfo> build() => buildProbe();
 
   @override
+  bool get recheckFailures => true;
+
+  @override
   Future<Map<String, ProbeAnswer<IpInfo>>> probe(
     String target,
     RouteState route,
@@ -29,6 +34,13 @@ class OutboundIpProbe extends _$OutboundIpProbe
       proxyName,
     );
     final value = parseOutboundIp(result);
+    if (value == null) {
+      commonPrint.log(
+        'exit address lookup via "$proxyName" failed: '
+        '${result.error ?? 'unreadable answer from ${result.url}'}',
+        logLevel: LogLevel.warning,
+      );
+    }
     final exit = result.chains.firstOrNull;
     return {
       target: ProbeAnswer(

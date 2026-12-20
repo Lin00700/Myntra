@@ -8046,6 +8046,12 @@ abstract class AppLocalizations {
   /// **'Checking the exit address'**
   String get exitChecking;
 
+  /// No description provided for @exitUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t get the exit address'**
+  String get exitUnavailable;
+
   /// No description provided for @currentNode.
   ///
   /// In en, this message translates to:
@@ -13913,6 +13919,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} is not running. Start it first?'**
   String panelAppOpenStartConfirm(String name);
+
+  /// No description provided for @panelAppStatusOthers.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed by other accounts'**
+  String get panelAppStatusOthers;
+
+  /// No description provided for @panelAppOthers.
+  ///
+  /// In en, this message translates to:
+  /// **'Other accounts\' copies'**
+  String get panelAppOthers;
+
+  /// No description provided for @panelAppOthersTip.
+  ///
+  /// In en, this message translates to:
+  /// **'These accounts installed it in their own home folders. The panel lists those copies but never uninstalls them; you can still install one for root.'**
+  String get panelAppOthersTip;
+
+  /// No description provided for @panelHermesAgents.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes Agents on this server'**
+  String get panelHermesAgents;
+
+  /// No description provided for @panelHermesAgentsTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Each one runs under its own account; the panel runs Hermes\' commands as that account, never as root.'**
+  String get panelHermesAgentsTip;
+
+  /// No description provided for @panelHermesOutdated.
+  ///
+  /// In en, this message translates to:
+  /// **'The Mintyx on this server is older; update it to manage Hermes Agent here.'**
+  String get panelHermesOutdated;
+
+  /// No description provided for @panelHermesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes ({account})'**
+  String panelHermesTitle(String account);
+
+  /// No description provided for @panelHermesModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Default model'**
+  String get panelHermesModel;
+
+  /// No description provided for @panelHermesProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider'**
+  String get panelHermesProvider;
+
+  /// No description provided for @panelHermesModelTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes the model only; the provider stays. To switch providers, sign in to the new one first: connect over SSH and run hermes model.'**
+  String get panelHermesModelTip;
+
+  /// No description provided for @panelHermesModelInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use letters, digits and . _ : / @ + -, starting with a letter or digit, up to 128 characters.'**
+  String get panelHermesModelInvalid;
+
+  /// No description provided for @panelHermesSoul.
+  ///
+  /// In en, this message translates to:
+  /// **'Persona'**
+  String get panelHermesSoul;
+
+  /// No description provided for @panelHermesSoulHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Who Hermes is and how it talks'**
+  String get panelHermesSoulHint;
+
+  /// No description provided for @panelHermesSoulTip.
+  ///
+  /// In en, this message translates to:
+  /// **'This is Hermes\' SOUL.md, replaced as a whole when you save. The panel keeps the file\'s owner and permissions, so a persona only root may change stays that way.'**
+  String get panelHermesSoulTip;
+
+  /// No description provided for @panelHermesSoulTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'The persona must be text of at most 48 KiB.'**
+  String get panelHermesSoulTooLong;
+
+  /// No description provided for @panelHermesSoulRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The persona file is a link, not a regular file, or too large, so the panel leaves it alone. Change it over SSH.'**
+  String get panelHermesSoulRefused;
+
+  /// No description provided for @panelHermesApplyTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes picks up a new model or persona in a new conversation (/new) or after its gateway restarts.'**
+  String get panelHermesApplyTip;
+
+  /// No description provided for @panelHermesPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Emergency stop'**
+  String get panelHermesPause;
+
+  /// No description provided for @panelHermesResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get panelHermesResume;
+
+  /// No description provided for @panelHermesPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get panelHermesPaused;
+
+  /// No description provided for @panelHermesPauseTip.
+  ///
+  /// In en, this message translates to:
+  /// **'While stopped, scheduled jobs, the board and the gateways start no new conversations; ones already under way are not cut off. Resume to go back to normal.'**
+  String get panelHermesPauseTip;
+
+  /// No description provided for @panelHermesPauseReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason'**
+  String get panelHermesPauseReason;
+
+  /// No description provided for @panelHermesPauseReasonHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional'**
+  String get panelHermesPauseReasonHint;
+
+  /// No description provided for @panelHermesPauseReasonInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The reason is one line of at most 200 characters.'**
+  String get panelHermesPauseReasonInvalid;
+
+  /// No description provided for @panelHermesGateways.
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway'**
+  String get panelHermesGateways;
+
+  /// No description provided for @panelHermesGatewayMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No gateway service'**
+  String get panelHermesGatewayMissing;
+
+  /// No description provided for @panelHermesGatewayNone.
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway keeps Hermes answering in chat apps. Install it over SSH with hermes gateway install, and it shows up here.'**
+  String get panelHermesGatewayNone;
+
+  /// No description provided for @panelHermesGatewaysUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Gateways running {running}/{total}'**
+  String panelHermesGatewaysUp(int running, int total);
+
+  /// No description provided for @panelHermesGatewayLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Log'**
+  String get panelHermesGatewayLog;
+
+  /// No description provided for @panelHermesGatewayStopConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop {unit}? Hermes stops answering in chat apps and the gateway no longer starts at boot, until you start it again.'**
+  String panelHermesGatewayStopConfirm(String unit);
+
+  /// No description provided for @panelHermesGatewayTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting a gateway also starts it at boot; stopping it also stops that. Its log holds what people sent Hermes, so a read-only sign-in cannot open it.'**
+  String get panelHermesGatewayTip;
+
+  /// No description provided for @panelHermesCommandFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes\' command failed: {message}'**
+  String panelHermesCommandFailed(String message);
+
+  /// No description provided for @panelReachHostAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Host resource alerts'**
+  String get panelReachHostAlerts;
+
+  /// No description provided for @panelReachHostAlertsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Get an email when the server\'s disk or memory is running out, and another when it recovers. Checked every 5 minutes; mail goes out after two checks in a row. Independent of the scheduled check, but it needs the mail server below.'**
+  String get panelReachHostAlertsHelp;
+
+  /// No description provided for @panelSettingsMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More settings'**
+  String get panelSettingsMore;
+
+  /// No description provided for @panelSettingsMoreTip.
+  ///
+  /// In en, this message translates to:
+  /// **'The rest of the web panel\'s settings live on these pages.'**
+  String get panelSettingsMoreTip;
+
+  /// No description provided for @panelAuditActionHermesPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes stopped'**
+  String get panelAuditActionHermesPause;
+
+  /// No description provided for @panelAuditActionHermesResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes resumed'**
+  String get panelAuditActionHermesResume;
+
+  /// No description provided for @panelAuditActionHermesModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes model changed'**
+  String get panelAuditActionHermesModel;
+
+  /// No description provided for @panelAuditActionHermesSoul.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes persona changed'**
+  String get panelAuditActionHermesSoul;
+
+  /// No description provided for @panelAuditActionHermesGatewayStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes gateway started'**
+  String get panelAuditActionHermesGatewayStart;
+
+  /// No description provided for @panelAuditActionHermesGatewayStartFail.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes gateway start failed'**
+  String get panelAuditActionHermesGatewayStartFail;
+
+  /// No description provided for @panelAuditActionHermesGatewayStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes gateway stopped'**
+  String get panelAuditActionHermesGatewayStop;
+
+  /// No description provided for @panelAuditActionHermesGatewayStopFail.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes gateway stop failed'**
+  String get panelAuditActionHermesGatewayStopFail;
+
+  /// No description provided for @panelAuditActionHermesGatewayRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes gateway restarted'**
+  String get panelAuditActionHermesGatewayRestart;
+
+  /// No description provided for @panelAuditActionHermesGatewayRestartFail.
+  ///
+  /// In en, this message translates to:
+  /// **'Hermes gateway restart failed'**
+  String get panelAuditActionHermesGatewayRestartFail;
 
   /// No description provided for @mintyxDeployGuide.
   ///

@@ -72,6 +72,16 @@ class _Ips extends OutboundIpProbe {
   void unwatch(String target) {}
 }
 
+class _NoIp extends _Ips {
+  _NoIp(this.phase);
+
+  final ProbePhase phase;
+
+  @override
+  RoutedProbeState<String, IpInfo> build() =>
+      RoutedProbeState({routedOutbound: ProbeEntry(phase: phase)});
+}
+
 class _RecordingCommonAction extends CommonAction {
   var toggles = 0;
   var directs = 0;
@@ -97,6 +107,7 @@ Widget _app({
   List<Profile> profiles = const [_profile],
   List<Group> groups = const [_servers],
   AppSettingProps settings = _seenTips,
+  OutboundIpProbe Function() ips = _Ips.new,
   List<Override> extra = const [],
 }) {
   return TestApp(
@@ -106,7 +117,7 @@ Widget _app({
       profilesProvider.overrideWithValue(profiles),
       currentProfileIdProvider.overrideWithBuild((_, _) => _profile.id),
       coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
-      outboundIpProbeProvider.overrideWith(_Ips.new),
+      outboundIpProbeProvider.overrideWith(ips),
       groupsProvider.overrideWithValue(groups),
       _settings(settings),
       ...extra,
@@ -193,6 +204,38 @@ void main() {
     );
     expect(find.text(l10n.udpPairHint), findsNothing);
     expect(find.text(l10n.disconnect), findsOneWidget);
+  });
+
+  testWidgets('an exit address the lookup could not get says so', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(
+      _app(core: core, ips: () => _NoIp(ProbePhase.failed)),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.exitUnavailable), findsOneWidget);
+    expect(find.text(l10n.exitChecking), findsNothing);
+  });
+
+  testWidgets('an exit address still being looked up reads as checking', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    await tester.pumpWidget(
+      _app(core: core, ips: () => _NoIp(ProbePhase.probing)),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.exitChecking), findsOneWidget);
+    expect(find.text(l10n.exitUnavailable), findsNothing);
   });
 
   testWidgets('a server with no hy2 node says its UDP is blocked', (

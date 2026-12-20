@@ -9,6 +9,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/providers/routed_probe.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/add_server.dart';
 import 'package:fl_clash/views/home_tips.dart';
@@ -242,13 +243,14 @@ class _StatusCardState extends ConsumerState<StatusCard>
               colors.inkMuted,
             ),
           };
-    final ip = isStart
+    final exitEntry = isStart
         ? ref.watch(
             outboundIpProbeProvider.select(
-              (state) => state.entryOf(routedOutbound).value,
+              (state) => state.entryOf(routedOutbound),
             ),
           )
         : null;
+    final ip = exitEntry?.value;
     final node = ref.watch(
       selectedProxyNameProvider(ref.watch(serverGroupProvider)),
     );
@@ -287,7 +289,9 @@ class _StatusCardState extends ConsumerState<StatusCard>
             const SizedBox(height: 12),
             Text(
               ip == null
-                  ? appLocalizations.exitChecking
+                  ? exitEntry?.phase == ProbePhase.failed
+                        ? appLocalizations.exitUnavailable
+                        : appLocalizations.exitChecking
                   : appLocalizations.exitAddress(
                       '${ip.ip} · ${ip.countryCode}',
                     ),

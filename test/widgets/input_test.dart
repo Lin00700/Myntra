@@ -829,6 +829,51 @@ void main() {
     expect(find.text('No data'), findsOneWidget);
   });
 
+  testWidgets(
+    'ListEditView quick edit keeps the editor open when confirmation refuses',
+    (tester) async {
+      _setViewport(tester);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: TestApp(
+            overrides: [_viewSizeOverride],
+            child: ListEditView(
+              title: 'Items',
+              items: const ['a'],
+              titleBuilder: _textBuilder,
+              confirmAdded: (added) async => !added.contains('r'),
+            ),
+          ),
+        ),
+      );
+
+      final (:editor, :context) = await _openQuickEdit(tester);
+      final refused = editor.onPop!(
+        context,
+        editor.title,
+        const EditorContent.text('a\nr\nb'),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(await refused, isFalse);
+      expect(find.text('r'), findsNothing);
+
+      expect(
+        await editor.onPop!(
+          context,
+          editor.title,
+          const EditorContent.text('a\nb'),
+        ),
+        isTrue,
+      );
+      Navigator.of(context).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('a'), findsOneWidget);
+      expect(find.text('b'), findsOneWidget);
+      await _unmount(tester);
+    },
+  );
+
   testWidgets('ListEditView quick edit replaces items line by line', (
     tester,
   ) async {

@@ -92,6 +92,7 @@ class _PanelReachFormState extends ConsumerState<PanelReachForm> {
   late final _from = TextEditingController(text: widget.config.smtp.from);
   late final _to = TextEditingController(text: widget.config.smtp.to);
   late var _enabled = widget.config.enabled;
+  late var _hostAlerts = widget.config.hostAlerts;
   late var _security = widget.config.smtp.security;
 
   /// Which check the last refused attempt ran: the test asks less of the
@@ -222,6 +223,13 @@ class _PanelReachFormState extends ConsumerState<PanelReachForm> {
     });
   }
 
+  void _setHostAlerts(bool on) {
+    setState(() {
+      _hostAlerts = on;
+      _failure = null;
+    });
+  }
+
   void _setSecurity(String security) {
     setState(() {
       _security = security;
@@ -245,6 +253,7 @@ class _PanelReachFormState extends ConsumerState<PanelReachForm> {
       intervalMinutes: _numberOf(_interval)!,
       confirmRounds: _numberOf(_confirm)!,
       smtp: _smtp,
+      hostAlerts: _hostAlerts,
     );
     setState(() {
       _saving = true;
@@ -454,6 +463,16 @@ class _PanelReachFormState extends ConsumerState<PanelReachForm> {
             ),
           ],
           footer: appLocalizations.panelReachConfirmHelp,
+        ),
+        generateSection(
+          items: [
+            FormRow(
+              title: appLocalizations.panelReachHostAlerts,
+              onPressed: () => _setHostAlerts(!_hostAlerts),
+              trailing: Switch(value: _hostAlerts, onChanged: _setHostAlerts),
+            ),
+          ],
+          footer: appLocalizations.panelReachHostAlertsHelp,
         ),
         generateSection(
           title: appLocalizations.panelReachMail,

@@ -135,8 +135,22 @@ List<_Token>? _lex(String line) {
       i++;
     } else if (c == '/') {
       var end = i + 1;
-      while (end < line.length && line[end] != '/') {
-        end += line[end] == r'\' ? 2 : 1;
+      var inClass = false;
+      while (end < line.length && (line[end] != '/' || inClass)) {
+        final char = line[end];
+        if (char == r'\') {
+          end += 2;
+        } else if (inClass) {
+          inClass = char != ']';
+          end++;
+        } else if (char == '[') {
+          inClass = true;
+          end++;
+          if (end < line.length && line[end] == '^') end++;
+          if (end < line.length && line[end] == ']') end++;
+        } else {
+          end++;
+        }
       }
       if (end >= line.length) {
         return null;
