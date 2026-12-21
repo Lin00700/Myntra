@@ -28,6 +28,11 @@ const defaultTargets = <ReleaseOs, List<String>>{
   ReleaseOs.windows: ['exe', 'zip'],
 };
 
+List<String> defaultTargetsFor(ReleaseOs os, {required bool concord}) {
+  if (concord && os == ReleaseOs.linux) return const ['rpm'];
+  return defaultTargets[os]!;
+}
+
 ArgParser createPackageArgParser() {
   return ArgParser()
     ..addFlag(
@@ -185,6 +190,7 @@ List<Step> planBuild(
   required String env,
   String? tag,
   required List<ReleaseArch> androidArches,
+  List<String> targets = const [],
   required bool verbose,
   String? updateTestFeed,
   String? updateTestKey,
@@ -200,7 +206,7 @@ List<Step> planBuild(
       File(context.path('env.json')).writeAsStringSync(jsonEncode(defines));
     }),
     Task('install the packaging tools ${context.os.name} is missing', () {
-      return ensurePackagingTools(context.os, context.arch);
+      return ensurePackagingTools(context.os, context.arch, targets: targets);
     }),
     Task('create ${context.outputDirectory}', () async {
       Directory(context.outputDirectory).createSync(recursive: true);
@@ -239,11 +245,32 @@ List<Step> planBuild(
   return steps;
 }
 
+void _validateConcordLinux(ReleaseArch arch, Iterable<String> targets) {
+  if (arch != ReleaseArch.amd64) {
+    throw const PackageError(
+      'Concord Linux packaging supports only amd64 (x86_64)',
+    );
+  }
+  final invalid = [
+    for (final target in targets)
+      if (target != 'rpm') target,
+  ];
+  if (invalid.isNotEmpty) {
+    throw PackageError(
+      'Concord Linux packaging supports only the rpm target, not '
+      '${invalid.join(', ')}',
+    );
+  }
+}
+
 TargetPlan planTarget(
   PackageContext context,
   String target, {
   required List<ReleaseArch> androidArches,
 }) {
+  if (context.concord && context.os == ReleaseOs.linux) {
+    _validateConcordLinux(context.arch, [target]);
+  }
   return switch ((context.os, target)) {
     (ReleaseOs.android, 'apk') => planApk(context, androidArches),
     (ReleaseOs.linux, 'deb') => planDeb(context),
@@ -287,9 +314,12 @@ Future<int> _package(ArgResults results) async {
       );
     }
   }
-  if (concord && os != ReleaseOs.windows && os != ReleaseOs.macos) {
+  if (concord &&
+      os != ReleaseOs.windows &&
+      os != ReleaseOs.macos &&
+      os != ReleaseOs.linux) {
     throw const PackageError(
-      'Concord release packaging supports Windows and macOS',
+      'Concord release packaging supports Windows, macOS and Linux',
     );
   }
   final skipped = packagesNotBuildingAssets(
@@ -305,7 +335,7 @@ Future<int> _package(ArgResults results) async {
 
   final env = results['env'] as String;
   final targets = (results['targets'] as List<String>).isEmpty
-      ? defaultTargets[os]!
+      ? defaultTargetsFor(os, concord: concord)
       : results['targets'] as List<String>;
   final arches = (results['arch'] as List<String>)
       .map(ReleaseArch.values.byName)
@@ -322,6 +352,9 @@ Future<int> _package(ArgResults results) async {
           host: os == host ? hostArch() : null,
           dryRun: dryRun,
         );
+  if (concord && os == ReleaseOs.linux) {
+    _validateConcordLinux(arch, targets);
+  }
   final line = concord ? ReleaseLine.concord : detectReleaseLine(root);
   final resolved = await resolveVersion(
     root,
@@ -357,6 +390,7 @@ Future<int> _package(ArgResults results) async {
       env: env,
       tag: resolved.tag,
       androidArches: androidArches,
+      targets: targets,
       verbose: verbose,
       updateTestFeed: updateTestFeed,
       updateTestKey: updateTestKey,

@@ -53,7 +53,27 @@ get_directory_property(FLUTTER_ENV DIRECTORY "${FLUTTER_MANAGED_DIR}"
   DEFINITION FLUTTER_TOOL_ENVIRONMENT)
 if("${FLUTTER_ENV}" MATCHES "FLUTTER_TARGET=([^;]*/)?main_concord[.]dart(;|$)")
   set(CONCORD_DESKTOP ON)
-  set(APPLICATION_ID "com.myntra.concord.developer")
+  if(CMAKE_BUILD_TYPE MATCHES "^Debug$")
+    set(APPLICATION_ID "io.github.link2theworld.myntra.concord.dev")
+  else()
+    set(APPLICATION_ID "io.github.link2theworld.myntra.concord")
+  endif()
+  add_compile_definitions(MYNTRA_CONCORD_DESKTOP=1)
+  set(CONCORD_EXE "$ENV{MYNTRA_CONCORD_EXE}")
+  if("${CONCORD_EXE}" STREQUAL "" AND CMAKE_BUILD_TYPE MATCHES "^Debug$")
+    set(CONCORD_EXE "${CMAKE_CURRENT_SOURCE_DIR}/../concord/target/debug/concord")
+  endif()
+  if("${CONCORD_EXE}" STREQUAL "" OR NOT EXISTS "${CONCORD_EXE}" OR IS_DIRECTORY "${CONCORD_EXE}")
+    message(FATAL_ERROR "Set MYNTRA_CONCORD_EXE to the Concord executable")
+  endif()
+  set(CONCORD_HELPER "$ENV{MYNTRA_CONCORD_HELPER}")
+  if(NOT CMAKE_BUILD_TYPE MATCHES "^Debug$")
+    if("${CONCORD_HELPER}" STREQUAL "" OR NOT EXISTS "${CONCORD_HELPER}" OR IS_DIRECTORY "${CONCORD_HELPER}")
+      message(FATAL_ERROR "Set MYNTRA_CONCORD_HELPER to the Concord Helper executable")
+    endif()
+  elseif(NOT "${CONCORD_HELPER}" STREQUAL "" AND (NOT EXISTS "${CONCORD_HELPER}" OR IS_DIRECTORY "${CONCORD_HELPER}"))
+    message(FATAL_ERROR "MYNTRA_CONCORD_HELPER does not point to an executable: ${CONCORD_HELPER}")
+  endif()
 endif()
 
 # System-level dependencies.
@@ -114,8 +134,20 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
 endforeach(bundled_library)
 
 if(CONCORD_DESKTOP)
-  install(PROGRAMS "${CMAKE_CURRENT_SOURCE_DIR}/../concord/target/debug/concord"
+  install(PROGRAMS "${CONCORD_EXE}"
     DESTINATION "${CMAKE_INSTALL_PREFIX}"
+    RENAME "concord"
+    COMPONENT Runtime)
+  if(NOT "${CONCORD_HELPER}" STREQUAL "")
+    install(PROGRAMS "${CONCORD_HELPER}"
+      DESTINATION "${CMAKE_INSTALL_PREFIX}"
+      RENAME "MyntraConcordHelper"
+      COMPONENT Runtime)
+  endif()
+  install(FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/../core/geodata/cn_domain.mrs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../core/geodata/cn_ip.mrs"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}/geodata"
     COMPONENT Runtime)
 else()
   # Produced by the setup build hook during flutter_assemble.

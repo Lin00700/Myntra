@@ -21,7 +21,11 @@ String appImageToolArch(ReleaseArch arch) {
 
 /// Installs the native packaging tools a host is missing; CI runners start
 /// without them.
-Future<void> ensurePackagingTools(ReleaseOs os, ReleaseArch arch) async {
+Future<void> ensurePackagingTools(
+  ReleaseOs os,
+  ReleaseArch arch, {
+  List<String> targets = const [],
+}) async {
   switch (os) {
     case ReleaseOs.macos:
       if (await _hasCommand('appdmg')) return;
@@ -31,18 +35,24 @@ Future<void> ensurePackagingTools(ReleaseOs os, ReleaseArch arch) async {
         'appdmg',
       ]).run(verbose: true);
     case ReleaseOs.linux:
-      await _ensureLinuxTools(arch);
+      await _ensureLinuxTools(arch, targets);
     case ReleaseOs.windows || ReleaseOs.android:
       return;
   }
 }
 
-const _linuxPackages = [
-  ['ninja-build', 'libgtk-3-dev'],
-  ['libsecret-1-dev'],
-  ['rpm', 'patchelf'],
-  ['libfuse2'],
-];
+List<List<String>> linuxDebianPackages(List<String> targets) {
+  final all = targets.isEmpty;
+  return [
+    ['ninja-build', 'libgtk-3-dev'],
+    ['libsecret-1-dev'],
+    if (all || targets.contains('rpm')) ['rpm', 'patchelf'],
+    if (all || targets.contains('appimage')) ['libfuse2'],
+  ];
+}
+
+bool needsAppImageTool(List<String> targets) =>
+    targets.isEmpty || targets.contains('appimage');
 
 /// Ubuntu 24.04 ships libfuse2 under its time64 name, which `dpkg -s libfuse2`
 /// cannot see.
@@ -61,27 +71,46 @@ Future<bool> _isDebianPackageInstalled(String package) async {
   return false;
 }
 
-Future<void> _ensureLinuxTools(ReleaseArch arch) async {
-  final missing = <List<String>>[];
-  for (final group in _linuxPackages) {
-    final absent = [
-      for (final package in group)
-        if (!await _isDebianPackageInstalled(package)) package,
-    ];
-    if (absent.isNotEmpty) missing.add(absent);
-  }
-  if (missing.isNotEmpty) {
-    await _sudo(['apt-get', 'update', '-y'], mayFail: true);
-    for (final group in missing) {
-      await _sudo(['apt-get', 'install', '-y', ...group], mayFail: true);
-      for (final package in group) {
-        if (!await _isDebianPackageInstalled(package)) {
-          throw PackageError('apt-get could not install $package');
+Future<void> _ensureLinuxTools(ReleaseArch arch, List<String> targets) async {
+  final needAppImage = needsAppImageTool(targets);
+  if (await _hasCommand('dpkg')) {
+    final missing = <List<String>>[];
+    for (final group in linuxDebianPackages(targets)) {
+      final absent = [
+        for (final package in group)
+          if (!await _isDebianPackageInstalled(package)) package,
+      ];
+      if (absent.isNotEmpty) missing.add(absent);
+    }
+    if (missing.isNotEmpty) {
+      await _sudo(['apt-get', 'update', '-y'], mayFail: true);
+      for (final group in missing) {
+        await _sudo(['apt-get', 'install', '-y', ...group], mayFail: true);
+        for (final package in group) {
+          if (!await _isDebianPackageInstalled(package)) {
+            throw PackageError('apt-get could not install $package');
+          }
         }
       }
     }
+  } else {
+    final required = <String>[
+      if (targets.isEmpty || targets.contains('rpm')) ...[
+        'rpmbuild',
+        'patchelf',
+      ],
+      if (targets.isEmpty || targets.contains('deb')) 'dpkg-deb',
+      if (needAppImage) 'appimagetool',
+    ];
+    final absent = <String>[
+      for (final command in required)
+        if (!await _hasCommand(command)) command,
+    ];
+    if (absent.isNotEmpty) {
+      throw PackageError('missing Linux packaging tools: ${absent.join(', ')}');
+    }
   }
-  if (await _hasCommand('appimagetool')) return;
+  if (!needAppImage || await _hasCommand('appimagetool')) return;
   const appimagetool = '/usr/local/bin/appimagetool';
   await _sudo([
     'wget',

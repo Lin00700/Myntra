@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'concord.dart';
 import 'context.dart';
 import 'steps.dart';
 
@@ -148,11 +149,89 @@ String appImageArch(PackageContext context) {
   return context.arch.name == 'arm64' ? 'arm_aarch64' : 'x86_64';
 }
 
+String rpmVersion(PackageContext context) {
+  if (context.concord) return context.version.replaceAll('-', '~');
+  return context.pubspecVersion;
+}
+
+String _concordRpmSpec(
+  PackageContext context,
+  Map<String, dynamic> config, {
+  required String? packager,
+  required String? email,
+}) {
+  final packageName = (config['package_name'] ?? concordLinuxPackage) as String;
+  final executable = (config['executable_name'] ?? packageName) as String;
+  final desktopId =
+      (config['desktop_id'] ?? context.linuxApplicationId) as String;
+  final preamble = <String, Object?>{
+    'Name': packageName,
+    'Version': rpmVersion(context),
+    'Release': '${context.buildNumber}%{?dist}',
+    'Summary': config['summary'] ?? context.description,
+    'Group': config['group'],
+    'Packager': email != null ? '$packager <$email>' : packager,
+    'License': config['license'],
+    'AutoReqProv': config['auto_req_prov'] == false ? 'no' : null,
+    'Requires': stringList(config['requires']).join(', '),
+    'BuildArch': rpmArch(context),
+  };
+  final preuninstall = stringList(config['preuninstall_scripts']);
+  final body = <String, String>{
+    '%description': (config['description'] ?? context.description) as String,
+    '%install': [
+      'mkdir -p %{buildroot}%{_bindir}',
+      'install -d -m 0755 %{buildroot}/usr/libexec/%{name}',
+      'mkdir -p %{buildroot}%{_datadir}/applications',
+      'mkdir -p %{buildroot}%{_datadir}/icons/hicolor/256x256/apps',
+      'mkdir -p %{buildroot}%{_datadir}/pixmaps',
+      'cp -a "%{_topdir}/BUILD/%{name}/." "%{buildroot}/usr/libexec/%{name}/"',
+      'chmod -R u=rwX,go=rX "%{buildroot}/usr/libexec/%{name}"',
+      'ln -s "/usr/libexec/%{name}/$executable" "%{buildroot}%{_bindir}/%{name}"',
+      'install -m 0644 "%{_topdir}/BUILD/$desktopId.desktop" "%{buildroot}%{_datadir}/applications/$desktopId.desktop"',
+      'install -m 0644 "%{_topdir}/BUILD/%{name}.png" "%{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{name}.png"',
+      'install -m 0644 "%{_topdir}/BUILD/%{name}.png" "%{buildroot}%{_datadir}/pixmaps/%{name}.png"',
+    ].join('\n'),
+    '%post': [
+      'update-mime-database %{_datadir}/mime >/dev/null 2>&1 || :',
+      ...stringList(config['postinstall_scripts']),
+    ].join('\n'),
+    if (preuninstall.isNotEmpty) '%preun': preuninstall.join('\n'),
+    '%postun': [
+      'update-mime-database %{_datadir}/mime >/dev/null 2>&1 || :',
+      ...stringList(config['postuninstall_scripts']),
+    ].join('\n'),
+    '%files': [
+      '%defattr(-,root,root,0755)',
+      '%{_bindir}/%{name}',
+      '/usr/libexec/%{name}',
+      '%{_datadir}/applications/$desktopId.desktop',
+      '%attr(0644, root, root) %{_datadir}/icons/hicolor/256x256/apps/%{name}.png',
+      '%attr(0644, root, root) %{_datadir}/pixmaps/%{name}.png',
+    ].join('\n'),
+  };
+  final macros = stringList(config['spec_macros']);
+  return [
+    if (macros.isNotEmpty) '${macros.join('\n')}\n\n',
+    [
+      for (final MapEntry(:key, :value) in preamble.entries)
+        if (value != null && value != '') '$key: $value',
+    ].join('\n'),
+    '\n\n',
+    [
+      for (final MapEntry(:key, :value) in body.entries) '$key\n$value\n',
+    ].join('\n'),
+  ].join();
+}
+
 String rpmSpec(PackageContext context, Map<String, dynamic> config) {
-  final binary = context.linuxBinaryName;
   final packager = config['packager'] as String?;
   final email =
       (config['packagerEmail'] ?? config['packager_email']) as String?;
+  if (context.concord) {
+    return _concordRpmSpec(context, config, packager: packager, email: email);
+  }
+  final binary = context.linuxBinaryName;
   final preamble = <String, Object?>{
     'Name': config['package_name'] ?? binary,
     'Version': context.pubspecVersion,
@@ -213,28 +292,39 @@ String rpmSpec(PackageContext context, Map<String, dynamic> config) {
 
 String rpmDesktopEntry(PackageContext context, Map<String, dynamic> config) {
   final name = (config['package_name'] ?? context.linuxBinaryName) as String;
+  final wmClass =
+      (config['desktop_id'] ?? context.linuxApplicationId) as String;
   return _desktopEntry({
     'Type': 'Application',
     'Name': config['display_name'],
     'GenericName': config['generic_name'],
     'Icon': name,
-    'Exec': '$name %U',
+    'Exec': context.concord ? '/usr/bin/$name %U' : '$name %U',
     'MimeType': _joined(stringList(config['supported_mime_type'])),
     'Categories': _joined(stringList(config['categories'])),
     'Keywords': _joined(stringList(config['keywords'])),
     'StartupNotify': config['startup_notify'],
-    'StartupWMClass': context.linuxApplicationId,
+    'StartupWMClass': wmClass,
   });
 }
 
 TargetPlan planRpm(PackageContext context) {
   final config = context.makeConfig('rpm');
-  final binary = context.linuxBinaryName;
+  final flutterBinary = context.linuxBinaryName;
+  final packageName = context.concord
+      ? (config['package_name'] ?? concordLinuxPackage) as String
+      : flutterBinary;
+  final executableName = context.concord
+      ? (config['executable_name'] ?? packageName) as String
+      : flutterBinary;
+  final desktopFile = context.concord
+      ? '${(config['desktop_id'] ?? context.linuxApplicationId) as String}.desktop'
+      : '$flutterBinary.desktop';
   final stage = context.stagingPath('rpm');
   final top = p.join(stage, 'rpmbuild');
   final build = p.join(top, 'BUILD');
-  final buildRoot = p.join(build, binary);
-  final spec = p.join(top, 'SPECS', '$binary.spec');
+  final buildRoot = p.join(build, packageName);
+  final spec = p.join(top, 'SPECS', '$packageName.spec');
   final name = context.assetName(context.arch, 'rpm');
   final icon = config['icon'] as String?;
 
@@ -256,14 +346,35 @@ TargetPlan planRpm(PackageContext context) {
         if (icon != null) {
           File(
             context.path(icon),
-          ).copySync(p.join(build, '$binary${p.extension(icon)}'));
+          ).copySync(p.join(build, '$packageName${p.extension(icon)}'));
         }
         File(spec).writeAsStringSync(rpmSpec(context, config));
         File(
-          p.join(build, '$binary.desktop'),
+          p.join(build, desktopFile),
         ).writeAsStringSync(rpmDesktopEntry(context, config));
       }),
       Command('cp', ['-r', '${linuxBundlePath(context)}/.', buildRoot]),
+      if (context.concord)
+        Task(
+          'rename $flutterBinary to $executableName and verify Concord bundle in $buildRoot',
+          () async {
+            final source = File(p.join(buildRoot, flutterBinary));
+            if (!source.existsSync()) {
+              throw PackageError(
+                'missing Linux runner binary $flutterBinary in $buildRoot',
+              );
+            }
+            source.renameSync(p.join(buildRoot, executableName));
+            verifyConcordBundle(buildRoot, context.os);
+          },
+        ),
+      if (context.concord)
+        Command('chmod', [
+          '0755',
+          p.join(buildRoot, executableName),
+          p.join(buildRoot, 'concord'),
+          p.join(buildRoot, concordLinuxHelper),
+        ]),
       normalizePermissions(buildRoot),
       Task('point every absolute RUNPATH in lib/*.so at \$ORIGIN '
           '(flutter/flutter#65400)', () async {
@@ -294,6 +405,11 @@ TargetPlan planRpm(PackageContext context) {
         }
         rpms.single.copySync(context.outputPath(name));
       }),
+      if (context.concord)
+        Task(
+          'inspect the Concord RPM at ${context.outputPath(name)}',
+          () => verifyConcordRpm(context.outputPath(name)),
+        ),
     ],
     artifacts: [PlannedArtifact(name: name, arch: context.arch)],
   );

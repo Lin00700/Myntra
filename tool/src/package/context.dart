@@ -62,7 +62,10 @@ class PackageContext {
   }
 
   Map<String, dynamic> makeConfig(String format) {
-    final file = File(path('${os.name}/packaging/$format/make_config.yaml'));
+    final name = concord && os == ReleaseOs.linux && format == 'rpm'
+        ? 'concord_make_config.yaml'
+        : 'make_config.yaml';
+    final file = File(path('${os.name}/packaging/$format/$name'));
     if (!file.existsSync()) {
       throw PackageError('${file.path} is missing');
     }
@@ -80,6 +83,7 @@ class PackageContext {
   }
 
   String get linuxApplicationId {
+    if (concord) return 'io.github.link2theworld.myntra.concord';
     final cmake = File(path('linux/CMakeLists.txt')).readAsStringSync();
     final match = RegExp(r'set\(APPLICATION_ID "([^"]+)"\)').firstMatch(cmake);
     if (match == null) {
