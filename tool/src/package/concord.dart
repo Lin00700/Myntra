@@ -302,6 +302,8 @@ List<String> concordRpmListingFailures(Iterable<String> paths) {
     '/usr/share/applications/$concordLinuxAppId.desktop',
     '/usr/share/icons/hicolor/256x256/apps/$concordLinuxPackage.png',
     '/usr/share/pixmaps/$concordLinuxPackage.png',
+    '/etc/yum.repos.d/$concordLinuxPackage.repo',
+    '/etc/pki/rpm-gpg/RPM-GPG-KEY-$concordLinuxPackage',
   ];
   return [
     ...concordPayloadFailures(normalized, ReleaseOs.linux),
@@ -316,7 +318,15 @@ List<String> concordRpmListingFailures(Iterable<String> paths) {
   ];
 }
 
-Future<void> verifyConcordRpm(String path) async {
+bool isValidRpmSignatureOutput(String output) {
+  return output
+      .split('\n')
+      .any(
+        (line) => RegExp(r':\s+digests signatures OK$').hasMatch(line.trim()),
+      );
+}
+
+Future<void> verifyConcordRpm(String path, {RpmSigning? signing}) async {
   final metadata = await capture('rpm', [
     '-qp',
     '--qf',
@@ -333,6 +343,28 @@ Future<void> verifyConcordRpm(String path) async {
   final failures = concordRpmListingFailures(listing.split('\n'));
   if (failures.isNotEmpty) {
     throw PackageError('$path: ${failures.join('; ')}');
+  }
+  if (signing != null) {
+    if (!File(signing.publicKeyPath).existsSync()) {
+      throw PackageError(
+        'RPM GPG public key is missing at ${signing.publicKeyPath}',
+      );
+    }
+    final db = await Directory.systemTemp.createTemp('concord-rpmdb-');
+    try {
+      await Command('rpm', [
+        '--dbpath',
+        db.path,
+        '--import',
+        signing.publicKeyPath,
+      ]).run(verbose: false);
+      final checked = await capture('rpm', ['--dbpath', db.path, '-K', path]);
+      if (!isValidRpmSignatureOutput(checked)) {
+        throw PackageError('$path failed RPM GPG signature check: $checked');
+      }
+    } finally {
+      await db.delete(recursive: true);
+    }
   }
 }
 

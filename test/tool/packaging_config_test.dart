@@ -5,6 +5,7 @@ import 'package:yaml/yaml.dart';
 import 'package:fl_clash/common/release_asset.dart';
 
 import '../../tool/src/package/concord.dart';
+import '../../tool/src/package/context.dart';
 
 void main() {
   test('Windows Concord uses a separate debug bundle without the Go core', () {
@@ -187,9 +188,20 @@ void main() {
         '/usr/share/applications/io.github.link2theworld.myntra.concord.desktop',
         '/usr/share/icons/hicolor/256x256/apps/myntra-concord.png',
         '/usr/share/pixmaps/myntra-concord.png',
+        '/etc/yum.repos.d/myntra-concord.repo',
+        '/etc/pki/rpm-gpg/RPM-GPG-KEY-myntra-concord',
       ];
       expect(concordPayloadFailures(payload, ReleaseOs.linux), isEmpty);
       expect(concordRpmListingFailures(payload), isEmpty);
+      expect(
+        concordRpmListingFailures(
+          payload.where((path) => !path.startsWith('/etc/')),
+        ),
+        unorderedEquals([
+          'missing Concord RPM path /etc/yum.repos.d/myntra-concord.repo',
+          'missing Concord RPM path /etc/pki/rpm-gpg/RPM-GPG-KEY-myntra-concord',
+        ]),
+      );
       expect(
         concordRpmListingFailures([
           ...payload,
@@ -204,6 +216,29 @@ void main() {
           'forbidden Concord RPM path /opt/myntra-concord/FlClash',
         ]),
       );
+    });
+
+    test('ships the pinned Concord RPM GPG public key', () {
+      final keyFile = File(concordRpmGpgKeyPath);
+      expect(keyFile.existsSync(), isTrue);
+      final text = keyFile.readAsStringSync();
+      expect(text, startsWith('-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n'));
+      expect(text, endsWith('\n=aXk7\n-----END PGP PUBLIC KEY BLOCK-----\n'));
+      try {
+        final gpg = Process.runSync('gpg', [
+          '--show-keys',
+          '--with-colons',
+          keyFile.path,
+        ]);
+        if (gpg.exitCode == 0) {
+          final out = gpg.stdout as String;
+          expect(out, contains('fpr:::::::::$concordRpmGpgFingerprint:'));
+          expect(out, contains(':Myntra Concord rpm signing:'));
+          expect(out, contains('pub:-:4096:1:0AA57416EDF040CF:'));
+        }
+      } on ProcessException {
+        // Skip GPG packet verification on hosts without gpg installed.
+      }
     });
 
     test('CMake keeps BINARY_NAME and stages Concord release artifacts', () {

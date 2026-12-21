@@ -378,6 +378,12 @@ Future<int> _package(ArgResults results) async {
     macosSigning: os == ReleaseOs.macos
         ? MacosSigning.fromEnvironment(Platform.environment)
         : null,
+    rpmSigning: os == ReleaseOs.linux && concord
+        ? RpmSigning.fromEnvironment(
+            Platform.environment,
+            defaultPublicKey: p.join(root, concordRpmGpgKeyPath),
+          )
+        : null,
   );
   final verbose = results['verbose'] as bool;
   final plans = [

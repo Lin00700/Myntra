@@ -23,8 +23,10 @@ PackageContext _context(
   ReleaseOs os, {
   ReleaseArch arch = ReleaseArch.amd64,
   ReleaseLine line = ReleaseLine.rs,
+  String channel = 'pre',
   String output = 'dist',
   MacosSigning? macosSigning,
+  RpmSigning? rpmSigning,
 }) {
   return PackageContext(
     root: Directory.current.path,
@@ -32,12 +34,13 @@ PackageContext _context(
     arch: arch,
     line: line,
     version: '0.9.4-pre.2',
-    channel: 'pre',
+    channel: channel,
     commit: '394f5bb82a524db3838aa441a8a348d038666ad7',
     pubspecVersion: '0.9.4+2026111612',
     description: 'A proxy client.',
     outputDirectory: output,
     macosSigning: macosSigning,
+    rpmSigning: rpmSigning,
   );
 }
 
@@ -521,6 +524,18 @@ hooks:
         spec,
         contains('%attr(0644, root, root) %{_datadir}/pixmaps/%{name}.png'),
       );
+      expect(
+        spec,
+        contains(
+          '%config(noreplace) %attr(0644, root, root) /etc/yum.repos.d/%{name}.repo',
+        ),
+      );
+      expect(
+        spec,
+        contains(
+          '%attr(0644, root, root) /etc/pki/rpm-gpg/RPM-GPG-KEY-%{name}',
+        ),
+      );
       expect(spec, isNot(contains('4755')));
       expect(spec, isNot(contains('%{_datadir}/%{name}')));
       expect(spec, contains('\n%preun\nif [ "\$1" = 0 ]; then\n'));
@@ -543,13 +558,152 @@ hooks:
       );
     });
 
+    test('renders stable and prerelease dnf repository files', () {
+      final stableRepo = concordRpmRepoFile(
+        _context(ReleaseOs.linux, line: ReleaseLine.concord, channel: 'stable'),
+      );
+      expect(stableRepo, '''
+[myntra-concord]
+name=Myntra Concord (Stable)
+baseurl=https://link2theworld.github.io/Myntra/rpm/stable/
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://link2theworld.github.io/Myntra/rpm/myntra-concord-rpm.asc
+
+[myntra-concord-pre]
+name=Myntra Concord (Prerelease)
+baseurl=https://link2theworld.github.io/Myntra/rpm/pre/
+enabled=0
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://link2theworld.github.io/Myntra/rpm/myntra-concord-rpm.asc
+''');
+
+      final preRepo = concordRpmRepoFile(
+        _context(ReleaseOs.linux, line: ReleaseLine.concord, channel: 'pre'),
+      );
+      expect(
+        preRepo,
+        contains(
+          '[myntra-concord]\n'
+          'name=Myntra Concord (Stable)\n'
+          'baseurl=https://link2theworld.github.io/Myntra/rpm/stable/\n'
+          'enabled=1\n',
+        ),
+      );
+      expect(
+        preRepo,
+        contains(
+          '[myntra-concord-pre]\n'
+          'name=Myntra Concord (Prerelease)\n'
+          'baseurl=https://link2theworld.github.io/Myntra/rpm/pre/\n'
+          'enabled=1\n',
+        ),
+      );
+    });
+
+    test(
+      'parses RPM GPG signing environment and orders rpmsign before inspect',
+      () {
+        const defaultKey = '/repo/linux/packaging/rpm/myntra-concord-rpm.asc';
+        expect(
+          RpmSigning.fromEnvironment(const {}, defaultPublicKey: defaultKey),
+          isNull,
+        );
+        expect(
+          RpmSigning.fromEnvironment(const {
+            rpmGpgNameVariable: '  ',
+          }, defaultPublicKey: defaultKey),
+          isNull,
+        );
+        expect(
+          () => RpmSigning.fromEnvironment(const {
+            rpmGpgPubkeyVariable: '/tmp/key.asc',
+          }, defaultPublicKey: defaultKey),
+          throwsA(isA<PackageError>()),
+        );
+
+        final defaultSigning = RpmSigning.fromEnvironment(const {
+          rpmGpgNameVariable: concordRpmGpgFingerprint,
+        }, defaultPublicKey: defaultKey)!;
+        expect(defaultSigning.gpgName, concordRpmGpgFingerprint);
+        expect(defaultSigning.publicKeyPath, defaultKey);
+        expect(
+          defaultSigning.sign('dist/app.rpm').describe(),
+          "rpmsign --define '_gpg_name $concordRpmGpgFingerprint' "
+          '--addsign dist/app.rpm',
+        );
+
+        final customSigning = RpmSigning.fromEnvironment(const {
+          rpmGpgNameVariable: 'TESTKEY',
+          rpmGpgPubkeyVariable: '/tmp/test.asc',
+        }, defaultPublicKey: defaultKey)!;
+        expect(customSigning.gpgName, 'TESTKEY');
+        expect(customSigning.publicKeyPath, p.absolute('/tmp/test.asc'));
+
+        final unsignedSteps = planRpm(
+          _context(ReleaseOs.linux, line: ReleaseLine.concord),
+        ).steps.map((step) => step.describe()).toList();
+        expect(
+          unsignedSteps.any((step) => step.startsWith('rpmsign ')),
+          isFalse,
+        );
+
+        final signedSteps = planRpm(
+          _context(
+            ReleaseOs.linux,
+            line: ReleaseLine.concord,
+            rpmSigning: defaultSigning,
+          ),
+        ).steps.map((step) => step.describe()).toList();
+        final signIndex = signedSteps.indexWhere(
+          (step) => step.startsWith(
+            "rpmsign --define '_gpg_name $concordRpmGpgFingerprint' --addsign ",
+          ),
+        );
+        final inspectIndex = signedSteps.indexWhere(
+          (step) => step.startsWith('# inspect the Concord RPM'),
+        );
+        expect(signIndex, greaterThan(0));
+        expect(inspectIndex, greaterThan(signIndex));
+      },
+    );
+
+    test('recognizes rpm -K signature verification output', () {
+      expect(
+        isValidRpmSignatureOutput(
+          'dist/Myntra-Concord-0.9.5-linux-amd64.rpm: digests signatures OK',
+        ),
+        isTrue,
+      );
+      expect(
+        isValidRpmSignatureOutput(
+          'dist/Myntra-Concord-0.9.5-linux-amd64.rpm: digests OK',
+        ),
+        isFalse,
+      );
+      expect(
+        isValidRpmSignatureOutput(
+          'dist/Myntra-Concord-0.9.5-linux-amd64.rpm: digests SIGNATURES NOT OK',
+        ),
+        isFalse,
+      );
+      expect(isValidRpmSignatureOutput(''), isFalse);
+    });
+
     test(
       'supports cross-host dry-run CLI and rejects unsupported Linux flags',
       () {
-        ProcessResult runPackage(List<String> args) => Process.runSync('dart', [
-          'tool/package.dart',
-          ...args,
-        ], runInShell: Platform.isWindows);
+        ProcessResult runPackage(
+          List<String> args, {
+          Map<String, String>? environment,
+        }) => Process.runSync(
+          'dart',
+          ['tool/package.dart', ...args],
+          environment: environment,
+          runInShell: Platform.isWindows,
+        );
 
         final ok = runPackage([
           'linux',
@@ -568,6 +722,28 @@ hooks:
         expect(ok.stdout, contains('Myntra-Concord-0.9.5-pre.1-SHA256SUMS'));
         expect(ok.stdout, isNot(contains('.deb')));
         expect(ok.stdout, isNot(contains('.AppImage')));
+        expect(ok.stdout, isNot(contains('rpmsign')));
+
+        final signed = runPackage(
+          [
+            'linux',
+            '--concord',
+            '--arch',
+            'amd64',
+            '--tag',
+            'concord-v0.9.5-pre.1',
+            '--dry-run',
+          ],
+          environment: {rpmGpgNameVariable: concordRpmGpgFingerprint},
+        );
+        expect(signed.exitCode, 0, reason: '${signed.stderr}');
+        expect(
+          signed.stdout,
+          stringContainsInOrder([
+            "rpmsign --define '_gpg_name $concordRpmGpgFingerprint' --addsign",
+            '# inspect the Concord RPM',
+          ]),
+        );
 
         final badArch = runPackage([
           'linux',

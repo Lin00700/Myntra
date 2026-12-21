@@ -154,6 +154,27 @@ String rpmVersion(PackageContext context) {
   return context.pubspecVersion;
 }
 
+String concordRpmRepoFile(PackageContext context) {
+  final preEnabled = context.channel == 'pre' ? 1 : 0;
+  return '''
+[myntra-concord]
+name=Myntra Concord (Stable)
+baseurl=https://link2theworld.github.io/Myntra/rpm/stable/
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://link2theworld.github.io/Myntra/rpm/myntra-concord-rpm.asc
+
+[myntra-concord-pre]
+name=Myntra Concord (Prerelease)
+baseurl=https://link2theworld.github.io/Myntra/rpm/pre/
+enabled=$preEnabled
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://link2theworld.github.io/Myntra/rpm/myntra-concord-rpm.asc
+''';
+}
+
 String _concordRpmSpec(
   PackageContext context,
   Map<String, dynamic> config, {
@@ -185,12 +206,16 @@ String _concordRpmSpec(
       'mkdir -p %{buildroot}%{_datadir}/applications',
       'mkdir -p %{buildroot}%{_datadir}/icons/hicolor/256x256/apps',
       'mkdir -p %{buildroot}%{_datadir}/pixmaps',
+      'mkdir -p %{buildroot}/etc/yum.repos.d',
+      'mkdir -p %{buildroot}/etc/pki/rpm-gpg',
       'cp -a "%{_topdir}/BUILD/%{name}/." "%{buildroot}/usr/libexec/%{name}/"',
       'chmod -R u=rwX,go=rX "%{buildroot}/usr/libexec/%{name}"',
       'ln -s "/usr/libexec/%{name}/$executable" "%{buildroot}%{_bindir}/%{name}"',
       'install -m 0644 "%{_topdir}/BUILD/$desktopId.desktop" "%{buildroot}%{_datadir}/applications/$desktopId.desktop"',
       'install -m 0644 "%{_topdir}/BUILD/%{name}.png" "%{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{name}.png"',
       'install -m 0644 "%{_topdir}/BUILD/%{name}.png" "%{buildroot}%{_datadir}/pixmaps/%{name}.png"',
+      'install -m 0644 "%{_topdir}/BUILD/%{name}.repo" "%{buildroot}/etc/yum.repos.d/%{name}.repo"',
+      'install -m 0644 "%{_topdir}/BUILD/RPM-GPG-KEY-%{name}" "%{buildroot}/etc/pki/rpm-gpg/RPM-GPG-KEY-%{name}"',
     ].join('\n'),
     '%post': [
       'update-mime-database %{_datadir}/mime >/dev/null 2>&1 || :',
@@ -208,6 +233,8 @@ String _concordRpmSpec(
       '%{_datadir}/applications/$desktopId.desktop',
       '%attr(0644, root, root) %{_datadir}/icons/hicolor/256x256/apps/%{name}.png',
       '%attr(0644, root, root) %{_datadir}/pixmaps/%{name}.png',
+      '%config(noreplace) %attr(0644, root, root) /etc/yum.repos.d/%{name}.repo',
+      '%attr(0644, root, root) /etc/pki/rpm-gpg/RPM-GPG-KEY-%{name}',
     ].join('\n'),
   };
   final macros = stringList(config['spec_macros']);
@@ -352,6 +379,14 @@ TargetPlan planRpm(PackageContext context) {
         File(
           p.join(build, desktopFile),
         ).writeAsStringSync(rpmDesktopEntry(context, config));
+        if (context.concord) {
+          File(
+            p.join(build, '$packageName.repo'),
+          ).writeAsStringSync(concordRpmRepoFile(context));
+          File(
+            context.path(concordRpmGpgKeyPath),
+          ).copySync(p.join(build, 'RPM-GPG-KEY-$packageName'));
+        }
       }),
       Command('cp', ['-r', '${linuxBundlePath(context)}/.', buildRoot]),
       if (context.concord)
@@ -405,10 +440,15 @@ TargetPlan planRpm(PackageContext context) {
         }
         rpms.single.copySync(context.outputPath(name));
       }),
+      if (context.concord && context.rpmSigning != null)
+        context.rpmSigning!.sign(context.outputPath(name)),
       if (context.concord)
         Task(
           'inspect the Concord RPM at ${context.outputPath(name)}',
-          () => verifyConcordRpm(context.outputPath(name)),
+          () => verifyConcordRpm(
+            context.outputPath(name),
+            signing: context.rpmSigning,
+          ),
         ),
     ],
     artifacts: [PlannedArtifact(name: name, arch: context.arch)],
