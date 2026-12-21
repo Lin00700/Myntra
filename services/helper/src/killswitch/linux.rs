@@ -31,6 +31,8 @@ const FORWARD_BLOCK_COMMENT: &str = "myntra-forward-block";
 const CORE_COMMENT: &str = "myntra-core";
 const DNS_BLOCK_COMMENT: &str = "myntra-dns-block";
 const LAN_COMMENT: &str = "myntra-lan";
+const SSH_LAN_COMMENT: &str = "myntra-ssh-lan";
+const SSH_BLOCK_COMMENT: &str = "myntra-ssh-block";
 const TUN_COMMENT_PREFIX: &str = "myntra-tun:";
 const DEFAULT_TUN_DNS: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 2);
 const ALT_TUN_DNS: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 1);
@@ -57,6 +59,7 @@ pub(super) fn render_nft_rules(
     tun_interface: Option<&str>,
     lan: &[IpNet],
     core_gid: Option<u32>,
+    ssh: &[u16],
 ) -> String {
     let tun = tun_interface.filter(|name| valid_tun(name));
     let mut rules = String::new();
@@ -77,6 +80,7 @@ pub(super) fn render_nft_rules(
         )
         .unwrap();
     }
+    rules.push_str(&ssh_rules(lan, ssh));
     if let Some(gid) = core_gid.filter(|gid| *gid != 0) {
         writeln!(
             rules,
@@ -119,13 +123,10 @@ pub(super) fn render_nft_rules(
     )
     .unwrap();
     for prefix in lan {
-        let family = match prefix {
-            IpNet::V4(_) => "ip",
-            IpNet::V6(_) => "ip6",
-        };
         writeln!(
             rules,
-            "        {family} daddr {prefix} accept comment \"{LAN_COMMENT}\""
+            "        {} daddr {prefix} accept comment \"{LAN_COMMENT}\"",
+            family(prefix)
         )
         .unwrap();
     }
@@ -143,7 +144,43 @@ pub(super) fn render_nft_rules(
     rules
 }
 
-pub(super) fn render_opened_nft_rules() -> String {
+fn family(prefix: &IpNet) -> &'static str {
+    match prefix {
+        IpNet::V4(_) => "ip",
+        IpNet::V6(_) => "ip6",
+    }
+}
+
+/// SSH would show the server this machine's own address, so in strict mode it
+/// keeps to the tunnel and the allowed LAN even where the rules after it let the
+/// Core's group, or everything, out.
+fn ssh_rules(lan: &[IpNet], ports: &[u16]) -> String {
+    if ports.is_empty() {
+        return String::new();
+    }
+    let ports = ports
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut rules = String::new();
+    for prefix in lan {
+        writeln!(
+            rules,
+            "        {} daddr {prefix} tcp dport {{ {ports} }} accept comment \"{SSH_LAN_COMMENT}\"",
+            family(prefix)
+        )
+        .unwrap();
+    }
+    writeln!(
+        rules,
+        "        tcp dport {{ {ports} }} reject comment \"{SSH_BLOCK_COMMENT}\""
+    )
+    .unwrap();
+    rules
+}
+
+pub(super) fn render_opened_nft_rules(lan: &[IpNet], ssh: &[u16]) -> String {
     format!(
         "add table inet {TABLE_NAME}\n\
          flush table inet {TABLE_NAME}\n\
@@ -151,11 +188,13 @@ pub(super) fn render_opened_nft_rules() -> String {
          \x20\x20\x20\x20chain output {{\n\
          \x20\x20\x20\x20\x20\x20\x20\x20type filter hook output priority 0; policy accept;\n\
          \x20\x20\x20\x20\x20\x20\x20\x20oifname \"lo\" accept comment \"{OPENED_COMMENT}\"\n\
+         {ssh}\
          \x20\x20\x20\x20}}\n\
          \x20\x20\x20\x20chain forward {{\n\
          \x20\x20\x20\x20\x20\x20\x20\x20type filter hook forward priority 0; policy accept;\n\
          \x20\x20\x20\x20}}\n\
-         }}\n"
+         }}\n",
+        ssh = ssh_rules(lan, ssh),
     )
 }
 
@@ -229,6 +268,11 @@ pub(super) fn tun_in_table(table: &str) -> Option<&str> {
     })
 }
 
+pub(super) fn has_ssh_rule(table: &str) -> bool {
+    chain_body(table, "output")
+        .is_some_and(|body| body.contains(&format!("comment \"{SSH_BLOCK_COMMENT}\"")))
+}
+
 pub(super) fn has_core_rule(table: &str) -> bool {
     chain_body(table, "output")
         .is_some_and(|body| body.contains(&format!("comment \"{CORE_COMMENT}\"")))
@@ -287,11 +331,12 @@ pub(super) fn table_matches_desired(
     table: Option<&str>,
     expected_tun: Option<&str>,
     expected_core_gid: Option<u32>,
+    expected_ssh: bool,
 ) -> bool {
     let Some(table) = table else {
         return false;
     };
-    if !is_blocking(table) {
+    if !is_blocking(table) || has_ssh_rule(table) != expected_ssh {
         return false;
     }
     if tun_in_table(table) != expected_tun {
@@ -395,7 +440,9 @@ pub(super) use platform::{
 #[cfg_attr(not(concord_edition), allow(dead_code))]
 mod platform {
     use super::*;
-    use crate::killswitch::{parse_lan_prefixes, GuardState, GuardStatus, GUARD};
+    use crate::killswitch::{
+        guarded_ssh_ports, parse_lan_prefixes, GuardState, GuardStatus, DEFAULT_SSH_PORTS, GUARD,
+    };
     use crate::service::hub::log_message;
     use once_cell::sync::OnceCell;
     use std::ffi::CString;
@@ -410,6 +457,7 @@ mod platform {
     use std::time::Duration;
 
     const ALLOWANCE: &str = "/var/lib/myntra-concord/allow-direct";
+    const SSH_PORTS: &str = "/var/lib/myntra-concord/ssh-ports";
     const OWNER_RECORD: &str = "/var/lib/myntra-concord/owner";
     const DNS_STATE: &str = "/var/lib/myntra-concord/dns-interface";
     const PAUSED_MARKER: &str = "/run/myntra-concord/paused";
@@ -434,6 +482,7 @@ mod platform {
             lan: Vec<IpNet>,
             core_gid: Option<u32>,
             core: PathBuf,
+            ssh: Vec<u16>,
         },
     }
 
@@ -847,7 +896,7 @@ mod platform {
                     "the boot guard requires an absolute UTF-8 Core path",
                 )
             })?;
-        write_root(BOOT_RULES, render_nft_rules(None, lan, None), 0o644)?;
+        write_root(BOOT_RULES, render_nft_rules(None, lan, None, &[]), 0o644)?;
         write_root(OWNER_RECORD, format!("{core_str}\n"), 0o644)?;
         let unit = render_boot_guard_unit(nft_boot_path(), core_str);
         let unchanged = read_root(BOOT_GUARD_UNIT)?.as_deref() == Some(unit.as_str());
@@ -891,6 +940,30 @@ mod platform {
             .transpose()
     }
 
+    /// An opened block has no run to name the ports, so the last run's are kept.
+    fn remember_ssh_ports(ports: &[u16]) -> io::Result<()> {
+        let content = ports
+            .iter()
+            .map(|port| format!("{port}\n"))
+            .collect::<String>();
+        if read_root(SSH_PORTS)?.as_deref() == Some(content.as_str()) {
+            return Ok(());
+        }
+        write_root(SSH_PORTS, content, 0o644)
+    }
+
+    fn stored_ssh_ports() -> io::Result<Vec<u16>> {
+        Ok(match read_root(SSH_PORTS)? {
+            Some(content) => guarded_ssh_ports(
+                &content
+                    .split_whitespace()
+                    .filter_map(|port| port.parse().ok())
+                    .collect::<Vec<_>>(),
+            ),
+            None => DEFAULT_SSH_PORTS.to_vec(),
+        })
+    }
+
     fn write_strict(lan: &[IpNet]) -> io::Result<()> {
         let entries = lan
             .iter()
@@ -930,7 +1003,7 @@ mod platform {
         lan: Vec<IpNet>,
         strict: bool,
         core: &Path,
-        _ssh: &[u16],
+        ssh: &[u16],
     ) -> io::Result<GuardStatus> {
         if !tun_up(interface) {
             return Err(io::Error::new(
@@ -939,9 +1012,15 @@ mod platform {
             ));
         }
         let strict_before = strict_lan()?.is_some();
+        remember_ssh_ports(ssh)?;
+        let ssh = if strict || strict_before {
+            ssh.to_vec()
+        } else {
+            Vec::new()
+        };
         let gid = core_bypass_gid();
         let _ = remove_root(PAUSED_MARKER);
-        apply_nft(&render_nft_rules(Some(interface), &lan, Some(gid)))?;
+        apply_nft(&render_nft_rules(Some(interface), &lan, Some(gid), &ssh))?;
         configure_dns(interface);
         install_boot(core, &lan)?;
         if strict && !strict_before {
@@ -952,6 +1031,7 @@ mod platform {
             lan,
             core_gid: Some(gid),
             core: core.to_path_buf(),
+            ssh,
         });
         status()
     }
@@ -966,13 +1046,14 @@ mod platform {
         };
         let _ = remove_root(PAUSED_MARKER);
         revert_dns_all();
-        apply_nft(&render_nft_rules(None, &lan, None))?;
+        apply_nft(&render_nft_rules(None, &lan, None, &[]))?;
         install_boot(core, &lan)?;
         set_desired(DesiredState::Blocking {
             tun: None,
             lan,
             core_gid: None,
             core: core.to_path_buf(),
+            ssh: Vec::new(),
         });
         status()
     }
@@ -985,16 +1066,18 @@ mod platform {
         revert_dns_all();
         if installed(&current_table()?)? {
             let _ = write_root(PAUSED_MARKER, "1\n", 0o644);
-            apply_nft(&render_opened_nft_rules())?;
+            apply_nft(&render_opened_nft_rules(&[], &[]))?;
         }
         status()
     }
 
     pub(in crate::killswitch) fn open_strict() -> io::Result<GuardStatus> {
+        let opened =
+            render_opened_nft_rules(&strict_lan()?.unwrap_or_default(), &stored_ssh_ports()?);
         set_desired(DesiredState::Inactive);
         revert_dns_all();
         let _ = remove_root(PAUSED_MARKER);
-        apply_nft(&render_opened_nft_rules())?;
+        apply_nft(&opened)?;
         status()
     }
 
@@ -1023,6 +1106,7 @@ mod platform {
         // Remove boot markers before deleting the table so a running daemon's
         // nft monitor recognizes a release and does not re-apply the block.
         remove_boot()?;
+        remove_root(SSH_PORTS)?;
         delete_table()?;
         status()
     }
@@ -1088,8 +1172,9 @@ mod platform {
             .filter(|name| tun_up(name))
             .map(str::to_owned);
         let gid = interface.as_ref().map(|_| core_bypass_gid());
+        let ssh = stored_ssh_ports()?;
         let _ = remove_root(PAUSED_MARKER);
-        apply_nft(&render_nft_rules(interface.as_deref(), &lan, gid))?;
+        apply_nft(&render_nft_rules(interface.as_deref(), &lan, gid, &ssh))?;
         if let Some(tun) = interface.as_deref() {
             configure_dns(tun);
         }
@@ -1100,6 +1185,7 @@ mod platform {
             lan,
             core_gid: gid,
             core: core.to_path_buf(),
+            ssh,
         });
         status()
     }
@@ -1110,6 +1196,10 @@ mod platform {
         if !installed(&table)? && strict.is_none() {
             return status();
         }
+        let ssh = match strict {
+            Some(_) => stored_ssh_ports()?,
+            None => Vec::new(),
+        };
         let lan = if read_root(BOOT_RULES)?.is_some() {
             boot_lan()?
         } else {
@@ -1122,7 +1212,7 @@ mod platform {
             .map(str::to_owned);
         let gid = interface.as_ref().map(|_| core_bypass_gid());
         let _ = remove_root(PAUSED_MARKER);
-        apply_nft(&render_nft_rules(interface.as_deref(), &lan, gid))?;
+        apply_nft(&render_nft_rules(interface.as_deref(), &lan, gid, &ssh))?;
         if let Some(tun) = interface.as_deref() {
             configure_dns(tun);
         } else {
@@ -1134,6 +1224,7 @@ mod platform {
             lan,
             core_gid: gid,
             core: core.to_path_buf(),
+            ssh,
         });
         status()
     }
@@ -1162,12 +1253,17 @@ mod platform {
             set_desired(DesiredState::Inactive);
             return;
         }
+        let ssh = match strict {
+            Some(_) => stored_ssh_ports().unwrap_or_else(|_| DEFAULT_SSH_PORTS.to_vec()),
+            None => Vec::new(),
+        };
         let lan = boot_lan().unwrap_or_else(|_| strict.unwrap_or_default());
         set_desired(DesiredState::Blocking {
             tun: None,
             lan,
             core_gid: None,
             core: core.to_path_buf(),
+            ssh,
         });
     }
 
@@ -1180,6 +1276,7 @@ mod platform {
             lan,
             core_gid,
             core,
+            ssh,
         } = read_desired()
         else {
             return;
@@ -1200,10 +1297,15 @@ mod platform {
                 return;
             }
         };
-        if table_matches_desired(current.as_deref(), live_tun.as_deref(), live_gid) {
+        if table_matches_desired(
+            current.as_deref(),
+            live_tun.as_deref(),
+            live_gid,
+            !ssh.is_empty(),
+        ) {
             return;
         }
-        let rules = render_nft_rules(live_tun.as_deref(), &lan, live_gid);
+        let rules = render_nft_rules(live_tun.as_deref(), &lan, live_gid, &ssh);
         match apply_nft(&rules) {
             Ok(()) => {
                 if let Some(tun_name) = live_tun.as_deref() {
@@ -1214,6 +1316,7 @@ mod platform {
                     lan,
                     core_gid: live_gid,
                     core,
+                    ssh,
                 });
                 log_message(
                     "Helper restored the nftables kill switch after an external firewall change"
@@ -1341,7 +1444,7 @@ mod tests {
 
     #[test]
     fn running_rules_cover_ipv4_ipv6_output_and_forward_in_order() {
-        let rules = render_nft_rules(Some("myntra0"), &[], Some(1_950_000_042));
+        let rules = render_nft_rules(Some("myntra0"), &[], Some(1_950_000_042), &[]);
         assert!(rules
             .starts_with("add table inet myntra_killswitch\nflush table inet myntra_killswitch\n"));
         assert!(rules.contains("type filter hook output priority 0; policy drop;"));
@@ -1377,7 +1480,7 @@ mod tests {
             "192.168.3.0/24".parse().unwrap(),
             "fd00::1/128".parse().unwrap(),
         ];
-        let rules = render_nft_rules(None, &lan, None);
+        let rules = render_nft_rules(None, &lan, None, &[]);
         assert!(!rules.contains("myntra-tun:"));
         assert!(!rules.contains("meta skgid"));
         assert!(!rules.contains("myntra-tun-forward:"));
@@ -1413,22 +1516,75 @@ mod tests {
         ] {
             assert!(!valid_tun(bad), "{bad}");
         }
-        let baseline = render_nft_rules(None, &[], None);
+        let baseline = render_nft_rules(None, &[], None, &[]);
         assert_eq!(
-            render_nft_rules(Some("myntra0\"\n accept"), &[], Some(0)),
+            render_nft_rules(Some("myntra0\"\n accept"), &[], Some(0), &[]),
             baseline
         );
     }
 
     #[test]
     fn opened_rules_allow_traffic_and_mark_deliberate_pause() {
-        let opened = render_opened_nft_rules();
+        let opened = render_opened_nft_rules(&[], &[]);
         assert!(is_opened(&opened));
         assert!(!is_blocking(&opened));
         assert!(opened.contains("policy accept;"));
         assert!(!opened.contains("policy drop;"));
         assert_eq!(tun_in_table(&opened), None);
         assert!(!has_core_rule(&opened));
+    }
+
+    #[test]
+    fn strict_ssh_keeps_to_the_tunnel_and_the_lan_before_the_core_is_let_out() {
+        let lan = [
+            "192.168.3.0/24".parse().unwrap(),
+            "fd00::1/128".parse().unwrap(),
+        ];
+        let rules = render_nft_rules(Some("myntra0"), &lan, Some(1_950_000_042), &[22, 7608]);
+        let output = chain_body(&rules, "output").unwrap();
+        let order = [
+            "oifname \"myntra0\" accept",
+            "ip daddr 192.168.3.0/24 tcp dport { 22, 7608 } accept comment \"myntra-ssh-lan\"",
+            "ip6 daddr fd00::1/128 tcp dport { 22, 7608 } accept comment \"myntra-ssh-lan\"",
+            "tcp dport { 22, 7608 } reject comment \"myntra-ssh-block\"",
+            "meta skgid 1950000042 meta l4proto tcp accept",
+        ]
+        .map(|rule| output.find(rule).unwrap());
+        assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(has_ssh_rule(&rules));
+        assert!(is_blocking(&rules));
+        assert_eq!(parse_nft_lan(&rules), vec!["192.168.3.0/24", "fd00::1/128"]);
+        let unguarded = render_nft_rules(Some("myntra0"), &lan, Some(1_950_000_042), &[]);
+        assert!(!unguarded.contains("myntra-ssh"));
+        assert!(!has_ssh_rule(&unguarded));
+        assert!(table_matches_desired(
+            Some(&rules),
+            Some("myntra0"),
+            Some(1_950_000_042),
+            true
+        ));
+        assert!(!table_matches_desired(
+            Some(&unguarded),
+            Some("myntra0"),
+            Some(1_950_000_042),
+            true
+        ));
+    }
+
+    #[test]
+    fn an_opened_strict_block_still_holds_ssh() {
+        let lan = ["192.168.3.0/24".parse().unwrap()];
+        let opened = render_opened_nft_rules(&lan, &[22]);
+        let output = chain_body(&opened, "output").unwrap();
+        assert!(output.contains("policy accept;"));
+        assert!(output.contains(
+            "ip daddr 192.168.3.0/24 tcp dport { 22 } accept comment \"myntra-ssh-lan\""
+        ));
+        assert!(output.contains("tcp dport { 22 } reject comment \"myntra-ssh-block\""));
+        assert!(is_opened(&opened));
+        assert!(!is_blocking(&opened));
+        assert!(parse_nft_lan(&opened).is_empty());
+        assert!(!render_opened_nft_rules(&lan, &[]).contains("myntra-ssh"));
     }
 
     #[test]
@@ -1496,24 +1652,26 @@ mod tests {
 
     #[test]
     fn desired_table_matcher_detects_drift_and_tampering() {
-        let engaged = render_nft_rules(Some("myntra0"), &[], Some(1_950_000_042));
-        let held = render_nft_rules(None, &[], None);
-        let opened = render_opened_nft_rules();
+        let engaged = render_nft_rules(Some("myntra0"), &[], Some(1_950_000_042), &[]);
+        let held = render_nft_rules(None, &[], None, &[]);
+        let opened = render_opened_nft_rules(&[], &[]);
 
         assert!(table_matches_desired(
             Some(&engaged),
             Some("myntra0"),
-            Some(1_950_000_042)
+            Some(1_950_000_042),
+            false
         ));
         assert!(!table_matches_desired(
             Some(&engaged),
             Some("myntra0"),
-            Some(1_950_000_099)
+            Some(1_950_000_099),
+            false
         ));
-        assert!(!table_matches_desired(Some(&engaged), None, None));
-        assert!(table_matches_desired(Some(&held), None, None));
-        assert!(!table_matches_desired(Some(&opened), None, None));
-        assert!(!table_matches_desired(None, None, None));
+        assert!(!table_matches_desired(Some(&engaged), None, None, false));
+        assert!(table_matches_desired(Some(&held), None, None, false));
+        assert!(!table_matches_desired(Some(&opened), None, None, false));
+        assert!(!table_matches_desired(None, None, None, false));
     }
 
     #[test]
@@ -1547,7 +1705,8 @@ table inet myntra_killswitch {
         assert!(table_matches_desired(
             Some(listed),
             Some("myntra0"),
-            Some(1_950_000_042)
+            Some(1_950_000_042),
+            false
         ));
         assert_eq!(parse_nft_lan(listed), vec!["192.168.1.0/24", "fd00::1"]);
     }
