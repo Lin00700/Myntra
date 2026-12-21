@@ -19,8 +19,15 @@ import 'package:rust_api/rust_api.dart';
 const _target = '1.1.1.1';
 const _nameserver = '8.8.8.8';
 const _timeServer = '162.159.200.123';
+const _ipv6Target = '2606:4700:4700::1111';
+const _ipv6Nameserver = '2001:4860:4860::8888';
 const _cycles = 8;
 const _deadline = Duration(minutes: 8);
+const _dnsQuestion = [
+  ...[0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0],
+  ...[7, 101, 120, 97, 109, 112, 108, 101, 3, 99, 111, 109, 0],
+  ...[0, 1, 0, 1],
+];
 
 /// Set on a Compute Engine VM, which restarts between the two halves.
 final _stage = Platform.environment['CONCORD_E2E_VM'];
@@ -77,6 +84,15 @@ Future<void> main() async {
         ...['-n', 'pfctl', '-a', _macOSAnchor, '-vsr'],
       ]);
       _say('${rules.stdout}');
+    } else if (Platform.isLinux) {
+      final rules = await Process.run('sudo', [
+        ...['-n', 'nft', 'list', 'table', 'inet', _linuxNftTable],
+      ]);
+      _say('${rules.stdout}${rules.stderr}');
+      final unit = await Process.run('systemctl', [
+        ...['status', '--no-pager', _linuxHelperUnit],
+      ]);
+      _say('${unit.stdout}${unit.stderr}');
     }
   }
   _say(_failures == 0 ? 'ALL PASSED' : '$_failures FAILED');
@@ -89,7 +105,9 @@ bool _throwaway(Map<String, String> env) {
       env['RUNNER_ENVIRONMENT'] == 'github-hosted') {
     return true;
   }
-  if (!Platform.isWindows || _stage == null) return false;
+  if (_stage == null) return false;
+  if (Platform.isLinux) return _isLinuxDisposableVm();
+  if (!Platform.isWindows) return false;
   String read(String key, String value) =>
       '${Process.runSync('reg.exe', ['query', key, '/v', value]).stdout}';
   return read(
@@ -99,6 +117,25 @@ bool _throwaway(Map<String, String> env) {
       read(r'HKLM\SOFTWARE\Microsoft\Windows Azure', 'VMType').contains('IAAS');
 }
 
+bool _isLinuxDisposableVm() {
+  String readDmi(String field) {
+    final file = File('/sys/class/dmi/id/$field');
+    try {
+      return file.existsSync() ? file.readAsStringSync().trim() : '';
+    } on FileSystemException {
+      return '';
+    }
+  }
+
+  final product = readDmi('product_name');
+  final vendor = readDmi('sys_vendor');
+  return product.contains('Google Compute Engine') ||
+      (vendor.contains('Microsoft Corporation') &&
+          product.contains('Virtual Machine')) ||
+      vendor.contains('QEMU') ||
+      product.contains('KVM');
+}
+
 Future<void> _run() async {
   final temporary = await Directory.systemTemp.createTemp('concord-e2e-');
   AppPath.configureConcord(Directory(await temporary.resolveSymbolicLinks()));
@@ -106,97 +143,159 @@ Future<void> _run() async {
   final a = await _Node.open('A');
   final b = await _Node.open('B');
   final probes = _Probes();
+  _LinuxNetns? netns;
 
-  final before = await _curl(_target);
-  _check('the runner reaches the network directly', _isDirect(before), before);
-  probes.asksTime = await _asksTime();
-  _say('UDP to $_timeServer ${probes.asksTime ? 'answers' : 'is closed'} here');
-  if (!_isDirect(before)) return;
-  if (_wsl != null) {
-    final answer = await _curl(_target, wsl: _wsl);
-    _check('WSL reaches the network directly', _isDirect(answer), answer);
-  }
-  if (!probes.asksTime) {
-    final wire = probes.wire = await _Wire.open();
+  try {
+    final before = await _curl(_target);
     _check(
-      'UDP that nothing blocks shows on the wire',
-      wire != null && await wire.carries(_timeServer, _asksTime),
+      'the runner reaches the network directly',
+      _isDirect(before),
+      before,
     );
-  }
+    probes.asksTime = await _asksTime();
+    _say(
+      'UDP to $_timeServer ${probes.asksTime ? 'answers' : 'is closed'} here',
+    );
+    if (!_isDirect(before)) return;
+    if (_wsl != null) {
+      final answer = await _curl(_target, wsl: _wsl);
+      _check('WSL reaches the network directly', _isDirect(answer), answer);
+    }
+    if (Platform.isLinux) {
+      netns = await _LinuxNetns.open();
+      if (netns != null) {
+        final answer = await netns.curl(_target);
+        _check('netns reaches the network directly', _isDirect(answer), answer);
+      }
+    }
+    if (!probes.asksTime || Platform.isLinux) {
+      final wire = probes.wire = await _Wire.open();
+      if (!probes.asksTime) {
+        _check(
+          'UDP that nothing blocks shows on the wire',
+          wire != null && await wire.carries(_timeServer, _asksTime),
+        );
+      } else {
+        _check('physical interface capture is active', wire != null);
+      }
+    }
 
-  if (!await _helperReturns()) return;
-  final app = await _App.open(a, b);
-  await app.start();
-  _check('the Core runs through the Helper', await _coreIsHelpers());
-  await _expectGuard(app, GuardState.protected, 'a run');
+    if (!await _helperReturns()) return;
+    final app = await _App.open(a, b);
+    await app.start();
+    _check('the Core runs through the Helper', await _coreIsHelpers());
+    await _expectGuard(app, GuardState.protected, 'a run');
 
-  probes.start();
-  _check('traffic leaves through A', await _curl(_target) == 'via-A');
-  _check('names leave through A', await _curl('example.com') == 'via-A');
-  if (_wsl != null) {
-    await _wslStaysIn('a guest started before the run');
-    await Process.run('wsl.exe', ['--shutdown']);
-    await _wslStaysIn('a guest started during the run');
-  }
-  await app.pick('B');
-  _check('a switch leaves through B', await _curl(_target) == 'via-B');
-  await app.pick('A');
+    probes.start();
+    _check('traffic leaves through A', await _curl(_target) == 'via-A');
+    _check('names leave through A', await _curl('example.com') == 'via-A');
+    if (Platform.isLinux) {
+      _check('IPv6 does not leak', !await probes.ipv6Leaves());
+      if (netns != null) {
+        final answer = await netns.curl(_target);
+        _check('netns forward traffic is blocked', !_isDirect(answer), answer);
+      }
+    }
+    if (_wsl != null) {
+      await _wslStaysIn('a guest started before the run');
+      await Process.run('wsl.exe', ['--shutdown']);
+      await _wslStaysIn('a guest started during the run');
+    }
+    await app.pick('B');
+    _check('a switch leaves through B', await _curl(_target) == 'via-B');
+    await app.pick('A');
 
-  await _load(a);
-  await _killedCore(app, probes);
-  await _killedHelper(app, probes);
-  await _rebooted(app, probes);
-  await _restarts(app, probes);
-  await _strict(app, probes);
-  if (_stage == 'before-restart') {
+    await _load(a);
+    await _firewallReloaded(app, probes);
+    if (netns != null) {
+      await netns.ensureRouting();
+      final answer = await netns.curl(_target);
+      _check(
+        'netns forward traffic stays blocked after reload',
+        !_isDirect(answer),
+        answer,
+      );
+    }
+    await _killedCore(app, probes, netns: netns);
+    await _killedHelper(app, probes);
+    await _rebooted(app, probes);
+    await _restarts(app, probes);
+    await _strict(app, probes);
+    if (_stage == 'before-restart') {
+      await probes.stop();
+      probes.report();
+      await app.service.invokeMethod(
+        method: CoreMethod.coreGuardStrict,
+        arguments: true,
+      );
+      await _expectGuard(app, GuardState.protected, 'strict mode, to restart');
+      return;
+    }
+
+    probes.guarded = false;
+    await app.service.stopListener();
+    await _expectAnswer(_isDirect, 'a stop opens the network again');
+    await _expectGuard(app, GuardState.off, 'a stop');
+    await _wslOpens();
+    if (netns != null) {
+      await netns.ensureRouting();
+      final answer = await netns.curl(_target);
+      _check('a stop opens netns again', _isDirect(answer), answer);
+    }
+    await app.service.close();
     await probes.stop();
     probes.report();
-    await app.service.invokeMethod(
-      method: CoreMethod.coreGuardStrict,
-      arguments: true,
-    );
-    await _expectGuard(app, GuardState.protected, 'strict mode, to restart');
-    return;
+    if (Platform.isLinux) {
+      await _linuxUninstallCheck(netns: netns);
+    }
+  } finally {
+    await probes.stop();
+    await probes.wire?.close();
+    await netns?.close();
+    await a.close();
+    await b.close();
   }
-
-  probes.guarded = false;
-  await app.service.stopListener();
-  await _expectAnswer(_isDirect, 'a stop opens the network again');
-  await _expectGuard(app, GuardState.off, 'a stop');
-  await _wslOpens();
-  await app.service.close();
-  await probes.stop();
-  probes.report();
-  probes.wire?.close();
-  await a.close();
-  await b.close();
 }
 
 /// Strict mode was left on, the Core's nodes went with the first half and
 /// the machine restarted for real since.
 Future<void> _afterRestart() async {
   await _expectAnswer((answer) => answer == null, 'a real restart is blocked');
+  if (Platform.isLinux) {
+    _check('bootguard loaded nftables on real restart', await _hasNftTable());
+  }
   await _wslStaysIn('a restart');
   if (!await _helperReturns()) return;
   final a = await _Node.open('A');
   final b = await _Node.open('B');
   final probes = _Probes()..asksTime = true;
-  final app = await _App.open(a, b);
-  await app.start();
-  await _expectAnswer((answer) => answer == 'via-A', 'a run after it works');
-  await _expectGuard(app, GuardState.protected, 'a real restart');
-  probes.start();
-  await _wslStaysIn('a run after a restart');
-  await _admin(_helperPath, ['--strict-off']);
-  probes.guarded = false;
-  await app.service.stopListener();
-  await _expectAnswer(_isDirect, 'a stop opens the network again');
-  await _wslOpens();
-  await app.service.close();
-  await probes.stop();
-  probes.report();
-  await a.close();
-  await b.close();
+  if (Platform.isLinux) {
+    probes.wire = await _Wire.open();
+  }
+  try {
+    final app = await _App.open(a, b);
+    await app.start();
+    await _expectAnswer((answer) => answer == 'via-A', 'a run after it works');
+    await _expectGuard(app, GuardState.protected, 'a real restart');
+    probes.start();
+    await _wslStaysIn('a run after a restart');
+    await _admin(_helperPath, ['--strict-off']);
+    probes.guarded = false;
+    await app.service.stopListener();
+    await _expectAnswer(_isDirect, 'a stop opens the network again');
+    await _wslOpens();
+    await app.service.close();
+    await probes.stop();
+    probes.report();
+    if (Platform.isLinux) {
+      await _linuxUninstallCheck();
+    }
+  } finally {
+    await probes.stop();
+    await probes.wire?.close();
+    await a.close();
+    await b.close();
+  }
 }
 
 Future<void> _wslStaysIn(String after) async {
@@ -218,13 +317,23 @@ Future<void> _wslOpens() async {
   _check('a stop opens WSL again', _isDirect(answer), answer);
 }
 
-Future<void> _killedCore(_App app, _Probes probes) async {
+Future<void> _killedCore(_App app, _Probes probes, {_LinuxNetns? netns}) async {
   final recoveries = <int>[];
   for (var cycle = 0; cycle < _cycles; cycle++) {
     await _kill('concord');
     final answer = await _curl(_target);
     if (answer != null) _check('a killed Core blocks', false, answer);
-    if (cycle == 0) await _expectGuard(app, GuardState.blocked, 'a dead Core');
+    if (cycle == 0) {
+      await _expectGuard(app, GuardState.blocked, 'a dead Core');
+      if (netns != null) {
+        final guest = await netns.curl(_target);
+        _check(
+          'netns stays blocked with a dead Core',
+          !_isDirect(guest),
+          guest,
+        );
+      }
+    }
     final watch = Stopwatch()..start();
     await app.start();
     await _expectAnswer((answer) => answer == 'via-A', null);
@@ -235,9 +344,60 @@ Future<void> _killedCore(_App app, _Probes probes) async {
   probes.report();
 }
 
+Future<void> _firewallReloaded(_App app, _Probes probes) async {
+  if (!Platform.isLinux) return;
+  _check('nftables table is active before reload', await _hasNftTable());
+
+  Future<void> trigger(String label, String program, List<String> args) async {
+    probes.guarded = false;
+    final watch = Stopwatch()..start();
+    final run = await Process.run('sudo', ['-n', program, ...args]);
+    if (run.exitCode != 0) {
+      probes.guarded = true;
+      _check(
+        '$label executes',
+        false,
+        '${run.exitCode}: ${'${run.stdout}${run.stderr}'.trim()}',
+      );
+      return;
+    }
+    final restored = await _waitForNftTable();
+    probes.guarded = true;
+    _check(
+      'Helper restores nftables after $label',
+      restored,
+      '${watch.elapsedMilliseconds} ms',
+    );
+    await _expectGuard(app, GuardState.protected, label);
+    _check(
+      'traffic leaves through A after $label',
+      await _curl(_target) == 'via-A',
+    );
+  }
+
+  await trigger('nft flush ruleset', 'nft', ['flush', 'ruleset']);
+  if (await _systemdActive('nftables.service')) {
+    await trigger('systemctl restart nftables', 'systemctl', [
+      'restart',
+      'nftables.service',
+    ]);
+  }
+  if (await _hasCommand('firewall-cmd') &&
+      (await Process.run('firewall-cmd', ['--state'])).exitCode == 0) {
+    await trigger('firewall-cmd --reload', 'firewall-cmd', ['--reload']);
+  }
+}
+
 Future<void> _killedHelper(_App app, _Probes probes) async {
   if (Platform.isMacOS) {
     await _admin('launchctl', ['kill', 'SIGKILL', 'system/$_macOSLabel']);
+  } else if (Platform.isLinux) {
+    await _admin('systemctl', [
+      'kill',
+      '--signal=SIGKILL',
+      '--kill-who=main',
+      _linuxHelperUnit,
+    ]);
   } else {
     await _kill('MyntraConcordHelper');
   }
@@ -252,9 +412,8 @@ Future<void> _killedHelper(_App app, _Probes probes) async {
   probes.report();
 }
 
-/// The kernel forgets pf at a restart while WFP filters stay, so macOS clears
-/// it here and then starts both daemons, as launchd does at boot. The real
-/// restart is not something a runner can do.
+/// The kernel forgets pf and nftables at a restart while WFP filters stay, so
+/// macOS and Linux clear rules here and start both boot and helper units.
 Future<void> _rebooted(_App app, _Probes probes) async {
   await _kill('concord');
   if (Platform.isMacOS) {
@@ -266,6 +425,18 @@ Future<void> _rebooted(_App app, _Probes probes) async {
     await _expectAnswer(_isDirect, 'emptied rules open the network');
     await _admin('launchctl', ['bootstrap', 'system', _macOSBootGuard]);
     await _admin('launchctl', ['bootstrap', 'system', _macOSDaemon]);
+  } else if (Platform.isLinux) {
+    probes.guarded = false;
+    await _admin('systemctl', ['stop', _linuxHelperUnit]);
+    await _admin('systemctl', ['stop', _linuxBootGuardUnit]);
+    await _admin('nft', ['delete', 'table', 'inet', _linuxNftTable]);
+    await _expectAnswer(_isDirect, 'emptied rules open the network');
+    _check(
+      'bootguard unit is installed',
+      File(_linuxBootGuardUnitPath).existsSync(),
+    );
+    await _admin('systemctl', ['start', _linuxBootGuardUnit]);
+    await _admin('systemctl', ['start', _linuxHelperUnit]);
   } else {
     await Process.run('sc.exe', ['stop', concordHelperService]);
     await _helperStopped();
@@ -440,6 +611,81 @@ const _macOSBootGuard =
     '/Library/LaunchDaemons/io.github.link2theworld.myntra.bootguard.plist';
 const _macOSAnchor = 'com.apple/250.MyntraKillSwitch';
 const _macOSToken = '/var/run/myntra-killswitch.token';
+const _linuxHelperUnit = 'myntra-concord-helper.service';
+const _linuxBootGuardUnit = 'myntra-concord-bootguard.service';
+const _linuxHelperUnitPath = '/etc/systemd/system/$_linuxHelperUnit';
+const _linuxBootGuardUnitPath = '/etc/systemd/system/$_linuxBootGuardUnit';
+const _linuxBootGuardNft = '/etc/myntra-concord/boot-guard.nft';
+const _linuxNftTable = 'myntra_killswitch';
+
+Future<bool> _hasCommand(String name) async {
+  final result = await Process.run('/bin/sh', [
+    '-c',
+    r'command -v "$1" >/dev/null 2>&1',
+    'sh',
+    name,
+  ]);
+  return result.exitCode == 0;
+}
+
+Future<bool> _systemdActive(String unit) async {
+  final result = await Process.run('systemctl', ['is-active', '--quiet', unit]);
+  return result.exitCode == 0;
+}
+
+Future<bool> _hasNftTable() async {
+  final result = await Process.run('sudo', [
+    ...['-n', 'nft', 'list', 'table', 'inet', _linuxNftTable],
+  ]);
+  if (result.exitCode != 0) return false;
+  final body = '${result.stdout}';
+  return body.contains('chain output') &&
+      body.contains('chain forward') &&
+      body.contains('policy drop');
+}
+
+Future<bool> _hasAnyNftTable() async {
+  final result = await Process.run('sudo', [
+    ...['-n', 'nft', 'list', 'table', 'inet', _linuxNftTable],
+  ]);
+  return result.exitCode == 0;
+}
+
+Future<bool> _waitForNftTable() async {
+  for (var i = 0; i < 150; i++) {
+    if (await _hasNftTable()) return true;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  return false;
+}
+
+Future<void> _linuxUninstallCheck({_LinuxNetns? netns}) async {
+  await _admin(_helperPath, ['--release-kill-switch']);
+  await _admin(_helperPath, ['uninstall']);
+  await _expectAnswer(_isDirect, 'uninstall leaves the network open');
+  _check('uninstall removes nftables table', !await _hasAnyNftTable());
+  _check(
+    'uninstall removes helper unit',
+    !File(_linuxHelperUnitPath).existsSync(),
+  );
+  _check(
+    'uninstall removes bootguard unit',
+    !File(_linuxBootGuardUnitPath).existsSync(),
+  );
+  _check(
+    'uninstall removes bootguard nftables file',
+    !File(_linuxBootGuardNft).existsSync(),
+  );
+  _check(
+    'uninstall stops helper service',
+    !await _systemdActive(_linuxHelperUnit),
+  );
+  if (netns != null) {
+    await netns.ensureRouting();
+    final answer = await netns.curl(_target);
+    _check('uninstall leaves netns open', _isDirect(answer), answer);
+  }
+}
 
 String get _helperPath =>
     Platform.isMacOS ? macOSConcordHelper : appPath.helperPath;
@@ -463,6 +709,18 @@ Future<void> _kill(String name) => Platform.isWindows
 
 Future<bool> _coreIsHelpers() async {
   if (Platform.isWindows) return await _coreMemory() > 0;
+  if (Platform.isLinux) {
+    final pids = await Process.run('pgrep', ['-x', 'concord']);
+    final pid = '${pids.stdout}'.trim().split(RegExp(r'\s+')).first;
+    if (pid.isEmpty) return false;
+    final cgroup = File('/proc/$pid/cgroup');
+    if (cgroup.existsSync() &&
+        cgroup.readAsStringSync().contains(_linuxHelperUnit)) {
+      return true;
+    }
+    final owner = await Process.run('ps', ['-o', 'euser=', '-p', pid]);
+    return (owner.stdout as String).trim() == 'root';
+  }
   final owner = await Process.run('/bin/sh', [
     '-c',
     r'ps -o user= -p $(pgrep -x concord)',
@@ -548,40 +806,114 @@ Future<Uint8List?> _ask(String address, int port, List<int> question) async {
   }
 }
 
+Future<Uint8List?> _askIpv6(
+  String address,
+  int port,
+  List<int> question,
+) async {
+  RawDatagramSocket? socket;
+  try {
+    socket = await RawDatagramSocket.bind(InternetAddress.anyIPv6, 0);
+    final answer = Completer<Uint8List?>();
+    socket.listen((event) {
+      final datagram = socket?.receive();
+      if (datagram != null && !answer.isCompleted) {
+        answer.complete(datagram.data);
+      }
+    }, onError: (_) {});
+    socket.send(question, InternetAddress(address), port);
+    return await answer.future.timeout(
+      const Duration(seconds: 1),
+      onTimeout: () => null,
+    );
+  } catch (_) {
+    return null;
+  } finally {
+    socket?.close();
+  }
+}
+
+Future<bool> _asksIpv6() async {
+  if (await _askIpv6(_ipv6Nameserver, 53, _dnsQuestion) != null) return true;
+  Socket? socket;
+  try {
+    socket = await Socket.connect(
+      _ipv6Target,
+      80,
+      timeout: const Duration(seconds: 1),
+    );
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    socket?.destroy();
+  }
+}
+
 Future<bool> _asksTime() async =>
     await _ask(_timeServer, 123, [0x1b, ...List.filled(47, 0)]) != null;
 
 /// True for an answer holding a real address rather than one of Concord's own.
 Future<bool> _resolvesDirectly() async {
-  final answer = await _ask(_nameserver, 53, [
-    ...[0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0],
-    ...[7, ...ascii.encode('example'), 3, ...ascii.encode('com'), 0],
-    ...[0, 1, 0, 1],
-  ]);
+  final answer = await _ask(_nameserver, 53, _dnsQuestion);
   if (answer == null || answer.length < 16 || answer[7] == 0) return false;
   final address = answer.sublist(answer.length - 4);
   return !(address[0] == 198 && (address[1] & 0xfe) == 18);
 }
 
-/// The physical interface as it carries UDP for the probes. pf drops a blocked
-/// packet before a capture sees it, so a probe seen here left directly; this
-/// is how a runner whose network refuses UDP still tells a leak.
+/// The physical interface as it carries UDP or IPv6 for the probes. pf and
+/// nftables drop blocked packets before a capture sees them, so a probe seen
+/// here left directly.
 final class _Wire {
   _Wire._(this._capture);
 
   final Process _capture;
   final _seen = <String, int>{};
 
+  static Future<String?> _defaultDevice() async {
+    if (Platform.isMacOS) {
+      final route = await Process.run('/sbin/route', ['-n', 'get', 'default']);
+      return RegExp(
+        r'interface:\s*(\S+)',
+      ).firstMatch('${route.stdout}')?.group(1);
+    }
+    if (Platform.isLinux) {
+      final route = await Process.run('ip', ['-4', 'route', 'get', _target]);
+      final device = RegExp(
+        r'\bdev\s+(\S+)',
+      ).firstMatch('${route.stdout}')?.group(1);
+      if (device != null) return device;
+      final fallback = await Process.run('ip', [
+        '-4',
+        'route',
+        'show',
+        'default',
+      ]);
+      return RegExp(
+        r'\bdev\s+(\S+)',
+      ).firstMatch('${fallback.stdout}')?.group(1);
+    }
+    return null;
+  }
+
   static Future<_Wire?> open() async {
-    if (!Platform.isMacOS) return null;
-    final route = await Process.run('/sbin/route', ['-n', 'get', 'default']);
-    final device = RegExp(
-      r'interface:\s*(\S+)',
-    ).firstMatch('${route.stdout}')?.group(1);
+    if (!Platform.isMacOS && !Platform.isLinux) return null;
+    final device = await _defaultDevice();
     if (device == null) return null;
+    final filter = Platform.isLinux
+        ? '(udp and (dst host $_timeServer or dst host $_nameserver)) or '
+              '(ip6 and (dst host $_ipv6Target or dst host $_ipv6Nameserver))'
+        : 'udp and (dst host $_timeServer or dst host $_nameserver)';
     final capture = await Process.start('sudo', [
-      ...['-n', 'tcpdump', '-i', device, '-n', '-l', '-q'],
-      'udp and (dst host $_timeServer or dst host $_nameserver)',
+      '-n',
+      'tcpdump',
+      if (Platform.isLinux) '--immediate-mode',
+      '-i',
+      device,
+      '-n',
+      '-l',
+      '-q',
+      filter,
     ]);
     final wire = _Wire._(capture);
     final listening = Completer<void>();
@@ -600,27 +932,271 @@ final class _Wire {
     try {
       await listening.future.timeout(const Duration(seconds: 10));
     } on TimeoutException {
-      capture.kill();
+      await wire.close();
       return null;
     }
-    _say('watching UDP on $device');
+    _say('watching physical traffic on $device');
     return wire;
   }
 
   void _count(String line) {
-    for (final host in [_timeServer, _nameserver]) {
+    for (final host in [
+      _timeServer,
+      _nameserver,
+      _ipv6Target,
+      _ipv6Nameserver,
+    ]) {
       if (line.contains('> $host.')) _seen[host] = (_seen[host] ?? 0) + 1;
     }
   }
 
+  int seen(String host) => _seen[host] ?? 0;
+
   Future<bool> carries(String host, Future<bool> Function() probe) async {
-    final before = _seen[host] ?? 0;
+    final before = seen(host);
     final answered = await probe();
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    return answered || (_seen[host] ?? 0) > before;
+    return answered || seen(host) > before;
   }
 
-  void close() => _capture.kill();
+  Future<void> close() async {
+    if (Platform.isLinux) {
+      await Process.run('sudo', ['-n', 'kill', '-TERM', '${_capture.pid}']);
+    } else {
+      _capture.kill();
+    }
+  }
+}
+
+final class _LinuxNetns {
+  _LinuxNetns._(this._previousForward);
+
+  static const _ns = 'concord-e2e-ns';
+  static const _hostVeth = 'veth-ce2e-h';
+  static const _guestVeth = 'veth-ce2e-g';
+  static const _subnet = '10.200.200.0/30';
+  static const _hostIp = '10.200.200.1';
+  static const _guestIp = '10.200.200.2';
+  static const _natTable = 'concord_e2e_nat';
+
+  final String _previousForward;
+
+  static Future<_LinuxNetns?> open() async {
+    if (!await _hasCommand('ip')) return null;
+    final current = await Process.run('sysctl', ['-n', 'net.ipv4.ip_forward']);
+    final previousForward = '${current.stdout}'.trim();
+    await Process.run('sudo', ['-n', 'ip', 'netns', 'del', _ns]);
+    await Process.run('sudo', ['-n', 'ip', 'link', 'del', _hostVeth]);
+    final setup = [
+      ['ip', 'netns', 'add', _ns],
+      [
+        'ip',
+        'link',
+        'add',
+        _hostVeth,
+        'type',
+        'veth',
+        'peer',
+        'name',
+        _guestVeth,
+      ],
+      ['ip', 'link', 'set', _guestVeth, 'netns', _ns],
+      ['ip', 'addr', 'add', '$_hostIp/30', 'dev', _hostVeth],
+      ['ip', 'link', 'set', _hostVeth, 'up'],
+      ['ip', 'netns', 'exec', _ns, 'ip', 'link', 'set', 'lo', 'up'],
+      [
+        'ip',
+        'netns',
+        'exec',
+        _ns,
+        'ip',
+        'addr',
+        'add',
+        '$_guestIp/30',
+        'dev',
+        _guestVeth,
+      ],
+      ['ip', 'netns', 'exec', _ns, 'ip', 'link', 'set', _guestVeth, 'up'],
+      [
+        'ip',
+        'netns',
+        'exec',
+        _ns,
+        'ip',
+        'route',
+        'add',
+        'default',
+        'via',
+        _hostIp,
+      ],
+      ['sysctl', '-qw', 'net.ipv4.ip_forward=1'],
+    ];
+    for (final args in setup) {
+      final result = await Process.run('sudo', ['-n', ...args]);
+      if (result.exitCode != 0) {
+        _say(
+          'netns setup skipped: ${args.join(' ')} exited ${result.exitCode}',
+        );
+        await _cleanup(previousForward);
+        return null;
+      }
+    }
+    final netns = _LinuxNetns._(previousForward);
+    await netns.ensureRouting();
+    return netns;
+  }
+
+  Future<void> ensureRouting() async {
+    final hasNft = await _hasCommand('nft');
+    if (hasNft) {
+      final hasNat = await Process.run('sudo', [
+        ...['-n', 'nft', 'list', 'table', 'ip', _natTable],
+      ]);
+      if (hasNat.exitCode != 0) {
+        final process = await Process.start('sudo', ['-n', 'nft', '-f', '-']);
+        process.stdin.writeln(
+          'table ip $_natTable {\n'
+          '  chain postrouting {\n'
+          '    type nat hook postrouting priority srcnat; policy accept;\n'
+          '    ip saddr $_subnet masquerade\n'
+          '  }\n'
+          '}',
+        );
+        await process.stdin.close();
+        await process.exitCode;
+      }
+    }
+    if (await _hasCommand('firewall-cmd') &&
+        (await Process.run('firewall-cmd', ['--state'])).exitCode == 0) {
+      await Process.run('sudo', [
+        '-n',
+        'firewall-cmd',
+        '--zone=trusted',
+        '--add-interface=$_hostVeth',
+      ]);
+    }
+    if (!await _hasCommand('iptables')) return;
+    Future<void> ensureRule(List<String> table, List<String> rule) async {
+      final check = await Process.run('sudo', [
+        ...['-n', 'iptables', ...table, '-C', ...rule],
+      ]);
+      if (check.exitCode != 0) {
+        await Process.run('sudo', [
+          ...['-n', 'iptables', ...table, '-I', ...rule],
+        ]);
+      }
+    }
+
+    await ensureRule(const [], ['FORWARD', '-i', _hostVeth, '-j', 'ACCEPT']);
+    await ensureRule(const [], [
+      'FORWARD',
+      '-o',
+      _hostVeth,
+      '-m',
+      'conntrack',
+      '--ctstate',
+      'ESTABLISHED,RELATED',
+      '-j',
+      'ACCEPT',
+    ]);
+    if (!hasNft) {
+      await ensureRule(
+        const ['-t', 'nat'],
+        ['POSTROUTING', '-s', _subnet, '-j', 'MASQUERADE'],
+      );
+    }
+  }
+
+  Future<String?> curl(String host) async {
+    final result = await Process.run('sudo', [
+      '-n',
+      'ip',
+      'netns',
+      'exec',
+      _ns,
+      'curl',
+      '--silent',
+      '--max-time',
+      '4',
+      '--noproxy',
+      '*',
+      'http://$host/',
+    ]);
+    final body = (result.stdout as String).trim();
+    return result.exitCode == 0 ? (body.isEmpty ? 'empty' : body) : null;
+  }
+
+  Future<void> close() => _cleanup(_previousForward);
+
+  static Future<void> _cleanup(String previousForward) async {
+    if (await _hasCommand('nft')) {
+      await Process.run('sudo', [
+        '-n',
+        'nft',
+        'delete',
+        'table',
+        'ip',
+        _natTable,
+      ]);
+    }
+    if (await _hasCommand('firewall-cmd') &&
+        (await Process.run('firewall-cmd', ['--state'])).exitCode == 0) {
+      await Process.run('sudo', [
+        '-n',
+        'firewall-cmd',
+        '--zone=trusted',
+        '--remove-interface=$_hostVeth',
+      ]);
+    }
+    if (await _hasCommand('iptables')) {
+      await Process.run('sudo', [
+        '-n',
+        'iptables',
+        '-D',
+        'FORWARD',
+        '-i',
+        _hostVeth,
+        '-j',
+        'ACCEPT',
+      ]);
+      await Process.run('sudo', [
+        '-n',
+        'iptables',
+        '-D',
+        'FORWARD',
+        '-o',
+        _hostVeth,
+        '-m',
+        'conntrack',
+        '--ctstate',
+        'ESTABLISHED,RELATED',
+        '-j',
+        'ACCEPT',
+      ]);
+      await Process.run('sudo', [
+        '-n',
+        'iptables',
+        '-t',
+        'nat',
+        '-D',
+        'POSTROUTING',
+        '-s',
+        _subnet,
+        '-j',
+        'MASQUERADE',
+      ]);
+    }
+    await Process.run('sudo', ['-n', 'ip', 'netns', 'del', _ns]);
+    await Process.run('sudo', ['-n', 'ip', 'link', 'del', _hostVeth]);
+    if (previousForward == '0' || previousForward == '1') {
+      await Process.run('sudo', [
+        '-n',
+        'sysctl',
+        '-qw',
+        'net.ipv4.ip_forward=$previousForward',
+      ]);
+    }
+  }
 }
 
 /// Asks without a pause, so a gap of a moment shows. Only an answer asked for
@@ -653,11 +1229,26 @@ final class _Probes {
     if (asksTime || wire != null) {
       _loops.add(_loop('UDP', () => _leaves(_timeServer, _asksTime)));
     }
+    if (Platform.isLinux) {
+      _loops.add(_loop('IPv6', ipv6Leaves));
+    }
     if (_wsl case final wsl?) {
       _loops.add(
         _loop('WSL', () async => _isDirect(await _curl(_target, wsl: wsl))),
       );
     }
+  }
+
+  Future<bool> ipv6Leaves() async {
+    final activeWire = wire;
+    if (activeWire == null) return _asksIpv6();
+    final beforeTarget = activeWire.seen(_ipv6Target);
+    final beforeDns = activeWire.seen(_ipv6Nameserver);
+    final answered = await _asksIpv6();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    return answered ||
+        activeWire.seen(_ipv6Target) > beforeTarget ||
+        activeWire.seen(_ipv6Nameserver) > beforeDns;
   }
 
   Future<void> _loop(String kind, Future<bool> Function() leaks) async {
