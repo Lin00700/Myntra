@@ -16,6 +16,21 @@ const concordLinuxBinary = 'myntra-concord';
 const concordLinuxAppId = 'io.github.link2theworld.myntra.concord';
 const concordLinuxHelper = 'MyntraConcordHelper';
 const concordLinuxInstallRoot = '/usr/libexec/$concordLinuxPackage';
+const concordDebSourcesPath =
+    '/etc/apt/sources.list.d/$concordLinuxPackage.sources';
+const concordDebKeyringPath = '/usr/share/keyrings/$concordLinuxPackage.asc';
+
+const _concordLinuxInstalledPaths = [
+  '$concordLinuxInstallRoot/$concordLinuxBinary',
+  '$concordLinuxInstallRoot/concord',
+  '$concordLinuxInstallRoot/$concordLinuxHelper',
+  '$concordLinuxInstallRoot/geodata/cn_domain.mrs',
+  '$concordLinuxInstallRoot/geodata/cn_ip.mrs',
+  '/usr/bin/$concordLinuxBinary',
+  '/usr/share/applications/$concordLinuxAppId.desktop',
+  '/usr/share/icons/hicolor/256x256/apps/$concordLinuxPackage.png',
+  '/usr/share/pixmaps/$concordLinuxPackage.png',
+];
 
 final _setupBuildAssetsPattern = RegExp(
   r'^(    setup:\r?\n      build_assets: )(true|false)(\r?$)',
@@ -293,15 +308,7 @@ List<String> concordRpmListingFailures(Iterable<String> paths) {
       .where((path) => path.isNotEmpty)
       .toSet();
   const requiredPaths = [
-    '$concordLinuxInstallRoot/$concordLinuxBinary',
-    '$concordLinuxInstallRoot/concord',
-    '$concordLinuxInstallRoot/$concordLinuxHelper',
-    '$concordLinuxInstallRoot/geodata/cn_domain.mrs',
-    '$concordLinuxInstallRoot/geodata/cn_ip.mrs',
-    '/usr/bin/$concordLinuxBinary',
-    '/usr/share/applications/$concordLinuxAppId.desktop',
-    '/usr/share/icons/hicolor/256x256/apps/$concordLinuxPackage.png',
-    '/usr/share/pixmaps/$concordLinuxPackage.png',
+    ..._concordLinuxInstalledPaths,
     '/etc/yum.repos.d/$concordLinuxPackage.repo',
     '/etc/pki/rpm-gpg/RPM-GPG-KEY-$concordLinuxPackage',
   ];
@@ -311,11 +318,100 @@ List<String> concordRpmListingFailures(Iterable<String> paths) {
       if (!normalized.contains(requiredPath))
         'missing Concord RPM path $requiredPath',
     for (final entry in normalized)
-      if (entry.startsWith('/opt/') ||
-          entry.startsWith('/usr/share/FlClash') ||
-          entry.startsWith('/usr/share/$concordLinuxPackage'))
+      if (_isForbiddenConcordLinuxPath(entry))
         'forbidden Concord RPM path $entry',
   ];
+}
+
+bool _isForbiddenConcordLinuxPath(String path) {
+  return path.startsWith('/opt/') ||
+      path.startsWith('/usr/share/FlClash') ||
+      path.startsWith('/usr/share/$concordLinuxPackage');
+}
+
+final _debContentsLine = RegExp(r'^(\S)\S*\s+\S+\s+\d+\s+\S+\s+\S+\s+\.(/.*)$');
+
+/// The kind (`-`, `d`, `l`, ...) of every entry `dpkg-deb --contents` lists,
+/// by its absolute path.
+Map<String, String> debContentsEntries(String listing) {
+  return {
+    for (final line in listing.split('\n'))
+      if (_debContentsLine.firstMatch(line.trim()) case final match?)
+        _debContentsPath(match[1]!, match[2]!): match[1]!,
+  };
+}
+
+String _debContentsPath(String kind, String name) {
+  final path = kind == 'l' ? name.split(' -> ').first : name;
+  return path.length > 1 && path.endsWith('/')
+      ? path.substring(0, path.length - 1)
+      : path;
+}
+
+List<String> concordDebListingFailures(
+  String contents, {
+  required String conffiles,
+}) {
+  final entries = debContentsEntries(contents);
+  final paths = entries.keys.where((path) => path != '/').toList();
+  const requiredPaths = [
+    ..._concordLinuxInstalledPaths,
+    concordDebSourcesPath,
+    concordDebKeyringPath,
+  ];
+  const launcher = '/usr/bin/$concordLinuxBinary';
+  return [
+    ...concordPayloadFailures(paths, ReleaseOs.linux),
+    for (final requiredPath in requiredPaths)
+      if (!entries.containsKey(requiredPath))
+        'missing Concord deb path $requiredPath',
+    if (entries[launcher] case final kind? when kind != 'l')
+      '$launcher is not a symbolic link',
+    for (final entry in paths)
+      if (_isForbiddenConcordLinuxPath(entry))
+        'forbidden Concord deb path $entry',
+    if (!conffiles
+        .split('\n')
+        .map((line) => line.trim())
+        .contains(concordDebSourcesPath))
+      'conffiles leaves out $concordDebSourcesPath',
+  ];
+}
+
+List<String> concordDebFieldFailures(String fields, {required String version}) {
+  final values = {
+    for (final line in fields.split('\n'))
+      if (line.indexOf(':') case final colon when colon > 0)
+        line.substring(0, colon).trim(): line.substring(colon + 1).trim(),
+  };
+  return [
+    for (final (field, expected) in [
+      ('Package', concordLinuxPackage),
+      ('Architecture', 'amd64'),
+      ('Version', version),
+    ])
+      if (values[field] != expected)
+        'deb $field is ${values[field]}, expected $expected',
+  ];
+}
+
+Future<void> verifyConcordDeb(String path, {required String version}) async {
+  final fields = await capture('dpkg-deb', [
+    '--field',
+    path,
+    'Package',
+    'Architecture',
+    'Version',
+  ]);
+  final contents = await capture('dpkg-deb', ['--contents', path]);
+  final conffiles = await capture('dpkg-deb', ['--info', path, 'conffiles']);
+  final failures = [
+    ...concordDebFieldFailures(fields, version: version),
+    ...concordDebListingFailures(contents, conffiles: conffiles),
+  ];
+  if (failures.isNotEmpty) {
+    throw PackageError('$path: ${failures.join('; ')}');
+  }
 }
 
 bool isValidRpmSignatureOutput(String output) {

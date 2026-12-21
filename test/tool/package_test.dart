@@ -24,6 +24,7 @@ PackageContext _context(
   ReleaseArch arch = ReleaseArch.amd64,
   ReleaseLine line = ReleaseLine.rs,
   String channel = 'pre',
+  String version = '0.9.4-pre.2',
   String output = 'dist',
   MacosSigning? macosSigning,
   RpmSigning? rpmSigning,
@@ -33,7 +34,7 @@ PackageContext _context(
     os: os,
     arch: arch,
     line: line,
-    version: '0.9.4-pre.2',
+    version: version,
     channel: channel,
     commit: '394f5bb82a524db3838aa441a8a348d038666ad7',
     pubspecVersion: '0.9.4+2026111612',
@@ -150,7 +151,10 @@ hooks:
       'appimage',
       'rpm',
     ]);
-    expect(package.defaultTargetsFor(ReleaseOs.linux, concord: true), ['rpm']);
+    expect(package.defaultTargetsFor(ReleaseOs.linux, concord: true), [
+      'rpm',
+      'deb',
+    ]);
   });
 
   test('skips AppImage tooling when only RPM is requested', () {
@@ -160,6 +164,18 @@ hooks:
     expect(needsAppImageTool(const ['rpm']), isFalse);
     expect(needsAppImageTool(const []), isTrue);
     expect(needsAppImageTool(const ['appimage']), isTrue);
+  });
+
+  test('installs patchelf, and rpm only when asked, for a deb build', () {
+    final debOnly = linuxDebianPackages(const ['deb']).expand((g) => g);
+    expect(debOnly, containsAll(['patchelf', 'libgtk-3-dev']));
+    expect(debOnly, isNot(contains('rpm')));
+    expect(debOnly, isNot(contains('libfuse2')));
+    expect(needsAppImageTool(const ['deb']), isFalse);
+
+    final both = linuxDebianPackages(const ['rpm', 'deb']).expand((g) => g);
+    expect(both.where((package) => package == 'patchelf'), hasLength(1));
+    expect(both, contains('rpm'));
   });
 
   test('a desktop build takes the host arch, another only as a dry run', () {
@@ -409,7 +425,7 @@ hooks:
         ]),
       );
 
-      for (final rejected in ['deb', 'appimage']) {
+      for (final rejected in ['appimage', 'exe']) {
         expect(
           () => package.planTarget(context, rejected, androidArches: const []),
           throwsA(isA<PackageError>()),
@@ -719,10 +735,47 @@ gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-myntra-concord
           ok.stdout,
           contains('Myntra-Concord-0.9.5-pre.1-linux-amd64.rpm'),
         );
+        expect(
+          ok.stdout,
+          contains('Myntra-Concord-0.9.5-pre.1-linux-amd64.deb'),
+        );
         expect(ok.stdout, contains('Myntra-Concord-0.9.5-pre.1-SHA256SUMS'));
-        expect(ok.stdout, isNot(contains('.deb')));
+        expect(
+          ok.stdout,
+          stringContainsInOrder([
+            'rpmbuild',
+            '# inspect the Concord RPM',
+            'dpkg-deb --build --root-owner-group -Zxz',
+            '# inspect the Concord deb',
+          ]),
+        );
+        expect(
+          '# build the Concord Linux release bundle'.allMatches(
+            ok.stdout as String,
+          ),
+          hasLength(1),
+        );
         expect(ok.stdout, isNot(contains('.AppImage')));
         expect(ok.stdout, isNot(contains('rpmsign')));
+
+        final debOnly = runPackage([
+          'linux',
+          '--concord',
+          '--arch',
+          'amd64',
+          '--targets',
+          'deb',
+          '--tag',
+          'concord-v0.9.5-pre.1',
+          '--dry-run',
+        ]);
+        expect(debOnly.exitCode, 0, reason: '${debOnly.stderr}');
+        expect(
+          debOnly.stdout,
+          contains('Myntra-Concord-0.9.5-pre.1-linux-amd64.deb'),
+        );
+        expect(debOnly.stdout, isNot(contains('.rpm')));
+        expect(debOnly.stdout, isNot(contains('rpmbuild')));
 
         final signed = runPackage(
           [
@@ -758,14 +811,259 @@ gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-myntra-concord
         final badTarget = runPackage([
           'linux',
           '--concord',
+          '--arch',
+          'amd64',
           '--targets',
-          'deb',
+          'appimage',
           '--dry-run',
         ]);
         expect(badTarget.exitCode, isNot(0));
-        expect(badTarget.stderr, contains('rpm'));
+        expect(badTarget.stderr, contains('rpm and deb'));
       },
     );
+  });
+
+  group('Concord Linux deb packaging', () {
+    PackageContext concordContext({
+      String channel = 'pre',
+      String version = '0.9.4-pre.2',
+    }) => _context(
+      ReleaseOs.linux,
+      line: ReleaseLine.concord,
+      channel: channel,
+      version: version,
+    );
+
+    test('reads the Concord deb config only for the Concord line', () {
+      expect(
+        concordContext().makeConfig('deb')['package_name'],
+        'myntra-concord',
+      );
+      expect(
+        _context(ReleaseOs.linux).makeConfig('deb')['package_name'],
+        'FlClash',
+      );
+    });
+
+    test('plans the deb from the same bundle steps as the rpm', () {
+      final context = concordContext();
+      final deb = package.planTarget(context, 'deb', androidArches: const []);
+      final rpm = package.planTarget(context, 'rpm', androidArches: const []);
+      expect(
+        deb.artifacts.single.name,
+        'Myntra-Concord-0.9.4-pre.2-linux-amd64.deb',
+      );
+
+      final steps = deb.steps.map((step) => step.describe()).toList();
+      final stage = context.stagingPath('deb');
+      final root = p.join(stage, 'usr', 'libexec', 'myntra-concord');
+      final output = context.outputPath(
+        'Myntra-Concord-0.9.4-pre.2-linux-amd64.deb',
+      );
+      expect(steps, [
+        '# stage the deb tree in $stage',
+        allOf(startsWith('cp -r '), endsWith(' $root')),
+        '# rename FlClash to myntra-concord and verify Concord bundle in $root',
+        [
+          'chmod 0755',
+          for (final file in [
+            'myntra-concord',
+            'concord',
+            'MyntraConcordHelper',
+          ])
+            p.join(root, file),
+        ].join(' '),
+        'chmod -R u=rwX,go=rX $root',
+        contains('point every absolute RUNPATH in lib/*.so'),
+        '# write DEBIAN/control with the installed size of $stage',
+        [
+          'chmod 0755',
+          for (final script in ['postinst', 'prerm', 'postrm'])
+            p.join(stage, 'DEBIAN', script),
+        ].join(' '),
+        'chmod -R u=rwX,go=rX $stage',
+        'dpkg-deb --build --root-owner-group -Zxz $stage $output',
+        '# inspect the Concord deb at $output',
+      ]);
+
+      final buildRoot = p.join(
+        context.stagingPath('rpm'),
+        'rpmbuild',
+        'BUILD',
+        'myntra-concord',
+      );
+      String shared(String step) =>
+          step.replaceAll(buildRoot, '<bundle>').replaceAll(root, '<bundle>');
+      final rpmSteps = rpm.steps.map((step) => shared(step.describe()));
+      for (final step in steps.sublist(1, 6)) {
+        expect(rpmSteps, contains(shared(step)));
+      }
+    });
+
+    test('versions the deb as its release with ~ before a prerelease', () {
+      expect(concordDebVersion(concordContext()), '0.9.4~pre.2');
+      expect(concordDebVersion(concordContext(version: '3.5.0')), '3.5.0');
+      expect(
+        concordDebVersion(
+          concordContext(version: '3.5.0-nightly.20261221.abcdef1'),
+        ),
+        '3.5.0~nightly.20261221.abcdef1',
+      );
+    });
+
+    test('writes the control file Debian 13 and Ubuntu 26.04 install', () {
+      final context = concordContext();
+      expect(
+        concordDebControl(
+          context,
+          context.makeConfig('deb'),
+          installedSize: 1234,
+        ),
+        'Package: myntra-concord\n'
+        'Version: 0.9.4~pre.2\n'
+        'Architecture: amd64\n'
+        'Maintainer: Link2theWorld\n'
+        'Installed-Size: 1234\n'
+        'Depends: nftables, pkexec, libgtk-3-0t64, libsecret-1-0, '
+        'systemd-resolved\n'
+        'Section: net\n'
+        'Priority: optional\n'
+        'Homepage: https://github.com/Link2theWorld/Myntra\n'
+        'Description: Myntra Concord proxy client for Linux\n'
+        ' Myntra Concord desktop proxy client with a system-wide kill '
+        'switch.\n',
+      );
+    });
+
+    test('renders stable and prerelease apt sources', () {
+      const stable = '''
+Types: deb
+URIs: https://link2theworld.github.io/Myntra/deb/stable/
+Suites: ./
+Architectures: amd64
+Signed-By: /usr/share/keyrings/myntra-concord.asc
+
+Types: deb
+URIs: https://link2theworld.github.io/Myntra/deb/pre/
+Suites: ./
+Architectures: amd64
+Signed-By: /usr/share/keyrings/myntra-concord.asc
+Enabled: no
+''';
+      expect(concordDebSourcesFile(concordContext(channel: 'stable')), stable);
+      expect(
+        concordDebSourcesFile(concordContext()),
+        stable.replaceFirst('Enabled: no', 'Enabled: yes'),
+      );
+    });
+
+    test('ships maintainer scripts, conffiles, sources and desktop entry', () {
+      final context = concordContext();
+      final config = context.makeConfig('deb');
+      final files = concordDebFiles(context, config);
+
+      expect(files.keys, {
+        'DEBIAN/conffiles',
+        'DEBIAN/postinst',
+        'DEBIAN/prerm',
+        'DEBIAN/postrm',
+        'etc/apt/sources.list.d/myntra-concord.sources',
+        'usr/share/applications/io.github.link2theworld.myntra.concord.desktop',
+      });
+      expect(
+        files['DEBIAN/conffiles'],
+        '/etc/apt/sources.list.d/myntra-concord.sources\n',
+      );
+      expect(
+        files['etc/apt/sources.list.d/myntra-concord.sources'],
+        concordDebSourcesFile(context),
+      );
+      expect(
+        files['usr/share/applications/io.github.link2theworld.myntra.concord.desktop'],
+        rpmDesktopEntry(context, context.makeConfig('rpm')),
+      );
+
+      for (final script in ['postinst', 'prerm', 'postrm']) {
+        final text = files['DEBIAN/$script']!;
+        expect(text, startsWith('#!/bin/sh\nset -e\n'));
+        expect(text, endsWith('\nexit 0\n'));
+        expect(text, isNot(contains('ln -s')));
+        expect(text, isNot(contains('%{')));
+        for (final line in text.split('\n')) {
+          if (RegExp(
+            r'^\s*(/|update-|gtk-|systemctl|nft|resolvectl|rm )',
+          ).hasMatch(line)) {
+            expect(line, endsWith('|| true'), reason: '$script: $line');
+          }
+        }
+      }
+
+      expect(
+        files['DEBIAN/postinst'],
+        '#!/bin/sh\n'
+        'set -e\n'
+        'if [ "\$1" = configure ]; then\n'
+        '  update-desktop-database /usr/share/applications >/dev/null 2>&1 || true\n'
+        '  gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true\n'
+        '  update-mime-database /usr/share/mime >/dev/null 2>&1 || true\n'
+        '  if [ -n "\$2" ]; then\n'
+        '    systemctl try-restart myntra-concord-helper.service >/dev/null 2>&1 || true\n'
+        '  fi\n'
+        'fi\n'
+        'exit 0\n',
+      );
+      expect(
+        files['DEBIAN/prerm'],
+        '#!/bin/sh\n'
+        'set -e\n'
+        'if [ "\$1" = remove ]; then\n'
+        '  if [ -x /usr/libexec/myntra-concord/MyntraConcordHelper ]; then\n'
+        '    /usr/libexec/myntra-concord/MyntraConcordHelper uninstall >/dev/null 2>&1 || true\n'
+        '    /usr/libexec/myntra-concord/MyntraConcordHelper --release-kill-switch >/dev/null 2>&1 || true\n'
+        '  fi\n'
+        'fi\n'
+        'exit 0\n',
+      );
+      final postrm = files['DEBIAN/postrm']!;
+      expect(
+        postrm,
+        stringContainsInOrder([
+          'case "\$1" in\n  remove|purge)\n',
+          'update-desktop-database /usr/share/applications',
+          'gtk-update-icon-cache -f -t /usr/share/icons/hicolor',
+          'systemctl disable --now myntra-concord-helper.service',
+          'rm -f /etc/systemd/system/myntra-concord-helper.service',
+          'systemctl daemon-reload',
+          'nft delete table inet myntra_killswitch',
+          'resolvectl revert myntra0',
+          'rm -rf /etc/myntra-concord /var/lib/myntra-concord',
+          '    ;;\nesac\nexit 0\n',
+        ]),
+      );
+      expect(postrm, isNot(contains('upgrade')));
+    });
+
+    test('counts Installed-Size the way dpkg-gencontrol does', () {
+      final temp = Directory.systemTemp.createTempSync('concord_deb_size_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      void file(String relative, int bytes) {
+        File(p.join(temp.path, relative))
+          ..parent.createSync(recursive: true)
+          ..writeAsBytesSync(List.filled(bytes, 0));
+      }
+
+      file('DEBIAN/control', 4096);
+      file('usr/libexec/app/empty', 0);
+      file('usr/libexec/app/small', 1);
+      file('usr/libexec/app/exact', 1024);
+      file('usr/libexec/app/over', 1025);
+      Directory(p.join(temp.path, 'usr/bin')).createSync();
+      Link(p.join(temp.path, 'usr/bin/app')).createSync('../libexec/app/small');
+
+      // usr, usr/libexec, usr/libexec/app, usr/bin and the link take 1 KiB
+      // each; the files 0 + 1 + 1 + 2; DEBIAN counts for nothing.
+      expect(debInstalledSize(temp.path), 9);
+    });
   });
 
   test('the deb postrm removes the launcher link even when it is gone', () {

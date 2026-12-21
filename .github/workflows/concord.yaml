@@ -15,6 +15,7 @@ on:
       - services/helper/**
       - tool/concord*
       - tool/e2e/**
+      - tool/package.dart
       - tool/src/package/**
       - windows/**
   workflow_dispatch:
@@ -101,25 +102,25 @@ jobs:
           sh "$RUNNER_TEMP/open-network.sh" || true
           [ -f "$RUNNER_TEMP/concord-e2e.log" ] && cat "$RUNNER_TEMP/concord-e2e.log"
 
-  linux-rpm:
-    name: Linux RPM
+  linux-packages:
+    name: Linux packages
     if: *checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: recursive
-      - name: Install build and RPM tools
+      - name: Install build and package tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev liblzma-dev rpm patchelf createrepo-c gnupg
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev liblzma-dev rpm patchelf createrepo-c gnupg apt-utils
           rustup toolchain install 1.100.0 --profile minimal
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
       - run: flutter pub get
-      - name: Generate ephemeral RPM GPG key
+      - name: Generate ephemeral package GPG key
         run: |
           gnupg="$RUNNER_TEMP/test-gnupg"
           rm -rf "$gnupg"
@@ -129,7 +130,7 @@ jobs:
           gpg --batch --gen-key <<'EOF'
           %no-protection
           Key-Type: RSA
-          Key-Length: 2048
+          Key-Length: 4096
           Key-Usage: sign
           Name-Real: Myntra Concord CI Test
           Expire-Date: 0
@@ -145,7 +146,7 @@ jobs:
             echo "MYNTRA_RPM_GPG_NAME=$fpr"
             echo "MYNTRA_RPM_GPG_PUBKEY=$pubkey"
           } >> "$GITHUB_ENV"
-      - name: Build the RPM package
+      - name: Build the RPM and DEB packages
         run: dart tool/package.dart linux --concord --arch amd64 --tag concord-v0.0.1-pre.1 --env pre
       - name: Inspect the RPM payload, signature, and DNF repo
         run: |
@@ -198,6 +199,43 @@ jobs:
             "$repo/repodata/repomd.xml.asc" \
             "$repo/repodata/repomd.xml"
           rm -rf "$verify_gnupg" "$RUNNER_TEMP/test-dnf-repo"
+      - name: Inspect the DEB payload
+        run: |
+          debs=(dist/*.deb)
+          test "${#debs[@]}" -eq 1 && test -f "${debs[0]}"
+          dpkg-deb --info "${debs[0]}"
+          test "$(dpkg-deb --field "${debs[0]}" Package)" = myntra-concord
+          test "$(dpkg-deb --field "${debs[0]}" Architecture)" = amd64
+          test "$(dpkg-deb --field "${debs[0]}" Version)" = '0.0.1~pre.1'
+          payload="$(dpkg-deb --fsys-tarfile "${debs[0]}" | tar -t | sed 's|^\./|/|')"
+          printf '%s\n' "$payload"
+          for required in \
+            /usr/libexec/myntra-concord/myntra-concord \
+            /usr/libexec/myntra-concord/concord \
+            /usr/libexec/myntra-concord/MyntraConcordHelper \
+            /usr/libexec/myntra-concord/geodata/cn_domain.mrs \
+            /usr/libexec/myntra-concord/geodata/cn_ip.mrs \
+            /usr/bin/myntra-concord \
+            /usr/share/applications/io.github.link2theworld.myntra.concord.desktop \
+            /etc/apt/sources.list.d/myntra-concord.sources \
+            /usr/share/keyrings/myntra-concord.asc; do
+            grep -Fxq "$required" <<< "$payload"
+          done
+          dpkg-deb --info "${debs[0]}" conffiles | grep -Fxq /etc/apt/sources.list.d/myntra-concord.sources
+          dpkg-deb --fsys-tarfile "${debs[0]}" | tar -xO ./usr/share/keyrings/myntra-concord.asc \
+            | cmp - linux/packaging/rpm/myntra-concord-rpm.asc
+          ! grep -Ei '(MyntraCore|FlClashCore|MyntraHelperService)' <<< "$payload"
+      - name: Install the DEB from a signed apt repository on Debian 13 and Ubuntu 26.04
+        run: |
+          repo="$RUNNER_TEMP/test-apt-repo"
+          rm -rf "$repo"
+          mkdir -p "$repo"
+          cp dist/*.deb "$repo/"
+          tool/concord_apt_repo.sh "$repo" pre "$MYNTRA_RPM_GPG_NAME"
+          for image in debian:13 ubuntu:26.04; do
+            tool/concord_deb_check.sh "$image" "$repo" "$MYNTRA_RPM_GPG_PUBKEY" pre '0.0.1~pre.1'
+          done
+          rm -rf "$repo"
       - name: Delete ephemeral GPG keyring
         if: always() && env.GNUPGHOME != ''
         run: |

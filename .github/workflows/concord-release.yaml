@@ -69,7 +69,7 @@ jobs:
           Invoke-WebRequest -Uri https://win.rustup.rs/aarch64 -OutFile rustup-init.exe
           .\rustup-init.exe -y --default-toolchain stable
           Add-Content $env:GITHUB_PATH "$env:USERPROFILE\.cargo\bin"
-      - name: Install Linux build and RPM tools
+      - name: Install Linux build and package tools
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
@@ -193,6 +193,36 @@ jobs:
           done
           rpm -qp --configfiles "${rpms[0]}" | grep -Fxq '/etc/yum.repos.d/myntra-concord.repo'
           ! grep -Ei '(MyntraCore|FlClashCore|MyntraHelperService)' <<< "$payload"
+      - name: Inspect the Linux DEB artifact
+        if: matrix.platform == 'linux'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          debs=(dist/*.deb)
+          test "${#debs[@]}" -eq 1 && test -f "${debs[0]}"
+          dpkg-deb --info "${debs[0]}"
+          version="$(sed -e 's/^concord-v//' -e 's/+/./g' -e 's/-/~/g' <<< "$TAG")"
+          test "$(dpkg-deb --field "${debs[0]}" Package)" = myntra-concord
+          test "$(dpkg-deb --field "${debs[0]}" Architecture)" = amd64
+          test "$(dpkg-deb --field "${debs[0]}" Version)" = "$version"
+          payload="$(dpkg-deb --fsys-tarfile "${debs[0]}" | tar -t | sed 's|^\./|/|')"
+          printf '%s\n' "$payload"
+          for required in \
+            /usr/libexec/myntra-concord/myntra-concord \
+            /usr/libexec/myntra-concord/concord \
+            /usr/libexec/myntra-concord/MyntraConcordHelper \
+            /usr/libexec/myntra-concord/geodata/cn_domain.mrs \
+            /usr/libexec/myntra-concord/geodata/cn_ip.mrs \
+            /usr/bin/myntra-concord \
+            /usr/share/applications/io.github.link2theworld.myntra.concord.desktop \
+            /etc/apt/sources.list.d/myntra-concord.sources \
+            /usr/share/keyrings/myntra-concord.asc; do
+            grep -Fxq "$required" <<< "$payload"
+          done
+          dpkg-deb --info "${debs[0]}" conffiles | grep -Fxq /etc/apt/sources.list.d/myntra-concord.sources
+          dpkg-deb --fsys-tarfile "${debs[0]}" | tar -xO ./usr/share/keyrings/myntra-concord.asc \
+            | cmp - linux/packaging/rpm/myntra-concord-rpm.asc
+          ! grep -Ei '(MyntraCore|FlClashCore|MyntraHelperService)' <<< "$payload"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: concord-${{ matrix.platform }}-${{ matrix.arch }}
@@ -227,21 +257,14 @@ jobs:
       - name: Install RPM and repository tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y rpm createrepo-c gnupg
+          sudo apt-get install -y rpm createrepo-c gnupg apt-utils
       - run: dart tool/package.dart merge artifacts/* --out dist
       - name: Sign Concord update checksums
         env:
           MYNTRA_UPDATE_SIGNING_KEY: ${{ secrets.MYNTRA_UPDATE_SIGNING_KEY }}
         run: dart tool/package.dart sign dist
       - run: dart tool/package.dart check dist
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
-        with:
-          files: dist/*
-          fail_on_unmatched_files: true
-          name: Myntra Concord ${{ github.ref_name }}
-          prerelease: ${{ needs.version.outputs.channel == 'pre' }}
-          make_latest: ${{ needs.version.outputs.channel == 'stable' }}
-      - name: Publish signed DNF repository to gh-pages
+      - name: Prepare the signed DNF and apt repositories
         env:
           CHANNEL: ${{ needs.version.outputs.channel }}
           MYNTRA_RPM_SIGNING_KEY: ${{ secrets.MYNTRA_RPM_SIGNING_KEY }}
@@ -261,6 +284,8 @@ jobs:
           gpg --batch --list-secret-keys --with-colons "$expected" | grep -q "^fpr:::::::::${expected}:$"
           rpms=(dist/*.rpm)
           test "${#rpms[@]}" -eq 1 && test -f "${rpms[0]}"
+          debs=(dist/*.deb)
+          test "${#debs[@]}" -eq 1 && test -f "${debs[0]}"
           rpmdb="$RUNNER_TEMP/rpm-publish-verify-db"
           rm -rf "$rpmdb"
           mkdir -p "$rpmdb"
@@ -273,40 +298,84 @@ jobs:
           rm -rf "$pages"
           git fetch --depth 1 origin gh-pages
           pages_base="$(git rev-parse FETCH_HEAD)"
+          echo "PAGES_BASE=$pages_base" >> "$GITHUB_ENV"
           git worktree add --detach "$pages" "$pages_base"
+          verify_gnupg="$RUNNER_TEMP/rpm-verify-gnupg"
+          rm -rf "$verify_gnupg"
+          mkdir -p "$verify_gnupg"
+          chmod 700 "$verify_gnupg"
+          GNUPGHOME="$verify_gnupg" gpg --batch --import linux/packaging/rpm/myntra-concord-rpm.asc
+
+          # Each channel keeps its newest package and the one before it.
+          keep_two_newest() {
+            local dir=$1 pattern=$2 newest=$3 old
+            mapfile -t existing < <((find "$dir" -maxdepth 1 -type f -name "$pattern" -printf '%f\n' | grep -Fxv "$newest" || true) | sort -Vr)
+            for old in "${existing[@]:1}"; do
+              rm -f "$dir/$old"
+            done
+          }
+
           mkdir -p "$pages/rpm/$CHANNEL"
           cp linux/packaging/rpm/myntra-concord-rpm.asc "$pages/rpm/myntra-concord-rpm.asc"
           newest="$(basename "${rpms[0]}")"
           cp "${rpms[0]}" "$pages/rpm/$CHANNEL/$newest"
-          mapfile -t existing < <((find "$pages/rpm/$CHANNEL" -maxdepth 1 -type f -name '*.rpm' -printf '%f\n' | grep -Fxv "$newest" || true) | sort -Vr)
-          for old in "${existing[@]:1}"; do
-            rm -f "$pages/rpm/$CHANNEL/$old"
-          done
+          keep_two_newest "$pages/rpm/$CHANNEL" '*.rpm' "$newest"
           rm -rf "$pages/rpm/$CHANNEL/repodata"
           createrepo_c --no-database "$pages/rpm/$CHANNEL"
           gpg --batch --yes --armor --detach-sign \
             --local-user "$expected" \
             --output "$pages/rpm/$CHANNEL/repodata/repomd.xml.asc" \
             "$pages/rpm/$CHANNEL/repodata/repomd.xml"
-          verify_gnupg="$RUNNER_TEMP/rpm-verify-gnupg"
-          rm -rf "$verify_gnupg"
-          mkdir -p "$verify_gnupg"
-          chmod 700 "$verify_gnupg"
-          GNUPGHOME="$verify_gnupg" gpg --batch --import "$pages/rpm/myntra-concord-rpm.asc"
           GNUPGHOME="$verify_gnupg" gpg --batch --verify \
             "$pages/rpm/$CHANNEL/repodata/repomd.xml.asc" \
             "$pages/rpm/$CHANNEL/repodata/repomd.xml"
+
+          mkdir -p "$pages/deb/$CHANNEL"
+          cp linux/packaging/rpm/myntra-concord-rpm.asc "$pages/deb/myntra-concord.asc"
+          newest="$(basename "${debs[0]}")"
+          cp "${debs[0]}" "$pages/deb/$CHANNEL/$newest"
+          keep_two_newest "$pages/deb/$CHANNEL" '*.deb' "$newest"
+          tool/concord_apt_repo.sh "$pages/deb/$CHANNEL" "$CHANNEL" "$expected"
+          # A prerelease package enables both channels, so neither may be
+          # missing its signed indexes, even before it has a package.
+          for other in stable pre; do
+            if [[ ! -f "$pages/deb/$other/InRelease" ]]; then
+              tool/concord_apt_repo.sh "$pages/deb/$other" "$other" "$expected"
+            fi
+          done
+          for other in stable pre; do
+            GNUPGHOME="$verify_gnupg" gpg --batch --verify "$pages/deb/$other/InRelease"
+            GNUPGHOME="$verify_gnupg" gpg --batch --verify \
+              "$pages/deb/$other/Release.gpg" "$pages/deb/$other/Release"
+          done
           rm -rf "$verify_gnupg"
+          version="$(sed -e 's/^concord-v//' -e 's/+/./g' -e 's/-/~/g' <<< "$GITHUB_REF_NAME")"
+          for image in debian:13 ubuntu:26.04; do
+            tool/concord_deb_check.sh "$image" "$pages/deb/$CHANNEL" \
+              linux/packaging/rpm/myntra-concord-rpm.asc "$CHANNEL" "$version"
+          done
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          name: Myntra Concord ${{ github.ref_name }}
+          prerelease: ${{ needs.version.outputs.channel == 'pre' }}
+          make_latest: ${{ needs.version.outputs.channel == 'stable' }}
+      - name: Publish the DNF and apt repositories to gh-pages
+        env:
+          CHANNEL: ${{ needs.version.outputs.channel }}
+        run: |
+          pages="$RUNNER_TEMP/gh-pages"
           git -C "$pages" config user.name 'github-actions[bot]'
           git -C "$pages" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git -C "$pages" add -A rpm
+          git -C "$pages" add -A rpm deb
           if ! git -C "$pages" diff --cached --quiet; then
-            # A parentless commit keeps replaced RPMs out of every later clone.
+            # A parentless commit keeps replaced packages out of every later clone.
             tree="$(git -C "$pages" write-tree)"
-            commit="$(git -C "$pages" commit-tree "$tree" -m "chore(rpm): publish Myntra Concord ${GITHUB_REF_NAME} (${CHANNEL})")"
-            git -C "$pages" push --force-with-lease="refs/heads/gh-pages:$pages_base" origin "${commit}:refs/heads/gh-pages"
+            commit="$(git -C "$pages" commit-tree "$tree" -m "chore(linux): publish Myntra Concord ${GITHUB_REF_NAME} (${CHANNEL})")"
+            git -C "$pages" push --force-with-lease="refs/heads/gh-pages:$PAGES_BASE" origin "${commit}:refs/heads/gh-pages"
           fi
-      - name: Clean up RPM repository scratch files
+      - name: Clean up package repository scratch files
         if: always()
         run: |
           if [[ -n "${GNUPGHOME:-}" ]]; then

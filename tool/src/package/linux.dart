@@ -85,6 +85,7 @@ Map<String, String> debFiles(
 }
 
 TargetPlan planDeb(PackageContext context) {
+  if (context.concord) return _planConcordDeb(context);
   final config = context.makeConfig('deb');
   final binary = context.linuxBinaryName;
   final stage = context.stagingPath('deb');
@@ -134,6 +135,229 @@ TargetPlan planDeb(PackageContext context) {
         stage,
         context.outputPath(name),
       ]),
+    ],
+    artifacts: [PlannedArtifact(name: name, arch: context.arch)],
+  );
+}
+
+/// Copies the Flutter bundle into [directory], the tree a package installs,
+/// and readies it the way both the rpm and the Concord deb ship it.
+List<Step> _installedBundleSteps(
+  PackageContext context,
+  String directory, {
+  required String executableName,
+}) {
+  final flutterBinary = context.linuxBinaryName;
+  return [
+    Command('cp', ['-r', '${linuxBundlePath(context)}/.', directory]),
+    if (context.concord)
+      Task(
+        'rename $flutterBinary to $executableName and verify Concord bundle in $directory',
+        () async {
+          final source = File(p.join(directory, flutterBinary));
+          if (!source.existsSync()) {
+            throw PackageError(
+              'missing Linux runner binary $flutterBinary in $directory',
+            );
+          }
+          source.renameSync(p.join(directory, executableName));
+          verifyConcordBundle(directory, context.os);
+        },
+      ),
+    if (context.concord)
+      Command('chmod', [
+        '0755',
+        p.join(directory, executableName),
+        p.join(directory, 'concord'),
+        p.join(directory, concordLinuxHelper),
+      ]),
+    normalizePermissions(directory),
+    Task('point every absolute RUNPATH in lib/*.so at \$ORIGIN '
+        '(flutter/flutter#65400)', () async {
+      for (final file in Directory(p.join(directory, 'lib')).listSync()) {
+        if (file is! File || !file.path.endsWith('.so')) continue;
+        final rpath = await capture('patchelf', ['--print-rpath', file.path]);
+        final sanitized = sanitizeRpath(rpath);
+        if (sanitized != rpath) {
+          await Command('patchelf', [
+            '--set-rpath',
+            sanitized,
+            file.path,
+          ]).run(verbose: false);
+        }
+      }
+    }),
+  ];
+}
+
+String concordDebVersion(PackageContext context) {
+  return context.version.replaceAll('-', '~');
+}
+
+String concordDebSourcesFile(PackageContext context) {
+  final preEnabled = context.channel == 'pre' ? 'yes' : 'no';
+  return '''
+Types: deb
+URIs: https://link2theworld.github.io/Myntra/deb/stable/
+Suites: ./
+Architectures: amd64
+Signed-By: $concordDebKeyringPath
+
+Types: deb
+URIs: https://link2theworld.github.io/Myntra/deb/pre/
+Suites: ./
+Architectures: amd64
+Signed-By: $concordDebKeyringPath
+Enabled: $preEnabled
+''';
+}
+
+String concordDebControl(
+  PackageContext context,
+  Map<String, dynamic> config, {
+  required int installedSize,
+}) {
+  final description = ((config['description'] ?? context.description) as String)
+      .trim()
+      .split('\n');
+  final fields = <String, Object?>{
+    'Package': config['package_name'] ?? concordLinuxPackage,
+    'Version': concordDebVersion(context),
+    'Architecture': context.arch.name,
+    'Maintainer': config['maintainer'],
+    'Installed-Size': installedSize,
+    'Depends': stringList(config['depends']).join(', '),
+    'Section': config['section'],
+    'Priority': config['priority'] ?? 'optional',
+    'Homepage': config['homepage'],
+    'Description': [
+      config['summary'] ?? context.description,
+      for (final line in description) line.trim().isEmpty ? ' .' : ' $line',
+    ].join('\n'),
+  };
+  return '${[for (final MapEntry(:key, :value) in fields.entries)
+    if (value != null && value != '') '$key: $value'].join('\n')}\n';
+}
+
+Map<String, String> concordDebFiles(
+  PackageContext context,
+  Map<String, dynamic> config,
+) {
+  final packageName = (config['package_name'] ?? concordLinuxPackage) as String;
+  final desktopId =
+      (config['desktop_id'] ?? context.linuxApplicationId) as String;
+  String script(String key) => [
+    '#!/bin/sh',
+    'set -e',
+    ...stringList(config[key]),
+    'exit 0',
+    '',
+  ].join('\n');
+  return {
+    'DEBIAN/conffiles': '/etc/apt/sources.list.d/$packageName.sources\n',
+    'DEBIAN/postinst': script('postinstall_scripts'),
+    'DEBIAN/prerm': script('preuninstall_scripts'),
+    'DEBIAN/postrm': script('postuninstall_scripts'),
+    'etc/apt/sources.list.d/$packageName.sources': concordDebSourcesFile(
+      context,
+    ),
+    'usr/share/applications/$desktopId.desktop': rpmDesktopEntry(
+      context,
+      config,
+    ),
+  };
+}
+
+/// What dpkg-gencontrol records as Installed-Size: each file in KiB rounded
+/// up and every other entry as 1 KiB, leaving out the DEBIAN directory.
+int debInstalledSize(String root) {
+  var size = 0;
+  for (final entry in Directory(
+    root,
+  ).listSync(recursive: true, followLinks: false)) {
+    if (p.split(p.relative(entry.path, from: root)).first == 'DEBIAN') continue;
+    size += entry is File ? (entry.lengthSync() + 1023) ~/ 1024 : 1;
+  }
+  return size;
+}
+
+TargetPlan _planConcordDeb(PackageContext context) {
+  final config = context.makeConfig('deb');
+  final packageName = (config['package_name'] ?? concordLinuxPackage) as String;
+  final executableName = (config['executable_name'] ?? packageName) as String;
+  final stage = context.stagingPath('deb');
+  final installRoot = p.join(stage, 'usr', 'libexec', packageName);
+  final icon = config['icon'] as String;
+  final name = context.assetName(context.arch, 'deb');
+
+  return TargetPlan(
+    steps: [
+      Task('stage the deb tree in $stage', () async {
+        await recreateDirectory(stage);
+        Directory(installRoot).createSync(recursive: true);
+        void write(String relative, void Function(String path) action) {
+          final path = p.join(stage, relative);
+          Directory(p.dirname(path)).createSync(recursive: true);
+          action(path);
+        }
+
+        for (final MapEntry(:key, :value) in concordDebFiles(
+          context,
+          config,
+        ).entries) {
+          write(key, (path) => File(path).writeAsStringSync(value));
+        }
+        final iconName = '$packageName${p.extension(icon)}';
+        for (final relative in [
+          'usr/share/icons/hicolor/256x256/apps/$iconName',
+          'usr/share/pixmaps/$iconName',
+        ]) {
+          write(relative, File(context.path(icon)).copySync);
+        }
+        write(
+          'usr/share/keyrings/$packageName.asc',
+          File(context.path(concordRpmGpgKeyPath)).copySync,
+        );
+        write(
+          'usr/bin/$packageName',
+          (path) =>
+              Link(path).createSync('../libexec/$packageName/$executableName'),
+        );
+      }),
+      ..._installedBundleSteps(
+        context,
+        installRoot,
+        executableName: executableName,
+      ),
+      Task('write DEBIAN/control with the installed size of $stage', () async {
+        File(p.join(stage, 'DEBIAN', 'control')).writeAsStringSync(
+          concordDebControl(
+            context,
+            config,
+            installedSize: debInstalledSize(stage),
+          ),
+        );
+      }),
+      Command('chmod', [
+        '0755',
+        for (final script in ['postinst', 'prerm', 'postrm'])
+          p.join(stage, 'DEBIAN', script),
+      ]),
+      normalizePermissions(stage),
+      Command('dpkg-deb', [
+        '--build',
+        '--root-owner-group',
+        '-Zxz',
+        stage,
+        context.outputPath(name),
+      ]),
+      Task(
+        'inspect the Concord deb at ${context.outputPath(name)}',
+        () => verifyConcordDeb(
+          context.outputPath(name),
+          version: concordDebVersion(context),
+        ),
+      ),
     ],
     artifacts: [PlannedArtifact(name: name, arch: context.arch)],
   );
@@ -388,44 +612,11 @@ TargetPlan planRpm(PackageContext context) {
           ).copySync(p.join(build, 'RPM-GPG-KEY-$packageName'));
         }
       }),
-      Command('cp', ['-r', '${linuxBundlePath(context)}/.', buildRoot]),
-      if (context.concord)
-        Task(
-          'rename $flutterBinary to $executableName and verify Concord bundle in $buildRoot',
-          () async {
-            final source = File(p.join(buildRoot, flutterBinary));
-            if (!source.existsSync()) {
-              throw PackageError(
-                'missing Linux runner binary $flutterBinary in $buildRoot',
-              );
-            }
-            source.renameSync(p.join(buildRoot, executableName));
-            verifyConcordBundle(buildRoot, context.os);
-          },
-        ),
-      if (context.concord)
-        Command('chmod', [
-          '0755',
-          p.join(buildRoot, executableName),
-          p.join(buildRoot, 'concord'),
-          p.join(buildRoot, concordLinuxHelper),
-        ]),
-      normalizePermissions(buildRoot),
-      Task('point every absolute RUNPATH in lib/*.so at \$ORIGIN '
-          '(flutter/flutter#65400)', () async {
-        for (final file in Directory(p.join(buildRoot, 'lib')).listSync()) {
-          if (file is! File || !file.path.endsWith('.so')) continue;
-          final rpath = await capture('patchelf', ['--print-rpath', file.path]);
-          final sanitized = sanitizeRpath(rpath);
-          if (sanitized != rpath) {
-            await Command('patchelf', [
-              '--set-rpath',
-              sanitized,
-              file.path,
-            ]).run(verbose: false);
-          }
-        }
-      }),
+      ..._installedBundleSteps(
+        context,
+        buildRoot,
+        executableName: executableName,
+      ),
       Command(
         'rpmbuild',
         ['--define', '_topdir $top', '-bb', spec],

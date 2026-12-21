@@ -6,7 +6,7 @@
 
 ***Every packet through the veil, or none at all.***
 
-**A leak-proof NaiveProxy desktop client for Windows, macOS, and Fedora Linux (Myntra Concord).** While connected, forced TUN strict routing and an OS-level WFP/pf/nftables firewall kill switch ensure every connection leaves through the tunnel or not at all—so neither a misbehaving app nor an AI agent can expose your real IP. [Limitations](#limitations) lists what it does not cover.
+**A leak-proof NaiveProxy desktop client for Windows, macOS, and Linux: Fedora, Debian 13 and Ubuntu 26.04 (Myntra Concord).** While connected, forced TUN strict routing and an OS-level WFP/pf/nftables firewall kill switch ensure every connection leaves through the tunnel or not at all—so neither a misbehaving app nor an AI agent can expose your real IP. [Limitations](#limitations) lists what it does not cover.
 
 **Use in mainland China and any fraud or abuse are prohibited.** See [Prohibited use](#prohibited-use).
 
@@ -93,8 +93,8 @@ automatically**. Tap the banner that appears once a line is made to use it on th
 
 - **NaiveProxy client.** Connects to a NaiveProxy server over HTTPS (HTTP/2) or QUIC, using Chromium's network stack
   through [cronet-go](https://github.com/SagerNet/cronet-go), so the traffic looks like a browser's.
-- **Kill switch at the firewall.** Windows Filtering Platform on Windows, pf on macOS, and nftables on Linux (Fedora,
-  Myntra Concord) block everything outside the TUN (including forwarded container and VM traffic on Linux). The block
+- **Kill switch at the firewall.** Windows Filtering Platform on Windows, pf on macOS, and nftables on Linux
+  (Myntra Concord) block everything outside the TUN (including forwarded container and VM traffic on Linux). The block
   holds from boot until Myntra takes over and stays in place if the core crashes. Disconnecting or
   quitting lifts it until the next restart; pausing protection lifts it entirely and asks for an administrator.
   Only a pause goes unflagged: disconnected, or with a core that has no administrator rights, the home card and the
@@ -201,7 +201,7 @@ repair tool on another device and run it on this one, or run the Linux emergency
   unzip it, double-click `MyntraRepair.command` and enter your login password. If macOS will not open it, open
   Terminal, type `sudo sh ` with a trailing space, drag `MyntraRepair.command` into the window, press Return and enter
   your password.
-- **Linux (Fedora, Myntra Concord)**: if the package is still installed, run:
+- **Linux (Myntra Concord)**: if the package is still installed, run:
 
   ```bash
   sudo /usr/libexec/myntra-concord/MyntraConcordHelper --repair
@@ -256,6 +256,7 @@ Get the latest build from [GitHub Releases](https://github.com/Link2theWorld/Myn
 | Windows 10 and later, x64 or ARM64 | `Myntra-<version>-windows-<arch>-setup.exe`, or the `-portable.zip` |
 | macOS 12 and later, Apple silicon or Intel | `Myntra-<version>-macos-arm64.dmg` or `-macos-amd64.dmg` |
 | Linux (Fedora, x86_64 — Myntra Concord) | `Myntra-Concord-<version>-linux-amd64.rpm` |
+| Linux (Debian 13 or Ubuntu 26.04, x86_64 — Myntra Concord) | `Myntra-Concord-<version>-linux-amd64.deb` |
 
 Prefer the Windows installer: [Limitations](#limitations) explains what the portable zip gives up. Every release
 carries a `SHA256SUMS` file and its signature.
@@ -283,6 +284,27 @@ carries a `SHA256SUMS` file and its signature.
 
   ```bash
   sudo dnf remove myntra-concord
+  ```
+
+- **Linux (Debian 13, Ubuntu 26.04, Myntra Concord):** only these two releases are supported. Install the downloaded
+  `.deb` with `apt`:
+
+  ```bash
+  sudo apt install ./Myntra-Concord-<version>-linux-amd64.deb
+  ```
+
+  Installing the package adds `/etc/apt/sources.list.d/myntra-concord.sources` and the public key
+  `/usr/share/keyrings/myntra-concord.asc` for the `deb/stable/` and `deb/pre/` repositories on GitHub Pages, signed with
+  the same **Myntra Concord rpm signing** key (fingerprint `E229C704ABB90E2264DB55830AA57416EDF040CF`), so future updates
+  arrive via `sudo apt update && sudo apt upgrade`, the system's software updater, or Myntra Concord's Helper-assisted
+  in-app updater. The `.deb` file itself carries no GPG signature: check a download against
+  `Myntra-Concord-<version>-SHA256SUMS` and `SHA256SUMS.sig`. The package depends on `systemd-resolved`, which Ubuntu
+  already runs; Debian 13 does not install it by default, so `apt` adds it and it takes over `/etc/resolv.conf`. On first
+  launch, approve the administrator (polkit) prompt to register the Helper service and nftables kill switch. To
+  uninstall cleanly, also removing the repository configuration:
+
+  ```bash
+  sudo apt purge myntra-concord
   ```
 
 - **iOS:** there is no download, because the App Store lists VPN apps only from organizations. To use Myntra on an
@@ -333,7 +355,7 @@ how to build the iOS app and sign it with your own Apple developer account.
 - In China direct mode, mainland-China destinations see your real IP by design. Use Global mode when that matters.
 - Without strict mode, disconnecting, quitting, or starting Myntra without auto-connect lets traffic out directly until
   the next restart, with no administrator prompt. A program that can click Myntra's own buttons can do the same.
-- Strict mode, on Windows installs, macOS, and Linux (Fedora, Myntra Concord), closes that. While it is on, nothing goes out until Myntra connects, not
+- Strict mode, on Windows installs, macOS, and Linux (Myntra Concord), closes that. While it is on, nothing goes out until Myntra connects, not
   the core's own connections either, so subscriptions, updates and speed tests wait for a connection. Letting traffic
   out directly asks for an administrator and lasts until Myntra connects or starts again, or the computer restarts.
   Turning strict mode on asks for nobody, so a program can turn it on and leave the machine offline. The Windows
@@ -343,24 +365,29 @@ how to build the iOS app and sign it with your own Apple developer account.
   over UPnP or NAT-PMP. Strict mode keeps the LAN allowlist to the networks it was turned on with.
 - Connections accepted from outside, and their replies, are not blocked. Health checks of a group's `DIRECT` members,
   and geodata downloads the core makes before the tunnel is up, go out directly.
-- **Linux (Fedora) packaging scope:** Linux support currently ships **Myntra Concord** as a GPG-signed `x86_64` `.rpm`
-  only (`Myntra-Concord-<version>-linux-amd64.rpm`, signing fingerprint `E229C704ABB90E2264DB55830AA57416EDF040CF`);
-  `.deb`, AppImage, and `arm64` packages are not yet provided. AppImage is excluded because its FUSE mount sets
+- **Linux packaging scope:** Linux support currently ships **Myntra Concord** for `x86_64` only: a GPG-signed `.rpm`
+  for Fedora (`Myntra-Concord-<version>-linux-amd64.rpm`, signing fingerprint `E229C704ABB90E2264DB55830AA57416EDF040CF`)
+  and a `.deb` for Debian 13 and Ubuntu 26.04 only (`Myntra-Concord-<version>-linux-amd64.deb`); AppImage and `arm64`
+  packages are not provided. AppImage is excluded because its FUSE mount sets
   `nosuid` and lives in a user-writable archive, so it cannot safely install or run the privileged Helper.
 - **Linux firewall reload window:** operations that flush or replace the kernel's nftables ruleset
   (`firewall-cmd --reload`, `systemctl restart nftables`, or `nft flush ruleset`) temporarily clear Myntra's
   `inet myntra_killswitch` table. The Helper monitors for table removal and automatically re-applies the rules, but a
   brief race window exists between the flush and re-application during which packets could leave directly if the tunnel
   is down. Any process with root privileges can also alter or delete the nftables table.
-- **GNOME without AppIndicator:** on Fedora Workstation (GNOME) without an AppIndicator/StatusNotifier shell extension,
-  the system tray icon is not visible. Closing the window hides it to the background; re-launch **Myntra Concord** from
-  the application launcher (or run `myntra-concord`) to bring the window back.
+- **GNOME without AppIndicator:** on GNOME desktops without an AppIndicator/StatusNotifier shell extension, such as Fedora
+  Workstation and Debian 13 (Ubuntu ships one), the system tray icon is not visible. Closing the window hides it to the
+  background; re-launch **Myntra Concord** from the application launcher (or run `myntra-concord`) to bring the window
+  back.
 - **Linux updates:** RPM installs with the privileged Helper active support in-app updates and rollbacks: the Helper
   verifies both `SHA256SUMS`/`.sig` and the pinned RPM GPG signature (`E229C704ABB90E2264DB55830AA57416EDF040CF`) before
   applying the local `.rpm` through `dnf` (working even while the kill switch is active). Updates are also published to
   the signed GitHub Pages `dnf` repository configured by `/etc/yum.repos.d/myntra-concord.repo` (`rpm/stable/` and
-  `rpm/pre/`). Without an active RPM Helper, the updater falls back to opening the release download page.
-- **Linux uninstall and manual deletion:** removing the package with `sudo dnf remove myntra-concord` lifts the kill
+  `rpm/pre/`). For `.deb` installs, the Helper verifies `SHA256SUMS`/`.sig` and the package's name, architecture and
+  version, then installs the local `.deb` with `apt-get` (also while the kill switch is active, waiting while Ubuntu's
+  unattended upgrades hold the package lock); `apt upgrade` updates from `deb/stable/` and `deb/pre/` as well. Without an
+  active Helper, the updater falls back to opening the release download page.
+- **Linux uninstall and manual deletion:** removing the package with `sudo dnf remove myntra-concord` or `sudo apt purge myntra-concord` lifts the kill
   switch, removes the `myntra-concord-helper.service` and `myntra-concord-bootguard.service` units, deletes the
   `inet myntra_killswitch` table, and reverts `resolvectl` DNS on `myntra0`. If files are deleted manually while strict
   mode is on, use the Linux emergency repair command in the [FAQ](#my-computer-is-offline-after-removing-myntra) to
