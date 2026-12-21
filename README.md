@@ -264,15 +264,22 @@ carries a `SHA256SUMS` file and its signature.
   cannot turn on the kill switch.
 - **Windows:** the installer has no Microsoft code signature, so Windows may say "Windows protected your PC". Click
   **More info**, then **Run anyway**.
-- **Linux (Fedora, Myntra Concord):** install the `.rpm` with `dnf` (the package is currently unsigned; verify it
-  against `Myntra-Concord-<version>-SHA256SUMS` and `SHA256SUMS.sig` before installing):
+- **Linux (Fedora, Myntra Concord):** release `.rpm` packages and `dnf` repository metadata are GPG-signed with the
+  **Myntra Concord rpm signing** key (fingerprint `E229C704ABB90E2264DB55830AA57416EDF040CF`, public key in
+  [`linux/packaging/rpm/myntra-concord-rpm.asc`](linux/packaging/rpm/myntra-concord-rpm.asc) and published at
+  `https://link2theworld.github.io/Myntra/rpm/myntra-concord-rpm.asc`), and covered by
+  `Myntra-Concord-<version>-SHA256SUMS` and `SHA256SUMS.sig`. Import the key and install the `.rpm` with `dnf`:
 
   ```bash
+  sudo rpm --import https://link2theworld.github.io/Myntra/rpm/myntra-concord-rpm.asc
   sudo dnf install ./Myntra-Concord-<version>-linux-amd64.rpm
   ```
 
-  On first launch, approve the administrator (polkit) prompt to register the Helper service and nftables kill switch.
-  To uninstall cleanly (removing the systemd units, `inet myntra_killswitch` table, and `resolvectl` DNS rules):
+  Installing the package configures `/etc/yum.repos.d/myntra-concord.repo` (`rpm/stable/` and `rpm/pre/` on GitHub
+  Pages, with `gpgcheck=1` and `repo_gpgcheck=1`), so future updates arrive via `sudo dnf upgrade`, GNOME Software, or
+  Myntra Concord's Helper-assisted in-app updater. On first launch, approve the administrator (polkit) prompt to
+  register the Helper service and nftables kill switch. To uninstall cleanly (removing the systemd units,
+  `inet myntra_killswitch` table, and `resolvectl` DNS rules):
 
   ```bash
   sudo dnf remove myntra-concord
@@ -326,7 +333,7 @@ how to build the iOS app and sign it with your own Apple developer account.
 - In China direct mode, mainland-China destinations see your real IP by design. Use Global mode when that matters.
 - Without strict mode, disconnecting, quitting, or starting Myntra without auto-connect lets traffic out directly until
   the next restart, with no administrator prompt. A program that can click Myntra's own buttons can do the same.
-- Strict mode, on Windows installs and macOS, closes that. While it is on, nothing goes out until Myntra connects, not
+- Strict mode, on Windows installs, macOS, and Linux (Fedora, Myntra Concord), closes that. While it is on, nothing goes out until Myntra connects, not
   the core's own connections either, so subscriptions, updates and speed tests wait for a connection. Letting traffic
   out directly asks for an administrator and lasts until Myntra connects or starts again, or the computer restarts.
   Turning strict mode on asks for nobody, so a program can turn it on and leave the machine offline. The Windows
@@ -336,11 +343,10 @@ how to build the iOS app and sign it with your own Apple developer account.
   over UPnP or NAT-PMP. Strict mode keeps the LAN allowlist to the networks it was turned on with.
 - Connections accepted from outside, and their replies, are not blocked. Health checks of a group's `DIRECT` members,
   and geodata downloads the core makes before the tunnel is up, go out directly.
-- **Linux (Fedora) packaging scope:** Linux support currently ships **Myntra Concord** as an `x86_64` `.rpm` only
-  (`Myntra-Concord-<version>-linux-amd64.rpm`); `.deb`, AppImage, and `arm64` packages are not yet provided, and the
-  RPM does not yet carry a GPG signature (verify against `SHA256SUMS` and `SHA256SUMS.sig`). AppImage is excluded
-  because its FUSE mount sets `nosuid` and lives in a user-writable archive, so it cannot safely install or run the
-  privileged Helper.
+- **Linux (Fedora) packaging scope:** Linux support currently ships **Myntra Concord** as a GPG-signed `x86_64` `.rpm`
+  only (`Myntra-Concord-<version>-linux-amd64.rpm`, signing fingerprint `E229C704ABB90E2264DB55830AA57416EDF040CF`);
+  `.deb`, AppImage, and `arm64` packages are not yet provided. AppImage is excluded because its FUSE mount sets
+  `nosuid` and lives in a user-writable archive, so it cannot safely install or run the privileged Helper.
 - **Linux firewall reload window:** operations that flush or replace the kernel's nftables ruleset
   (`firewall-cmd --reload`, `systemctl restart nftables`, or `nft flush ruleset`) temporarily clear Myntra's
   `inet myntra_killswitch` table. The Helper monitors for table removal and automatically re-applies the rules, but a
@@ -349,9 +355,11 @@ how to build the iOS app and sign it with your own Apple developer account.
 - **GNOME without AppIndicator:** on Fedora Workstation (GNOME) without an AppIndicator/StatusNotifier shell extension,
   the system tray icon is not visible. Closing the window hides it to the background; re-launch **Myntra Concord** from
   the application launcher (or run `myntra-concord`) to bring the window back.
-- **Linux in-app update (v1):** in-app update checks for new Concord releases and opens the download page in your
-  browser rather than installing the `.rpm` automatically. Upgrade manually with
-  `sudo dnf upgrade ./Myntra-Concord-<version>-linux-amd64.rpm`.
+- **Linux updates:** RPM installs with the privileged Helper active support in-app updates and rollbacks: the Helper
+  verifies both `SHA256SUMS`/`.sig` and the pinned RPM GPG signature (`E229C704ABB90E2264DB55830AA57416EDF040CF`) before
+  applying the local `.rpm` through `dnf` (working even while the kill switch is active). Updates are also published to
+  the signed GitHub Pages `dnf` repository configured by `/etc/yum.repos.d/myntra-concord.repo` (`rpm/stable/` and
+  `rpm/pre/`). Without an active RPM Helper, the updater falls back to opening the release download page.
 - **Linux uninstall and manual deletion:** removing the package with `sudo dnf remove myntra-concord` lifts the kill
   switch, removes the `myntra-concord-helper.service` and `myntra-concord-bootguard.service` units, deletes the
   `inet myntra_killswitch` table, and reverts `resolvectl` DNS on `myntra0`. If files are deleted manually while strict
