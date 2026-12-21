@@ -30,6 +30,7 @@ pub(super) fn render_pf_rules(
     tun_interface: Option<&str>,
     lan: &[IpNet],
     allow_root: bool,
+    ssh: &[u16],
 ) -> String {
     // With state, pf passes a TCP connection by its first packet alone, which
     // would cut every older one, the Core's own link to the app among them.
@@ -37,6 +38,7 @@ pub(super) fn render_pf_rules(
     if let Some(tun) = tun_interface.filter(|name| valid_tun(name)) {
         writeln!(rules, "pass out quick on {tun} all").unwrap();
     }
+    rules.push_str(&ssh_rules(lan, ssh));
     if allow_root {
         rules.push_str("pass out quick proto { tcp udp } user root\n");
     }
@@ -67,8 +69,39 @@ fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-fn opened_rules() -> String {
-    format!("pass out all no state label \"{OPENED_LABEL}\"\n")
+/// SSH would show the server this Mac's own address, so in strict mode it keeps
+/// to the tunnel and the allowed LAN even where the rules after it let root, or
+/// everything, out.
+fn ssh_rules(lan: &[IpNet], ports: &[u16]) -> String {
+    if ports.is_empty() {
+        return String::new();
+    }
+    let ports = ports
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut rules = String::new();
+    for prefix in lan {
+        writeln!(
+            rules,
+            "pass out quick proto tcp to {prefix} port {{ {ports} }}"
+        )
+        .unwrap();
+    }
+    writeln!(
+        rules,
+        "block return out quick proto tcp to any port {{ {ports} }}"
+    )
+    .unwrap();
+    rules
+}
+
+fn opened_rules(lan: &[IpNet], ssh: &[u16]) -> String {
+    format!(
+        "{}pass out all no state label \"{OPENED_LABEL}\"\n",
+        ssh_rules(lan, ssh)
+    )
 }
 
 /// The Core whose edition last set the block, from either edition's boot script.
@@ -88,9 +121,10 @@ fn other_edition(core: &Path) -> bool {
 }
 
 fn blocks(rules: &str) -> bool {
-    rules
-        .lines()
-        .any(|line| line.starts_with("block return out quick"))
+    rules.lines().any(|line| {
+        line.split_whitespace()
+            .eq(["block", "return", "out", "quick", "all"])
+    })
 }
 
 pub(super) fn render_boot_daemon_plist(
@@ -176,6 +210,7 @@ mod platform {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     const ALLOWANCE: &str = "/Library/Application Support/Myntra/allow-direct";
+    const SSH_PORTS: &str = "/Library/Application Support/Myntra/ssh-ports";
     const RUNTIME_DIR: &str = "/private/var/run";
     const DAEMON_GID: u32 = 1;
     static FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -371,7 +406,11 @@ mod platform {
                     "the boot guard requires an absolute UTF-8 Core path",
                 )
             })?;
-        write_root(BOOT_RULES, render_pf_rules(None, lan, allow_root), 0o644)?;
+        write_root(
+            BOOT_RULES,
+            render_pf_rules(None, lan, allow_root, &[]),
+            0o644,
+        )?;
         write_root(
             BOOT_DAEMON,
             render_boot_daemon_plist(core, BOOT_RULES, STRICT),
@@ -398,6 +437,30 @@ mod platform {
         read_root(STRICT)?
             .map(|file| local_lan(file.split_whitespace().map(str::to_owned).collect()))
             .transpose()
+    }
+
+    /// An opened block has no run to name the ports, so the last run's are kept.
+    fn remember_ssh_ports(ports: &[u16]) -> io::Result<()> {
+        let content = ports
+            .iter()
+            .map(|port| format!("{port}\n"))
+            .collect::<String>();
+        if read_root(SSH_PORTS)?.as_deref() == Some(content.as_str()) {
+            return Ok(());
+        }
+        write_root(SSH_PORTS, content, 0o644)
+    }
+
+    fn stored_ssh_ports() -> io::Result<Vec<u16>> {
+        Ok(match read_root(SSH_PORTS)? {
+            Some(content) => crate::killswitch::guarded_ssh_ports(
+                &content
+                    .split_whitespace()
+                    .filter_map(|port| port.parse().ok())
+                    .collect::<Vec<_>>(),
+            ),
+            None => crate::killswitch::DEFAULT_SSH_PORTS.to_vec(),
+        })
     }
 
     fn write_strict(lan: &[IpNet]) -> io::Result<()> {
@@ -447,6 +510,7 @@ mod platform {
         lan: Vec<IpNet>,
         strict: bool,
         core: &Path,
+        ssh: &[u16],
     ) -> io::Result<GuardStatus> {
         if !tun_up(interface) {
             return Err(io::Error::new(
@@ -455,7 +519,9 @@ mod platform {
             ));
         }
         let strict_before = strict_lan()?.is_some();
-        apply(&render_pf_rules(Some(interface), &lan, true))?;
+        remember_ssh_ports(ssh)?;
+        let guarded: &[u16] = if strict || strict_before { ssh } else { &[] };
+        apply(&render_pf_rules(Some(interface), &lan, true, guarded))?;
         install_boot(core, &lan, !strict && !strict_before)?;
         if strict && !strict_before {
             write_strict(&lan)?;
@@ -471,7 +537,7 @@ mod platform {
             Some(lan) => lan,
             None => boot_lan()?,
         };
-        apply(&render_pf_rules(None, &lan, false))?;
+        apply(&render_pf_rules(None, &lan, false, &[]))?;
         install_boot(core, &lan, false)?;
         status()
     }
@@ -487,7 +553,11 @@ mod platform {
     }
 
     pub(in crate::killswitch) fn open_strict() -> io::Result<GuardStatus> {
-        pfctl(&opened_rules(), &["-a", ANCHOR, "-f", "-"])?;
+        let lan = strict_lan()?.unwrap_or_default();
+        pfctl(
+            &opened_rules(&lan, &stored_ssh_ports()?),
+            &["-a", ANCHOR, "-f", "-"],
+        )?;
         status()
     }
 
@@ -520,6 +590,7 @@ mod platform {
         }
         remove_root(BOOT_DAEMON)?;
         remove_root(BOOT_RULES)?;
+        remove_root(SSH_PORTS)?;
         status()
     }
 
@@ -569,7 +640,12 @@ mod platform {
         }
         let rules = current_rules()?;
         let interface = active_tun(&rules);
-        apply(&render_pf_rules(interface, &lan, interface.is_some()))?;
+        apply(&render_pf_rules(
+            interface,
+            &lan,
+            interface.is_some(),
+            &stored_ssh_ports()?,
+        ))?;
         install_boot(core, &lan, false)?;
         write_strict(&lan)?;
         status()
@@ -588,7 +664,11 @@ mod platform {
             strict.clone().unwrap_or_default()
         };
         let interface = active_tun(&rules);
-        apply(&render_pf_rules(interface, &lan, interface.is_some()))?;
+        let ssh = match strict {
+            Some(_) => stored_ssh_ports()?,
+            None => Vec::new(),
+        };
+        apply(&render_pf_rules(interface, &lan, interface.is_some(), &ssh))?;
         install_boot(core, &lan, interface.is_some() && strict.is_none())?;
         status()
     }
@@ -613,7 +693,7 @@ mod tests {
 
     #[test]
     fn running_rules_match_the_macos_exceptions_in_order() {
-        let rules = render_pf_rules(Some("utun7"), &[], true);
+        let rules = render_pf_rules(Some("utun7"), &[], true, &[]);
         assert_eq!(
             rules,
             concat!(
@@ -639,7 +719,7 @@ mod tests {
             "192.168.3.0/24".parse().unwrap(),
             "fd00::1/128".parse().unwrap(),
         ];
-        let rules = render_pf_rules(None, &lan, false);
+        let rules = render_pf_rules(None, &lan, false, &[]);
         assert!(!rules.contains("user root"));
         assert!(!rules.contains("on utun"));
         assert!(rules.ends_with(concat!(
@@ -652,12 +732,12 @@ mod tests {
 
     #[test]
     fn non_strict_boot_rules_keep_root_but_not_a_tun_or_unrequested_lan() {
-        let rules = render_pf_rules(None, &[], true);
+        let rules = render_pf_rules(None, &[], true, &[]);
         assert!(rules.contains("user root"));
         assert!(!rules.contains("pass out quick on "));
         assert!(!rules.contains("pass out quick to "));
         assert_eq!(
-            render_pf_rules(Some("utun1\npass out quick all"), &[], true),
+            render_pf_rules(Some("utun1\npass out quick all"), &[], true, &[]),
             rules
         );
     }
@@ -698,10 +778,43 @@ mod tests {
 
     #[test]
     fn an_opened_strict_block_lets_traffic_out_and_says_so() {
-        let opened = opened_rules();
+        let opened = opened_rules(&[], &[]);
         assert_eq!(opened, "pass out all no state label \"myntra-opened\"\n");
         assert!(!blocks(&opened));
-        assert!(blocks(&render_pf_rules(None, &[], false)));
+        assert!(blocks(&render_pf_rules(None, &[], false, &[])));
+    }
+
+    #[test]
+    fn strict_ssh_keeps_to_the_tunnel_and_the_lan_before_root_is_let_out() {
+        let lan = ["192.168.3.0/24".parse().unwrap()];
+        let rules = render_pf_rules(Some("utun7"), &lan, true, &[22, 7608]);
+        assert!(rules.starts_with(concat!(
+            "pass quick on lo0 all no state\n",
+            "pass out quick on utun7 all\n",
+            "pass out quick proto tcp to 192.168.3.0/24 port { 22 7608 }\n",
+            "block return out quick proto tcp to any port { 22 7608 }\n",
+            "pass out quick proto { tcp udp } user root\n",
+        )));
+        assert!(!render_pf_rules(Some("utun7"), &lan, true, &[]).contains("port { "));
+    }
+
+    #[test]
+    fn an_opened_strict_block_still_holds_ssh() {
+        let lan = ["192.168.3.0/24".parse().unwrap()];
+        let opened = opened_rules(&lan, &[22]);
+        assert_eq!(
+            opened,
+            concat!(
+                "pass out quick proto tcp to 192.168.3.0/24 port { 22 }\n",
+                "block return out quick proto tcp to any port { 22 }\n",
+                "pass out all no state label \"myntra-opened\"\n",
+            )
+        );
+        assert!(!blocks(&opened));
+        assert!(!blocks(
+            "block return out quick proto tcp from any to any port = 22\n"
+        ));
+        assert!(blocks("block return out quick all\n"));
     }
 
     #[test]

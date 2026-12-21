@@ -25,7 +25,27 @@ class CoreAction extends _$CoreAction {
       ref.read(coreCapabilitiesStateProvider.notifier).value = capabilities;
     }
     await syncLanAllowList();
+    await syncSshPorts();
     await syncProtectionPaused();
+  }
+
+  Future<void> syncSshPorts() async {
+    if (!system.isDesktop || !_core.guardsTraffic) return;
+    final ports = sshPortsOf(
+      panelPorts: [
+        for (final server in await preferences.getPanelServers())
+          server.sshPort,
+      ],
+      sshConfig: await readSshConfig(),
+    );
+    try {
+      await _core.setSshPorts(ports);
+    } catch (error) {
+      commonPrint.log(
+        'setSshPorts failed: ${compactError(error)}',
+        logLevel: coreFailureLogLevel(error),
+      );
+    }
   }
 
   Future<void> syncLanAllowList() async {

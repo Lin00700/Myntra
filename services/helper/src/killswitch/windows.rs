@@ -572,6 +572,7 @@ pub fn engage(
     lan: Vec<IpNet>,
     strict: bool,
     core: &Path,
+    _ssh: &[u16],
 ) -> io::Result<GuardStatus> {
     let mode = Mode::Engage(tun_luid(interface)?);
     let allowed = strict_lan()?;

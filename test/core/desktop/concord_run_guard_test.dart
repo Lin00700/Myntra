@@ -40,6 +40,19 @@ void main() {
     expect(published, [GuardState.protected, GuardState.off]);
   });
 
+  test('a run holds SSH on every port but those its nodes listen on', () async {
+    await guard.engage('utun64');
+    expect(helper.sshPorts, [22]);
+    guard.nodePorts = {443, 7608};
+    await guard.setSshPorts([22, 2222, 7608]);
+    expect(helper.sshPorts, [22, 2222]);
+
+    final requests = [...helper.requests];
+    await guard.open();
+    await guard.setSshPorts([22]);
+    expect(helper.requests, [...requests, 'pause']);
+  });
+
   test('a failed run stays blocked until it is stopped', () async {
     await guard.hold();
     expect(helper.requests, isEmpty);

@@ -15,6 +15,7 @@ import 'package:fl_clash/common/panel_backup.dart';
 import 'package:fl_clash/common/panel_ssh.dart';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:fl_clash/common/release_version.dart';
+import 'package:fl_clash/common/ssh_ports.dart';
 import 'package:fl_clash/common/wsl.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/core/desktop/concord_links.dart';
