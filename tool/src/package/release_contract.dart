@@ -71,27 +71,20 @@ List<String> updaterAssetNames(String version) {
   ];
 }
 
+/// Intel macOS, Windows ARM64 and Linux stay on concord-v3.5.0, so a Concord
+/// release ships only Windows x64 and Apple silicon.
 List<String> concordReleaseAssets(String version) => [
-  for (final arch in [ReleaseArch.amd64, ReleaseArch.arm64])
-    for (final (os, form, extension) in [
-      (ReleaseOs.windows, ReleaseForm.setup, 'exe'),
-      (ReleaseOs.windows, ReleaseForm.portable, 'zip'),
-      (ReleaseOs.macos, null, 'dmg'),
-    ])
-      releaseAssetName(
-        line: ReleaseLine.concord,
-        version: version,
-        os: os,
-        arch: arch,
-        form: form,
-        extension: extension,
-      ),
-  for (final extension in ['rpm', 'deb'])
+  for (final (os, arch, form, extension) in [
+    (ReleaseOs.windows, ReleaseArch.amd64, ReleaseForm.setup, 'exe'),
+    (ReleaseOs.windows, ReleaseArch.amd64, ReleaseForm.portable, 'zip'),
+    (ReleaseOs.macos, ReleaseArch.arm64, null, 'dmg'),
+  ])
     releaseAssetName(
       line: ReleaseLine.concord,
       version: version,
-      os: ReleaseOs.linux,
-      arch: ReleaseArch.amd64,
+      os: os,
+      arch: arch,
+      form: form,
       extension: extension,
     ),
 ];

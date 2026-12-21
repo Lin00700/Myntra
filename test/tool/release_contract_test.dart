@@ -86,9 +86,8 @@ void main() {
       addTearDown(() => directory.delete(recursive: true));
       final entries = <ManifestEntry>[];
       final targets = [
-        for (final arch in [ReleaseArch.amd64, ReleaseArch.arm64])
-          for (final os in [ReleaseOs.windows, ReleaseOs.macos]) (os, arch),
-        (ReleaseOs.linux, ReleaseArch.amd64),
+        (ReleaseOs.windows, ReleaseArch.amd64),
+        (ReleaseOs.macos, ReleaseArch.arm64),
       ];
       for (final (os, arch) in targets) {
         final context = PackageContext(
@@ -128,13 +127,6 @@ void main() {
       }
       expect(
         entries.map((entry) => entry.name),
-        containsAll([
-          'Myntra-Concord-$_version-linux-amd64.rpm',
-          'Myntra-Concord-$_version-linux-amd64.deb',
-        ]),
-      );
-      expect(
-        entries.map((entry) => entry.name),
         unorderedEquals(concordReleaseAssets(_version)),
       );
       expect(
@@ -156,27 +148,22 @@ void main() {
         publicKey: key.publicKey,
       );
       expect(await check(), isEmpty);
-      final rpm = File(
-        p.join(directory.path, 'Myntra-Concord-$_version-linux-amd64.rpm'),
+      final dmg = File(
+        p.join(directory.path, 'Myntra-Concord-$_version-macos-arm64.dmg'),
       );
-      final rpmContent = rpm.readAsBytesSync();
-      rpm.deleteSync();
-      expect(
-        await check(),
-        contains(
-          'Concord release looks for Myntra-Concord-$_version-linux-amd64.rpm, which is missing',
-        ),
-      );
-      rpm.writeAsBytesSync(rpmContent);
-      final deb = File(
-        p.join(directory.path, 'Myntra-Concord-$_version-linux-amd64.deb'),
-      );
-      final debContent = deb.readAsBytesSync();
-      deb.deleteSync();
+      final dmgContent = dmg.readAsBytesSync();
+      dmg.deleteSync();
       expect(await check(), [
-        'Concord release looks for Myntra-Concord-$_version-linux-amd64.deb, which is missing',
+        'Concord release looks for Myntra-Concord-$_version-macos-arm64.dmg, which is missing',
       ]);
-      deb.writeAsBytesSync(debContent);
+      dmg.writeAsBytesSync(dmgContent);
+      final frozen = File(
+        p.join(directory.path, 'Myntra-Concord-$_version-linux-amd64.deb'),
+      )..writeAsStringSync('deb');
+      expect(await check(), [
+        'unexpected Concord release file Myntra-Concord-$_version-linux-amd64.deb',
+      ]);
+      frozen.deleteSync();
       expect(await check(), isEmpty);
       final zip = entries.firstWhere((entry) => entry.name.endsWith('.zip'));
       File(p.join(directory.path, zip.name)).writeAsBytesSync(
@@ -197,14 +184,12 @@ void main() {
     },
   );
 
-  test('a Concord release ships the Linux rpm and deb for amd64 only', () {
-    expect(
-      concordReleaseAssets(_version).where((name) => name.contains('-linux-')),
-      [
-        'Myntra-Concord-$_version-linux-amd64.rpm',
-        'Myntra-Concord-$_version-linux-amd64.deb',
-      ],
-    );
+  test('a Concord release ships only Windows x64 and Apple silicon', () {
+    expect(concordReleaseAssets(_version), [
+      'Myntra-Concord-$_version-windows-amd64-setup.exe',
+      'Myntra-Concord-$_version-windows-amd64-portable.zip',
+      'Myntra-Concord-$_version-macos-arm64.dmg',
+    ]);
   });
 
   test('reads the names the site asks for from its script', () {

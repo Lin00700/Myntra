@@ -126,7 +126,11 @@ nothing has to be flipped back before a normal run. See the safe mode section of
 builds only as a safe-mode Debug build or, on Windows and macOS, as a release; safe mode leaves the Helper, the TUN
 and the kill switch off. See Concord's Kill Switch in `architecture.md` for the rest.
 
-`.github/workflows/concord.yaml` runs `tool/concord_smoke_test.dart` against the live core on all three systems,
+A Concord release ships only Windows x64 and Apple silicon (`concordReleaseAssets`). Intel macOS, Windows ARM64 and
+Linux stay on `concord-v3.5.0`: its release and CI workflows hold their jobs, and their code is kept but no longer built
+or tested. Bring one back only when the maintainer asks.
+
+`.github/workflows/concord.yaml` runs `tool/concord_smoke_test.dart` against the live core on macOS and Windows,
 builds the Windows installer, updates with it and removes it, and runs `tool/e2e/main_concord.dart` on macOS and
 Windows. That entry point takes the machine's routes, kills the Core and the Helper and blocks every other way out
 while it keeps asking from outside the proxy, so it starts only on a GitHub-hosted runner, or on a Windows Compute

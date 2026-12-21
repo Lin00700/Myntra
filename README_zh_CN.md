@@ -218,10 +218,18 @@ Myntra 只为个人在自己的电脑上保护隐私而做。以下用途一律�
 
 | 平台 | 文件 |
 | --- | --- |
-| Windows 10 及以上，x64 或 ARM64 | `Myntra-<版本>-windows-<架构>-setup.exe`，或 `-portable.zip` 便携版 |
-| macOS 12 及以上，Apple 芯片或 Intel | `Myntra-<版本>-macos-arm64.dmg` 或 `-macos-amd64.dmg` |
-| Linux（Fedora，x86_64，Myntra Concord） | `Myntra-Concord-<版本>-linux-amd64.rpm` |
-| Linux（Debian 13 或 Ubuntu 26.04，x86_64，Myntra Concord） | `Myntra-Concord-<版本>-linux-amd64.deb` |
+| Windows 10 及以上，x64 | `Myntra-<版本>-windows-amd64-setup.exe`，或 `-portable.zip` 便携版 |
+| macOS 12 及以上，Apple 芯片 | `Myntra-<版本>-macos-arm64.dmg` |
+
+下面这些平台停在 Myntra Concord 3.5.0，之后的版本不再提供，请到 [3.5.0 的发布页](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0) 下载。
+它们的应用内更新和 Linux 软件源也停在 3.5.0。
+
+| 平台 | 文件 |
+| --- | --- |
+| Windows 10 及以上，ARM64 | `Myntra-Concord-3.5.0-windows-arm64-setup.exe`，或 `-portable.zip` 便携版 |
+| macOS 12 及以上，Intel | `Myntra-Concord-3.5.0-macos-amd64.dmg` |
+| Linux（Fedora，x86_64） | `Myntra-Concord-3.5.0-linux-amd64.rpm` |
+| Linux（Debian 13 或 Ubuntu 26.04，x86_64） | `Myntra-Concord-3.5.0-linux-amd64.deb` |
 
 Windows 优先用安装包，便携版少了哪些保护见[局限](#局限)。每个版本都附带 `SHA256SUMS` 文件和它的签名。
 
