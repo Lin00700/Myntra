@@ -6,7 +6,7 @@
 
 ***万流归途。***
 
-**防 IP 泄露的电脑代理软件（NaiveProxy 客户端，支持 Windows、macOS 和 Linux：Fedora、Debian 13、Ubuntu 26.04 / Myntra Concord）。** 强制全局隧道与操作系统级防火墙断网保护——连接期间，所有流量要么走隧道，要么不出去，不守规矩的程序和 AI 助手都没法绕开它暴露你的真实 IP。它管不到的情况见[局限](#局限)。
+**防 IP 泄露的电脑代理软件（NaiveProxy 客户端，支持 Windows 和 macOS；Linux 版支持 Fedora、Debian 13、Ubuntu 26.04，停在 Myntra Concord 3.5.0）。** 强制全局隧道与操作系统级防火墙断网保护——连接期间，所有流量要么走隧道，要么不出去，不守规矩的程序和 AI 助手都没法绕开它暴露你的真实 IP。它管不到的情况见[局限](#局限)。
 
 **禁止在中国大陆使用，禁止用于任何黑灰产。** 详见[禁止用途](#禁止用途)。
 
@@ -323,7 +323,7 @@ iOS 版，并用自己的 Apple 开发者账号签名。
   只能留在打开严格模式时的范围之内。
 - 从外面连进来并被接受的连接及其回包不拦。策略组里 `DIRECT` 成员的健康检查，以及隧道建立前核心下载 geodata，
   都会直接连出。
-- **Linux 安装包范围：** Linux 目前只提供 **Myntra Concord** 的 `x86_64` 包：给 Fedora 的 GPG 签名 `.rpm`
+- **Linux 安装包范围：** Linux 停在 **Myntra Concord** 3.5.0，之后不再出新版本。只有 `x86_64` 包：给 Fedora 的 GPG 签名 `.rpm`
   （`Myntra-Concord-<版本>-linux-amd64.rpm`，签名指纹 `E229C704ABB90E2264DB55830AA57416EDF040CF`），和给 Debian 13、
   Ubuntu 26.04 的 `.deb`（`Myntra-Concord-<版本>-linux-amd64.deb`，只支持这两个版本），不提供 AppImage 或 `arm64` 包。排除 AppImage 是因为其 FUSE 挂载带 `nosuid` 且位于用户可写文件内，无法安全安装或运行特权 Helper。
 - **Linux 防火墙重载恢复窗口：** 会清空或替换内核 nftables 规则集的操作（如 `firewall-cmd --reload`、
@@ -339,6 +339,7 @@ iOS 版，并用自己的 Apple 开发者账号签名。
   `rpm/pre/`）用 `dnf upgrade` 或 GNOME 软件中心升级。通过 `.deb` 安装时，Helper 先校验 `SHA256SUMS`/`.sig`，再核对包名、
   架构和版本，然后调用 `apt-get` 安装本地 `.deb`（断网保护生效期间同样可用；Ubuntu 的自动更新占着软件包锁时会等它
   结束）；也可以用 `apt upgrade` 从 `deb/stable/`、`deb/pre/` 升级。Helper 不可用时，应用内更新会回退为打开 GitHub 发布下载页。
+  Linux 停在 3.5.0 期间，这几种方式都没有更新的版本可装，等 Linux 恢复出新版后才会用上。
 - **Linux 卸载与手动删文件恢复：** 用 `sudo dnf remove myntra-concord` 或 `sudo apt purge myntra-concord` 正常卸载会自动撤掉断网保护、删除
   `myntra-concord-helper.service` 与 `myntra-concord-bootguard.service`、`inet myntra_killswitch` 表并还原 `myntra0`
   上的 `resolvectl` DNS。如果开着严格模式却手动删掉了文件，请按[常见问题](#删了-myntra-之后电脑上不了网怎么办)里的 Linux

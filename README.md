@@ -6,7 +6,7 @@
 
 ***Every packet through the veil, or none at all.***
 
-**A leak-proof NaiveProxy desktop client for Windows, macOS, and Linux: Fedora, Debian 13 and Ubuntu 26.04 (Myntra Concord).** While connected, forced TUN strict routing and an OS-level WFP/pf/nftables firewall kill switch ensure every connection leaves through the tunnel or not at all—so neither a misbehaving app nor an AI agent can expose your real IP. [Limitations](#limitations) lists what it does not cover.
+**A leak-proof NaiveProxy desktop client for Windows and macOS, with a Linux build for Fedora, Debian 13 and Ubuntu 26.04 kept on Myntra Concord 3.5.0.** While connected, forced TUN strict routing and an OS-level WFP/pf/nftables firewall kill switch ensure every connection leaves through the tunnel or not at all—so neither a misbehaving app nor an AI agent can expose your real IP. [Limitations](#limitations) lists what it does not cover.
 
 **Use in mainland China and any fraud or abuse are prohibited.** See [Prohibited use](#prohibited-use).
 
@@ -373,7 +373,7 @@ how to build the iOS app and sign it with your own Apple developer account.
   over UPnP or NAT-PMP. Strict mode keeps the LAN allowlist to the networks it was turned on with.
 - Connections accepted from outside, and their replies, are not blocked. Health checks of a group's `DIRECT` members,
   and geodata downloads the core makes before the tunnel is up, go out directly.
-- **Linux packaging scope:** Linux support currently ships **Myntra Concord** for `x86_64` only: a GPG-signed `.rpm`
+- **Linux packaging scope:** Linux stays on **Myntra Concord** 3.5.0 and gets no later releases. It ships for `x86_64` only: a GPG-signed `.rpm`
   for Fedora (`Myntra-Concord-<version>-linux-amd64.rpm`, signing fingerprint `E229C704ABB90E2264DB55830AA57416EDF040CF`)
   and a `.deb` for Debian 13 and Ubuntu 26.04 only (`Myntra-Concord-<version>-linux-amd64.deb`); AppImage and `arm64`
   packages are not provided. AppImage is excluded because its FUSE mount sets
@@ -394,7 +394,8 @@ how to build the iOS app and sign it with your own Apple developer account.
   `rpm/pre/`). For `.deb` installs, the Helper verifies `SHA256SUMS`/`.sig` and the package's name, architecture and
   version, then installs the local `.deb` with `apt-get` (also while the kill switch is active, waiting while Ubuntu's
   unattended upgrades hold the package lock); `apt upgrade` updates from `deb/stable/` and `deb/pre/` as well. Without an
-  active Helper, the updater falls back to opening the release download page.
+  active Helper, the updater falls back to opening the release download page. With Linux kept on 3.5.0, none of these
+  paths has a newer version to install until Linux releases resume.
 - **Linux uninstall and manual deletion:** removing the package with `sudo dnf remove myntra-concord` or `sudo apt purge myntra-concord` lifts the kill
   switch, removes the `myntra-concord-helper.service` and `myntra-concord-bootguard.service` units, deletes the
   `inet myntra_killswitch` table, and reverts `resolvectl` DNS on `myntra0`. If files are deleted manually while strict
