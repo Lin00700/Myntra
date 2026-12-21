@@ -313,10 +313,16 @@ fn adopt_core_owner(command: &mut Command) -> Result<(), Error> {
     use std::os::unix::process::CommandExt;
 
     let (uid, gid) = super::linux::core_owner()?;
+    #[cfg(concord_edition)]
+    let effective_gid = killswitch::core_bypass_gid();
+    #[cfg(not(concord_edition))]
+    let effective_gid = 0;
     // SAFETY: async-signal-safe calls touching only this child, before exec.
     unsafe {
         command.pre_exec(move || {
-            if libc::setresgid(gid, 0, 0) != 0 || libc::setresuid(uid, 0, 0) != 0 {
+            if libc::setresgid(gid, effective_gid, effective_gid) != 0
+                || libc::setresuid(uid, 0, 0) != 0
+            {
                 return Err(Error::last_os_error());
             }
             Ok(())
@@ -773,7 +779,7 @@ async fn update_status_request() -> Result<warp::reply::Response, Infallible> {
     )
 }
 
-pub(super) fn log_message(message: String) {
+pub(crate) fn log_message(message: String) {
     let mut log_buffer = lock_surviving_poison(&LOGS);
     while log_buffer.len() >= LOG_CAPACITY {
         log_buffer.pop_front();
@@ -1169,14 +1175,19 @@ pub(super) fn ensure_core_sha256_configured() -> anyhow::Result<()> {
 }
 
 /// For a service that admits only its owner's app.
-#[cfg_attr(target_os = "linux", allow(dead_code))]
+#[cfg_attr(all(target_os = "linux", not(concord_edition)), allow(dead_code))]
 pub(super) fn serve_guard() {
     // The standard edition's Core keeps the block itself.
     if !cfg!(concord_edition) {
         return;
     }
     SERVES_GUARD.store(true, Ordering::Release);
-    if let Err(error) = guarded_core().and_then(|core| killswitch::hold_left_behind(&core)) {
+    if let Err(error) = guarded_core().and_then(|core| {
+        killswitch::hold_left_behind(&core)?;
+        #[cfg(target_os = "linux")]
+        killswitch::start_watchdog(core);
+        Ok(())
+    }) {
         log_message(format!("Helper could not hold the block: {error}"));
     }
 }
