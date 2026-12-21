@@ -39,6 +39,17 @@ final class UpdateReady extends UpdateDownload {
   final String? sha256;
 }
 
+/// dpkg keeps the file list of each package it installed. The Helper checks
+/// the same file (`DPKG_FILE_LIST` in
+/// services/helper/src/service/linux_updater.rs) to install with apt, not dnf.
+const concordDpkgFileList = '/var/lib/dpkg/info/myntra-concord.list';
+
+@visibleForTesting
+bool Function() installedByDpkg = () => File(concordDpkgFileList).existsSync();
+
+LinuxPackage get installedLinuxPackage =>
+    installedByDpkg() ? LinuxPackage.deb : LinuxPackage.rpm;
+
 @visibleForTesting
 SelfUpdateAsset? defaultSelfUpdateAsset({
   required Abi abi,
@@ -48,9 +59,10 @@ SelfUpdateAsset? defaultSelfUpdateAsset({
   required bool hasConcordHelper,
   required bool isInstalledWindows,
   required bool canReplaceMacos,
+  required LinuxPackage Function() linuxPackage,
 }) {
   if (isConcord && isLinux && hasConcordHelper) {
-    return concordReleaseAssetFor(abi);
+    return concordReleaseAssetFor(abi, linuxPackage: linuxPackage());
   }
   return selfUpdateAssetFor(
     abi,
@@ -68,6 +80,7 @@ SelfUpdateAsset? Function() resolveSelfUpdateAsset = () =>
       hasConcordHelper: system.hasConcordHelper,
       isInstalledWindows: isInstalledWindowsBuild,
       canReplaceMacos: macosAppUpdate?.canReplace ?? false,
+      linuxPackage: () => installedLinuxPackage,
     );
 
 final MacosAppUpdate? macosAppUpdate = switch (system.isMacOS

@@ -12,6 +12,9 @@ enum ReleaseArch { amd64, arm64, armv7, universal }
 
 enum ReleaseForm { setup, portable }
 
+/// The kind of package a Linux install came from, which its updates keep.
+enum LinuxPackage { deb, rpm }
+
 final _concordTag = RegExp(r'^concord-v\d+\.\d+\.\d+(-pre\.\d+(\+\d+)?)?$');
 
 bool isConcordReleaseTag(String tag) => _concordTag.hasMatch(tag);
@@ -144,14 +147,17 @@ SelfUpdateAsset? selfUpdateAssetFor(Abi abi, {required bool replaceable}) {
   };
 }
 
-/// Release asset Concord checks for on [abi], including Linux RPMs downloaded
-/// from the release page rather than installed in place.
-SelfUpdateAsset? concordReleaseAssetFor(Abi abi) => switch (abi) {
+/// Release asset Concord checks for on [abi]; on Linux, the [linuxPackage]
+/// the install came from.
+SelfUpdateAsset? concordReleaseAssetFor(
+  Abi abi, {
+  required LinuxPackage linuxPackage,
+}) => switch (abi) {
   Abi.linuxX64 => (
     os: ReleaseOs.linux,
     arch: ReleaseArch.amd64,
     form: null,
-    extension: 'rpm',
+    extension: linuxPackage.name,
   ),
   _ => selfUpdateAssetFor(abi, replaceable: true),
 };

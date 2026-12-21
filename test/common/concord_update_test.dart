@@ -24,11 +24,11 @@ const SelfUpdateAsset _installer = (
   extension: 'exe',
 );
 
-const SelfUpdateAsset _linuxRpm = (
+SelfUpdateAsset _linux(LinuxPackage package) => (
   os: ReleaseOs.linux,
   arch: ReleaseArch.amd64,
   form: null,
-  extension: 'rpm',
+  extension: package.name,
 );
 
 Map<String, dynamic> _release(
@@ -255,175 +255,199 @@ void main() {
     await expectLater(download(), throwsA(isA<ReleaseNotVerifiedException>()));
   });
 
-  test(
-    'Linux Concord checks RPM releases without enabling in-place install',
-    () async {
-      final asset = concordReleaseAssetFor(Abi.linuxX64);
-      expect(asset, _linuxRpm);
-      expect(
-        updateAssetName('concord-v3.2.0-pre.1', asset!),
-        'Myntra-Concord-3.2.0-pre.1-linux-amd64.rpm',
-      );
-      expect(selfUpdateAssetFor(Abi.linuxX64, replaceable: true), isNull);
-      expect(concordReleaseAssetFor(Abi.linuxArm64), isNull);
+  for (final package in LinuxPackage.values) {
+    final linuxAsset = _linux(package);
+    final otherAsset = _linux(
+      LinuxPackage.values.firstWhere((other) => other != package),
+    );
 
-      final releases = [
-        _release('concord-v3.3.0', asset: _installer),
-        _release('concord-v3.2.0', asset: _linuxRpm),
-        _release('concord-v3.2.1-pre.1', pre: true, asset: _linuxRpm),
-      ];
-      expect(
-        newestConcordTag(
-          releases,
-          channel: UpdateChannel.stable,
-          asset: _linuxRpm,
-        ),
-        'concord-v3.2.0',
-      );
-      expect(
-        newestConcordTag(
-          releases,
-          channel: UpdateChannel.pre,
-          asset: _linuxRpm,
-        ),
-        'concord-v3.2.1-pre.1',
-      );
+    test(
+      'Linux Concord checks ${package.name} releases without enabling in-place install',
+      () async {
+        final asset = concordReleaseAssetFor(
+          Abi.linuxX64,
+          linuxPackage: package,
+        );
+        expect(asset, linuxAsset);
+        expect(
+          updateAssetName('concord-v3.2.0-pre.1', asset!),
+          'Myntra-Concord-3.2.0-pre.1-linux-amd64.${package.name}',
+        );
+        expect(selfUpdateAssetFor(Abi.linuxX64, replaceable: true), isNull);
+        expect(
+          concordReleaseAssetFor(Abi.linuxArm64, linuxPackage: package),
+          isNull,
+        );
 
-      final support = await Directory.systemTemp.createTemp(
-        'concord-linux-upd-',
-      );
-      addTearDown(() => support.delete(recursive: true));
-      final client = Request()
-        ..dio.httpClientAdapter = _ReleaseFeedAdapter(releases);
-      final updates = ConcordUpdates(
-        'concord-v3.1.0',
-        client: client,
-        abi: Abi.linuxX64,
-        supportDirectory: () async => support,
-      );
+        final releases = [
+          _release('concord-v3.3.0', asset: _installer),
+          _release('concord-v3.2.2', asset: otherAsset),
+          _release('concord-v3.2.0', asset: linuxAsset),
+          _release('concord-v3.2.1-pre.1', pre: true, asset: linuxAsset),
+        ];
+        expect(
+          newestConcordTag(
+            releases,
+            channel: UpdateChannel.stable,
+            asset: linuxAsset,
+          ),
+          'concord-v3.2.0',
+        );
+        expect(
+          newestConcordTag(
+            releases,
+            channel: UpdateChannel.pre,
+            asset: linuxAsset,
+          ),
+          'concord-v3.2.1-pre.1',
+        );
 
-      expect(updates.canInstall, isFalse);
-      expect(updates.canInstallUnattended, isFalse);
-      expect(
-        await updates.check(UpdateChannel.stable, automatic: false),
-        'concord-v3.2.0',
-      );
-      expect(
-        await updates.check(UpdateChannel.pre, automatic: true),
-        'concord-v3.2.1-pre.1',
-      );
-      expect(await updates.rollbackTag(), isNull);
-      await expectLater(
-        updates.download('concord-v3.2.0'),
-        throwsFormatException,
-      );
-    },
-  );
+        final support = await Directory.systemTemp.createTemp(
+          'concord-linux-upd-',
+        );
+        addTearDown(() => support.delete(recursive: true));
+        final client = Request()
+          ..dio.httpClientAdapter = _ReleaseFeedAdapter(releases);
+        final updates = ConcordUpdates(
+          'concord-v3.1.0',
+          client: client,
+          abi: Abi.linuxX64,
+          supportDirectory: () async => support,
+          linuxPackage: package,
+        );
 
-  test(
-    'Linux Concord downloads signed RPMs and installs or rolls back through Helper',
-    () async {
-      final bindingOverrides = HttpOverrides.current;
-      HttpOverrides.global = null;
-      addTearDown(() => HttpOverrides.global = bindingOverrides);
+        expect(updates.canInstall, isFalse);
+        expect(updates.canInstallUnattended, isFalse);
+        expect(
+          await updates.check(UpdateChannel.stable, automatic: false),
+          'concord-v3.2.0',
+        );
+        expect(
+          await updates.check(UpdateChannel.pre, automatic: true),
+          'concord-v3.2.1-pre.1',
+        );
+        expect(await updates.rollbackTag(), isNull);
+        await expectLater(
+          updates.download('concord-v3.2.0'),
+          throwsFormatException,
+        );
+      },
+    );
 
-      const tag = 'concord-v3.2.0';
-      final rpmName = updateAssetName(tag, _linuxRpm);
-      final support = await Directory.systemTemp.createTemp(
-        'concord-linux-helper-',
-      );
-      addTearDown(() => support.delete(recursive: true));
-      final payload = await File(
-        p.join(support.path, 'rpm-fixture'),
-      ).writeAsString('signed-rpm');
-      final sumsBytes = utf8.encode(
-        '${await fileSha256(payload.path)}  $rpmName\n',
-      );
-      final key = await newReleaseSigningKey();
-      final signature = await signReleaseChecksums(
-        sumsBytes,
-        key.privateKeySeed,
-      );
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(() => server.close(force: true));
-      server.listen((request) async {
-        final file = request.uri.pathSegments.last;
-        if (file == rpmName) {
-          request.response.write('signed-rpm');
-        } else if (file == updateChecksumsName(tag)) {
-          request.response.add(sumsBytes);
-        } else if (file == updateSignatureName(tag)) {
-          request.response.write(signature);
-        } else {
-          request.response.statusCode = HttpStatus.notFound;
-        }
-        await request.response.close();
-      });
+    test(
+      'Linux Concord downloads signed ${package.name} packages and installs or rolls back through Helper',
+      () async {
+        final bindingOverrides = HttpOverrides.current;
+        HttpOverrides.global = null;
+        addTearDown(() => HttpOverrides.global = bindingOverrides);
 
-      final helperAdapter = _LinuxHelperAdapter(
-        status: {
-          'installed': '3.1.0',
-          'previous': '3.0.0',
-          'installedRetained': true,
-        },
-      );
-      final helper = HelperClient(
-        dio: Dio()..httpClientAdapter = helperAdapter,
-        baseUrl: 'http://MyntraConcordHelper',
-        expectedHelperPath: () => _LinuxHelperAdapter.helperPath,
-        readCoreSha256: () async => '0' * 64,
-      );
-      final updates = ConcordUpdates(
-        'concord-v3.1.0',
-        client: Request(updatePublicKey: key.publicKey),
-        testFeed: Uri.http('127.0.0.1:${server.port}'),
-        abi: Abi.linuxX64,
-        supportDirectory: () async => support,
-        helper: helper,
-      );
+        const tag = 'concord-v3.2.0';
+        final packageName = updateAssetName(tag, linuxAsset);
+        final otherName = updateAssetName(tag, otherAsset);
+        final contents = 'signed-${package.name}';
+        final support = await Directory.systemTemp.createTemp(
+          'concord-linux-helper-',
+        );
+        addTearDown(() => support.delete(recursive: true));
+        final payload = await File(
+          p.join(support.path, 'package-fixture'),
+        ).writeAsString(contents);
+        final digest = await fileSha256(payload.path);
+        final sumsBytes = utf8.encode(
+          '$digest  $packageName\n$digest  $otherName\n',
+        );
+        final key = await newReleaseSigningKey();
+        final signature = await signReleaseChecksums(
+          sumsBytes,
+          key.privateKeySeed,
+        );
+        final served = <String>[];
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        server.listen((request) async {
+          final file = request.uri.pathSegments.last;
+          served.add(file);
+          if (file == packageName || file == otherName) {
+            request.response.write(contents);
+          } else if (file == updateChecksumsName(tag)) {
+            request.response.add(sumsBytes);
+          } else if (file == updateSignatureName(tag)) {
+            request.response.write(signature);
+          } else {
+            request.response.statusCode = HttpStatus.notFound;
+          }
+          await request.response.close();
+        });
 
-      expect(await updates.rollbackTag(), 'concord-v3.0.0');
-      expect(updates.canInstall, isTrue);
-      expect(updates.canInstallUnattended, isTrue);
+        final helperAdapter = _LinuxHelperAdapter(
+          status: {
+            'installed': '3.1.0',
+            'previous': '3.0.0',
+            'installedRetained': true,
+          },
+        );
+        final helper = HelperClient(
+          dio: Dio()..httpClientAdapter = helperAdapter,
+          baseUrl: 'http://MyntraConcordHelper',
+          expectedHelperPath: () => _LinuxHelperAdapter.helperPath,
+          readCoreSha256: () async => '0' * 64,
+        );
+        final updates = ConcordUpdates(
+          'concord-v3.1.0',
+          client: Request(updatePublicKey: key.publicKey),
+          testFeed: Uri.http('127.0.0.1:${server.port}'),
+          abi: Abi.linuxX64,
+          supportDirectory: () async => support,
+          helper: helper,
+          linuxPackage: package,
+        );
 
-      final ready = await updates.download(tag);
-      final stageDir = p.dirname(ready.path);
-      expect(File(p.join(stageDir, rpmName)).existsSync(), isTrue);
-      expect(
-        File(p.join(stageDir, updateChecksumsName(tag))).existsSync(),
-        isTrue,
-      );
-      expect(
-        File(p.join(stageDir, updateSignatureName(tag))).existsSync(),
-        isTrue,
-      );
+        expect(await updates.rollbackTag(), 'concord-v3.0.0');
+        expect(updates.canInstall, isTrue);
+        expect(updates.canInstallUnattended, isTrue);
 
-      expect(await updates.install(ready), isTrue);
-      expect(helperAdapter.posts.last, {
-        'version': '3.2.0',
-        'pid': pid,
-        'source': stageDir,
-        'relaunch': true,
-      });
+        final ready = await updates.download(tag);
+        final stageDir = p.dirname(ready.path);
+        expect(p.basename(ready.path), packageName);
+        expect(File(p.join(stageDir, packageName)).existsSync(), isTrue);
+        expect(File(p.join(stageDir, otherName)).existsSync(), isFalse);
+        expect(served, isNot(contains(otherName)));
+        expect(
+          File(p.join(stageDir, updateChecksumsName(tag))).existsSync(),
+          isTrue,
+        );
+        expect(
+          File(p.join(stageDir, updateSignatureName(tag))).existsSync(),
+          isTrue,
+        );
 
-      helperAdapter.postBody = const {'version': '3.0.0', 'kind': 'rollback'};
-      final rollbackReady = await updates.rollback('concord-v3.0.0');
-      expect(rollbackReady.path, isEmpty);
-      expect(await updates.install(rollbackReady), isTrue);
-      expect(helperAdapter.posts.last, {
-        'version': '3.0.0',
-        'pid': pid,
-        'relaunch': true,
-      });
+        expect(await updates.install(ready), isTrue);
+        expect(helperAdapter.posts.last, {
+          'version': '3.2.0',
+          'pid': pid,
+          'source': stageDir,
+          'relaunch': true,
+        });
 
-      helperAdapter
-        ..postStatus = HttpStatus.conflict
-        ..postBody = const {
-          'code': 'updateUnavailable',
-          'message': 'dnf missing',
-        };
-      expect(await updates.install(ready), isFalse);
-      expect(updates.canInstall, isFalse);
-    },
-  );
+        helperAdapter.postBody = const {'version': '3.0.0', 'kind': 'rollback'};
+        final rollbackReady = await updates.rollback('concord-v3.0.0');
+        expect(rollbackReady.path, isEmpty);
+        expect(await updates.install(rollbackReady), isTrue);
+        expect(helperAdapter.posts.last, {
+          'version': '3.0.0',
+          'pid': pid,
+          'relaunch': true,
+        });
+
+        helperAdapter
+          ..postStatus = HttpStatus.conflict
+          ..postBody = const {
+            'code': 'updateUnavailable',
+            'message': 'no package manager',
+          };
+        expect(await updates.install(ready), isFalse);
+        expect(updates.canInstall, isFalse);
+      },
+    );
+  }
 }

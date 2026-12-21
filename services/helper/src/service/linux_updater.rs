@@ -7,6 +7,23 @@ pub const RPM_PACKAGE_NAME: &str = "myntra-concord";
 pub const RPM_EXPECTED_ARCH: &str = "aarch64";
 #[cfg(not(target_arch = "aarch64"))]
 pub const RPM_EXPECTED_ARCH: &str = "x86_64";
+pub const DEB_PACKAGE_NAME: &str = "myntra-concord";
+#[cfg(target_arch = "aarch64")]
+pub const DEB_EXPECTED_ARCH: &str = "arm64";
+#[cfg(not(target_arch = "aarch64"))]
+pub const DEB_EXPECTED_ARCH: &str = "amd64";
+/// dpkg keeps the file list of each package it installed. The app checks the
+/// same file, `concordDpkgFileList` in lib/common/app_update.dart, so it
+/// downloads the package this Helper installs; a test below keeps the two equal.
+pub const DPKG_FILE_LIST: &str = "/var/lib/dpkg/info/myntra-concord.list";
+pub const DPKG_QUERY_FORMAT: &str = "${db:Status-Abbrev}\t${Version}\n";
+/// needrestart would restart units still running the replaced Helper, this
+/// update's own among them.
+pub const APT_ENVIRONMENT: [(&str, &str); 3] = [
+    ("DEBIAN_FRONTEND", "noninteractive"),
+    ("LC_ALL", "C"),
+    ("NEEDRESTART_SUSPEND", "1"),
+];
 pub const UPDATE_STORE_DIR: &str = "/var/lib/myntra-concord/updates";
 pub const UPDATER_UNIT_NAME: &str = "myntra-concord-updater";
 pub const APP_LAUNCHER_PATH: &str = "/usr/bin/myntra-concord";
@@ -112,6 +129,26 @@ pub fn rpm_version_to_release(raw: &str) -> Option<ReleaseVersion> {
     ReleaseVersion::parse(&trimmed.replace('~', "-"))
 }
 
+/// The package's version with `~` for `-`; an epoch or a Debian revision
+/// means a package this project did not build.
+pub fn deb_version_to_release(raw: &str) -> Option<ReleaseVersion> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.contains([':', '-']) || trimmed.contains(char::is_whitespace) {
+        return None;
+    }
+    ReleaseVersion::parse(&trimmed.replace('~', "-"))
+}
+
+/// Only a package dpkg holds as installed, with no error flag, has a version.
+pub fn dpkg_installed_version(output: &str) -> Option<ReleaseVersion> {
+    let mut lines = output.lines().filter(|line| !line.trim().is_empty());
+    let (status, version) = lines.next()?.split_once('\t')?;
+    if lines.next().is_some() || status.trim_end() != "ii" {
+        return None;
+    }
+    deb_version_to_release(version)
+}
+
 pub fn parse_update_kind(value: &str) -> Option<UpdateKind> {
     match value {
         "upgrade" => Some(UpdateKind::Upgrade),
@@ -138,6 +175,48 @@ pub fn dnf_arguments(kind: UpdateKind, rpm_path: &str) -> Vec<String> {
         "--disablerepo=*".to_string(),
         rpm_path.to_string(),
     ]
+}
+
+/// Like dnf's `--disablerepo=*`, apt reads no package source: otherwise the
+/// same version in the repository the deb configures would be fetched in
+/// place of the verified file. Nor does it save that sourceless view over the
+/// system's package caches.
+pub fn apt_get_arguments(kind: UpdateKind, deb_path: &str, lock_wait_secs: u64) -> Vec<String> {
+    let mut args: Vec<String> = ["install", "-y", "--no-install-recommends", "--no-remove"]
+        .map(str::to_string)
+        .to_vec();
+    if kind == UpdateKind::Rollback {
+        args.push("--allow-downgrades".to_string());
+    }
+    for option in [
+        "Dir::Etc::sourcelist=/dev/null".to_string(),
+        "Dir::Etc::sourceparts=/dev/null".to_string(),
+        "Dir::Cache::pkgcache=".to_string(),
+        "Dir::Cache::srcpkgcache=".to_string(),
+        "Dpkg::Options::=--force-confdef".to_string(),
+        "Dpkg::Options::=--force-confold".to_string(),
+        format!("DPkg::Lock::Timeout={lock_wait_secs}"),
+    ] {
+        args.push("-o".to_string());
+        args.push(option);
+    }
+    args.push(deb_path.to_string());
+    args
+}
+
+/// `DPkg::Lock::Timeout` waits only on the dpkg locks; the lock on the
+/// download directory, held while apt fetches upgrades, fails at once.
+pub fn is_apt_lock_failure(stderr: &str) -> bool {
+    stderr.lines().any(|line| {
+        line.starts_with("E: ")
+            && [
+                "Could not get lock",
+                "Unable to lock",
+                "Unable to acquire the dpkg",
+            ]
+            .iter()
+            .any(|marker| line.contains(marker))
+    })
 }
 
 pub fn systemd_run_arguments(
@@ -258,6 +337,56 @@ pub fn verify_rpm_metadata(
     }
 }
 
+/// `dpkg-deb --field` prints each of several fields as `Name: value`.
+pub fn verify_deb_metadata(
+    output: &str,
+    expected_version: &ReleaseVersion,
+    expected_arch: &str,
+) -> Result<(), UpdateError> {
+    let (mut package, mut arch, mut version) = (None, None, None);
+    for line in output.lines().filter(|line| !line.trim().is_empty()) {
+        let (slot, value) = match line.split_once(':') {
+            Some(("Package", value)) => (&mut package, value),
+            Some(("Architecture", value)) => (&mut arch, value),
+            Some(("Version", value)) => (&mut version, value),
+            _ => {
+                return Err(UpdateError::NotVerified(format!(
+                    "deb control query returned {line:?}"
+                )))
+            }
+        };
+        if slot.replace(value.trim()).is_some() {
+            return Err(UpdateError::NotVerified(
+                "deb control query repeated a field".to_string(),
+            ));
+        }
+    }
+    let (Some(package), Some(arch), Some(version)) = (package, arch, version) else {
+        return Err(UpdateError::NotVerified(
+            "deb control query did not return name, architecture and version".to_string(),
+        ));
+    };
+    if package != DEB_PACKAGE_NAME {
+        return Err(UpdateError::NotVerified(format!(
+            "deb package name {package} is not {DEB_PACKAGE_NAME}"
+        )));
+    }
+    if arch != expected_arch {
+        return Err(UpdateError::NotVerified(format!(
+            "deb architecture {arch} is not {expected_arch}"
+        )));
+    }
+    match deb_version_to_release(version) {
+        Some(actual) if actual == *expected_version => Ok(()),
+        Some(actual) => Err(UpdateError::NotVerified(format!(
+            "deb version {actual} does not match requested {expected_version}"
+        ))),
+        None => Err(UpdateError::NotVerified(format!(
+            "deb version {version} is not a valid release version"
+        ))),
+    }
+}
+
 pub fn parse_proc_status_uids(status: &str) -> Option<(u32, u32)> {
     let line = status.lines().find_map(|line| line.strip_prefix("Uid:"))?;
     let mut fields = line.split_whitespace();
@@ -315,7 +444,8 @@ mod platform {
     use crate::service::hub::log_message;
     use crate::service::linux::is_app_program;
     use crate::service::update::{
-        UpdateHost, UpdateLaunch, UpdateStore, VerifiedInstaller, UPDATE_SIGNING_PUBLIC_KEY,
+        InstallerFormat, UpdateHost, UpdateLaunch, UpdateStore, VerifiedInstaller,
+        UPDATE_SIGNING_PUBLIC_KEY,
     };
     use anyhow::{bail, Context, Result};
     use std::ffi::CString;
@@ -326,7 +456,7 @@ mod platform {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
     use std::os::unix::process::CommandExt;
     use std::path::{Path, PathBuf};
-    use std::process::{Command, Stdio};
+    use std::process::{Command, ExitStatus, Output, Stdio};
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::thread;
     use std::time::{Duration, Instant};
@@ -334,6 +464,9 @@ mod platform {
     const LINUX_RELAUNCH_FILE: &str = "relaunch-linux.json";
     const APP_EXIT_WAIT: Duration = Duration::from_secs(30);
     const APP_EXIT_POLL: Duration = Duration::from_millis(200);
+    /// Unattended upgrades on Ubuntu often hold the dpkg locks for minutes.
+    const APT_LOCK_WAIT: Duration = Duration::from_secs(600);
+    const APT_LOCK_RETRY: Duration = Duration::from_secs(15);
     static VERIFY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
     struct TempVerifyDir(PathBuf);
@@ -382,6 +515,39 @@ mod platform {
             }
         }
         "systemd-run"
+    }
+
+    fn system_binary(name: &'static str) -> PathBuf {
+        ["/usr/bin", "/bin"]
+            .iter()
+            .map(|dir| Path::new(dir).join(name))
+            .find(|path| path.is_file())
+            .unwrap_or_else(|| PathBuf::from(name))
+    }
+
+    fn installed_format() -> InstallerFormat {
+        if Path::new(DPKG_FILE_LIST).is_file() {
+            InstallerFormat::Deb
+        } else {
+            InstallerFormat::Rpm
+        }
+    }
+
+    fn read_installed_deb_version() -> Option<ReleaseVersion> {
+        let output = Command::new(system_binary("dpkg-query"))
+            .arg("--show")
+            .arg(format!("--showformat={DPKG_QUERY_FORMAT}"))
+            .arg(DEB_PACKAGE_NAME)
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        dpkg_installed_version(&String::from_utf8_lossy(&output.stdout))
     }
 
     fn read_installed_rpm_version() -> Option<ReleaseVersion> {
@@ -440,12 +606,12 @@ mod platform {
         }
     }
 
-    fn secure_store() -> io::Result<UpdateStore> {
+    fn secure_store(format: InstallerFormat) -> io::Result<UpdateStore> {
         let state = Path::new("/var/lib/myntra-concord");
         ensure_root_dir(state, 0o755)?;
         let root = PathBuf::from(UPDATE_STORE_DIR);
         ensure_root_dir(&root, 0o700)?;
-        Ok(UpdateStore::with_key(root, UPDATE_SIGNING_PUBLIC_KEY))
+        Ok(UpdateStore::with_key(root, UPDATE_SIGNING_PUBLIC_KEY).installing(format))
     }
 
     fn write_pubkey_file(dir: &Path, pubkey: &str) -> io::Result<PathBuf> {
@@ -534,6 +700,49 @@ mod platform {
             expected_version,
             RPM_EXPECTED_ARCH,
         )
+    }
+
+    pub(super) fn verify_deb_package(
+        deb_path: &Path,
+        expected_version: &ReleaseVersion,
+    ) -> Result<(), UpdateError> {
+        let query = Command::new(system_binary("dpkg-deb"))
+            .arg("--field")
+            .arg(deb_path)
+            .args(["Package", "Architecture", "Version"])
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .map_err(|error| UpdateError::Failed(format!("run dpkg-deb --field: {error}")))?;
+        if !query.status.success() {
+            return Err(UpdateError::NotVerified(format!(
+                "deb control query failed: {}",
+                String::from_utf8_lossy(&query.stderr).trim()
+            )));
+        }
+        verify_deb_metadata(
+            &String::from_utf8_lossy(&query.stdout),
+            expected_version,
+            DEB_EXPECTED_ARCH,
+        )
+    }
+
+    fn verify_package(
+        store_root: &Path,
+        installer: &VerifiedInstaller,
+        version: &ReleaseVersion,
+    ) -> Result<(), UpdateError> {
+        match installer.format {
+            InstallerFormat::Rpm => {
+                verify_rpm_package(store_root, &installer.path, version, RPM_GPG_PUBLIC_KEY)
+            }
+            InstallerFormat::Deb => verify_deb_package(&installer.path, version),
+            InstallerFormat::WindowsSetup => Err(UpdateError::NotVerified(
+                "a Windows installer is not a Linux package".to_string(),
+            )),
+        }
     }
 
     pub(super) fn write_linux_relaunch(
@@ -685,17 +894,22 @@ mod platform {
 
     impl UpdateHost for LinuxUpdateHost {
         fn installed_version(&self) -> Option<ReleaseVersion> {
-            read_installed_rpm_version()
+            match installed_format() {
+                InstallerFormat::Deb => read_installed_deb_version(),
+                _ => read_installed_rpm_version(),
+            }
         }
 
         fn store(&self) -> io::Result<UpdateStore> {
-            secure_store()
+            secure_store(installed_format())
         }
 
         fn existing_store(&self) -> Option<UpdateStore> {
             let root = PathBuf::from(UPDATE_STORE_DIR);
-            root.is_dir()
-                .then(|| UpdateStore::with_key(root, UPDATE_SIGNING_PUBLIC_KEY))
+            root.is_dir().then(|| {
+                UpdateStore::with_key(root, UPDATE_SIGNING_PUBLIC_KEY)
+                    .installing(installed_format())
+            })
         }
 
         fn requester_session(&self, pid: u32) -> io::Result<u32> {
@@ -713,12 +927,7 @@ mod platform {
             installer: &VerifiedInstaller,
             version: &ReleaseVersion,
         ) -> Result<(), UpdateError> {
-            verify_rpm_package(
-                Path::new(UPDATE_STORE_DIR),
-                &installer.path,
-                version,
-                RPM_GPG_PUBLIC_KEY,
-            )
+            verify_package(Path::new(UPDATE_STORE_DIR), installer, version)
         }
 
         fn launch(&self, _installer: &VerifiedInstaller, _arguments: &[String]) -> io::Result<u32> {
@@ -787,6 +996,15 @@ mod platform {
             .open(path)
         {
             let _ = writeln!(file, "{line}");
+        }
+    }
+
+    fn append_command_output(path: &Path, output: &Output) {
+        for stream in [&output.stdout, &output.stderr] {
+            let text = String::from_utf8_lossy(stream);
+            if !text.trim().is_empty() {
+                append_install_log(path, text.trim());
+            }
         }
     }
 
@@ -898,8 +1116,50 @@ mod platform {
         Ok(())
     }
 
+    fn run_dnf(rpm_path: &Path, kind: UpdateKind, log_path: &Path) -> Result<ExitStatus> {
+        let rpm_str = rpm_path.to_str().context("staged RPM path is not UTF-8")?;
+        let output = Command::new(dnf_binary())
+            .args(dnf_arguments(kind, rpm_str))
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .context("run dnf transaction")?;
+        append_command_output(log_path, &output);
+        Ok(output.status)
+    }
+
+    fn run_apt_get(deb_path: &Path, kind: UpdateKind, log_path: &Path) -> Result<ExitStatus> {
+        let deb_str = deb_path.to_str().context("staged deb path is not UTF-8")?;
+        let deadline = Instant::now() + APT_LOCK_WAIT;
+        loop {
+            let lock_wait = deadline.saturating_duration_since(Instant::now());
+            let output = Command::new(system_binary("apt-get"))
+                .args(apt_get_arguments(kind, deb_str, lock_wait.as_secs()))
+                .envs(APT_ENVIRONMENT)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .output()
+                .context("run apt-get install")?;
+            append_command_output(log_path, &output);
+            if output.status.success()
+                || !is_apt_lock_failure(&String::from_utf8_lossy(&output.stderr))
+                || Instant::now() + APT_LOCK_RETRY > deadline
+            {
+                return Ok(output.status);
+            }
+            append_install_log(
+                log_path,
+                "Another package manager holds the apt locks; trying again",
+            );
+            thread::sleep(APT_LOCK_RETRY);
+        }
+    }
+
     pub fn apply_update(version: ReleaseVersion, kind: UpdateKind, wait_pid: u32) -> Result<()> {
-        let store = secure_store().context("open Linux update store")?;
+        let store = secure_store(installed_format()).context("open Linux update store")?;
         let log_path = store.install_log();
         append_install_log(
             &log_path,
@@ -911,38 +1171,23 @@ mod platform {
         let installer = store
             .verified_installer(&version)
             .map_err(|error| anyhow::anyhow!("{}", error.message()))?;
-        verify_rpm_package(store.root(), &installer.path, &version, RPM_GPG_PUBLIC_KEY)
+        verify_package(store.root(), &installer, &version)
             .map_err(|error| anyhow::anyhow!("{}", error.message()))?;
 
         wait_for_app_exit(wait_pid);
-        import_system_pubkey(store.root())?;
-
-        let rpm_str = installer
-            .path
-            .to_str()
-            .context("staged RPM path is not UTF-8")?;
-        let args = dnf_arguments(kind, rpm_str);
-        let output = Command::new(dnf_binary())
-            .args(&args)
-            .env("LC_ALL", "C")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .output()
-            .context("run dnf transaction")?;
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        if !stdout.trim().is_empty() {
-            append_install_log(&log_path, stdout.trim());
-        }
-        if !stderr.trim().is_empty() {
-            append_install_log(&log_path, stderr.trim());
-        }
-        if !output.status.success() {
+        let (tool, status) = match installer.format {
+            InstallerFormat::Rpm => {
+                import_system_pubkey(store.root())?;
+                ("dnf", run_dnf(&installer.path, kind, &log_path)?)
+            }
+            InstallerFormat::Deb => ("apt-get", run_apt_get(&installer.path, kind, &log_path)?),
+            InstallerFormat::WindowsSetup => bail!("a Windows installer is not a Linux package"),
+        };
+        if !status.success() {
             clear_linux_relaunch(store.root());
             let _ = store.take_relaunch();
-            append_install_log(&log_path, &format!("dnf exited with {}", output.status));
-            bail!("dnf failed with {}", output.status);
+            append_install_log(&log_path, &format!("{tool} exited with {status}"));
+            bail!("{tool} failed with {status}");
         }
         append_install_log(&log_path, &format!("Finished Linux update to {version}"));
 
@@ -1039,6 +1284,205 @@ mod tests {
             RPM_EXPECTED_ARCH
         )
         .is_err());
+    }
+
+    #[test]
+    fn converts_deb_tilde_versions_back_to_release_versions() {
+        assert_eq!(deb_version_to_release("3.5.0\n"), Some(ver("3.5.0")));
+        assert_eq!(
+            deb_version_to_release("3.5.0~pre.1"),
+            Some(ver("3.5.0-pre.1"))
+        );
+        assert_eq!(
+            deb_version_to_release("3.5.0~pre.1.2"),
+            Some(ver("3.5.0-pre.1.2"))
+        );
+        for rejected in [
+            "",
+            "1:3.5.0",
+            "3.5.0-1",
+            "3.5.0~pre.1-1",
+            "0:3.5.0~pre.1",
+            "3.5.0\n3.5.1",
+            "3.5 .0",
+            "3.5.0+1",
+            "not-a-version",
+        ] {
+            assert_eq!(deb_version_to_release(rejected), None, "{rejected:?}");
+        }
+    }
+
+    #[test]
+    fn reads_the_version_only_of_a_deb_dpkg_fully_installed() {
+        let line = DPKG_QUERY_FORMAT
+            .replace("${db:Status-Abbrev}", "ii ")
+            .replace("${Version}", "3.5.0~pre.1");
+        assert_eq!(dpkg_installed_version(&line), Some(ver("3.5.0-pre.1")));
+        assert_eq!(dpkg_installed_version("ii\t3.5.0"), Some(ver("3.5.0")));
+        for rejected in [
+            "",
+            "ii 3.5.0\n",
+            "rc \t3.5.0\n",
+            "hi \t3.5.0\n",
+            "iU \t3.5.0\n",
+            "iF \t3.5.0\n",
+            "iiR\t3.5.0\n",
+            "ii \t1:3.5.0\n",
+            "ii \t3.5.0-1\n",
+            "ii \t3.5.0\nii \t3.5.1\n",
+        ] {
+            assert_eq!(dpkg_installed_version(rejected), None, "{rejected:?}");
+        }
+    }
+
+    #[test]
+    fn deb_metadata_requires_exact_package_arch_and_version() {
+        let wrong_arch = if DEB_EXPECTED_ARCH == "amd64" {
+            "arm64"
+        } else {
+            "amd64"
+        };
+        let fields = |package: &str, arch: &str, version: &str| {
+            format!("Package: {package}\nArchitecture: {arch}\nVersion: {version}\n")
+        };
+        let target = ver("3.5.0-pre.1");
+        assert!(verify_deb_metadata(
+            &fields(DEB_PACKAGE_NAME, DEB_EXPECTED_ARCH, "3.5.0~pre.1"),
+            &target,
+            DEB_EXPECTED_ARCH
+        )
+        .is_ok());
+        assert!(verify_deb_metadata(
+            &format!(
+                "Version: 3.5.0~pre.1\nPackage: {DEB_PACKAGE_NAME}\nArchitecture: {DEB_EXPECTED_ARCH}\n"
+            ),
+            &target,
+            DEB_EXPECTED_ARCH
+        )
+        .is_ok());
+        for rejected in [
+            fields("other-pkg", DEB_EXPECTED_ARCH, "3.5.0~pre.1"),
+            fields(DEB_PACKAGE_NAME, wrong_arch, "3.5.0~pre.1"),
+            fields(DEB_PACKAGE_NAME, "all", "3.5.0~pre.1"),
+            fields(DEB_PACKAGE_NAME, DEB_EXPECTED_ARCH, "3.5.0"),
+            fields(DEB_PACKAGE_NAME, DEB_EXPECTED_ARCH, "1:3.5.0~pre.1"),
+            fields(DEB_PACKAGE_NAME, DEB_EXPECTED_ARCH, "3.5.0~pre.1-1"),
+            format!("Package: {DEB_PACKAGE_NAME}\nArchitecture: {DEB_EXPECTED_ARCH}\n"),
+            format!(
+                "{}Version: 3.5.0~pre.1\n",
+                fields(DEB_PACKAGE_NAME, DEB_EXPECTED_ARCH, "3.5.0~pre.1")
+            ),
+            format!(
+                "{}Depends: libc6\n",
+                fields(DEB_PACKAGE_NAME, DEB_EXPECTED_ARCH, "3.5.0~pre.1")
+            ),
+            format!(
+                "{} 3.5.0~pre.2\n",
+                fields(DEB_PACKAGE_NAME, DEB_EXPECTED_ARCH, "3.5.0~pre.1")
+            ),
+            format!("{DEB_PACKAGE_NAME}\n{DEB_EXPECTED_ARCH}\n3.5.0~pre.1\n"),
+            String::new(),
+        ] {
+            assert!(
+                matches!(
+                    verify_deb_metadata(&rejected, &target, DEB_EXPECTED_ARCH),
+                    Err(UpdateError::NotVerified(_))
+                ),
+                "{rejected:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn apt_get_installs_offline_keeps_config_and_downgrades_only_to_roll_back() {
+        assert_eq!(
+            apt_get_arguments(
+                UpdateKind::Upgrade,
+                "/var/lib/myntra-concord/updates/3.5.0/pkg.deb",
+                600
+            ),
+            vec![
+                "install",
+                "-y",
+                "--no-install-recommends",
+                "--no-remove",
+                "-o",
+                "Dir::Etc::sourcelist=/dev/null",
+                "-o",
+                "Dir::Etc::sourceparts=/dev/null",
+                "-o",
+                "Dir::Cache::pkgcache=",
+                "-o",
+                "Dir::Cache::srcpkgcache=",
+                "-o",
+                "Dpkg::Options::=--force-confdef",
+                "-o",
+                "Dpkg::Options::=--force-confold",
+                "-o",
+                "DPkg::Lock::Timeout=600",
+                "/var/lib/myntra-concord/updates/3.5.0/pkg.deb",
+            ]
+        );
+        assert_eq!(
+            apt_get_arguments(
+                UpdateKind::Rollback,
+                "/var/lib/myntra-concord/updates/3.4.0/pkg.deb",
+                42
+            ),
+            vec![
+                "install",
+                "-y",
+                "--no-install-recommends",
+                "--no-remove",
+                "--allow-downgrades",
+                "-o",
+                "Dir::Etc::sourcelist=/dev/null",
+                "-o",
+                "Dir::Etc::sourceparts=/dev/null",
+                "-o",
+                "Dir::Cache::pkgcache=",
+                "-o",
+                "Dir::Cache::srcpkgcache=",
+                "-o",
+                "Dpkg::Options::=--force-confdef",
+                "-o",
+                "Dpkg::Options::=--force-confold",
+                "-o",
+                "DPkg::Lock::Timeout=42",
+                "/var/lib/myntra-concord/updates/3.4.0/pkg.deb",
+            ]
+        );
+        assert!(APT_ENVIRONMENT.contains(&("DEBIAN_FRONTEND", "noninteractive")));
+        assert!(APT_ENVIRONMENT.contains(&("LC_ALL", "C")));
+        assert!(!APT_ENVIRONMENT.iter().any(|(key, _)| *key == "PATH"));
+        assert_eq!(DPKG_FILE_LIST, "/var/lib/dpkg/info/myntra-concord.list");
+    }
+
+    #[test]
+    fn retries_apt_only_when_another_package_manager_holds_a_lock() {
+        for locked in [
+            "E: Could not get lock /var/cache/apt/archives/lock. It is held by process 1234 (apt-get)\nE: Unable to lock directory /var/cache/apt/archives/\n",
+            "E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 99 (unattended-upgr)\nN: Be aware that removing the lock file is not a solution and may break your system.\nE: Unable to acquire the dpkg frontend lock (/var/lib/dpkg/lock-frontend), is another process using it?\n",
+            "E: Unable to lock the administration directory (/var/lib/dpkg/), is another process using it?\n",
+        ] {
+            assert!(is_apt_lock_failure(locked), "{locked:?}");
+        }
+        for failed in [
+            "",
+            "N: Download is performed unsandboxed as root as file '/var/lib/myntra-concord/updates/3.5.0/pkg.deb' couldn't be accessed by user '_apt'. - pkgAcquire::Run (13: Permission denied)\n",
+            "E: Packages were downgraded and -y was used without --allow-downgrades.\n",
+            "E: Unable to correct problems, you have held broken packages.\n",
+            "W: Could not get lock is not an error line\n",
+        ] {
+            assert!(!is_apt_lock_failure(failed), "{failed:?}");
+        }
+    }
+
+    #[test]
+    fn the_app_checks_the_dpkg_file_list_the_helper_checks() {
+        let dart = include_str!("../../../../lib/common/app_update.dart");
+
+        assert!(dart.contains(&format!("const concordDpkgFileList = '{DPKG_FILE_LIST}';")));
     }
 
     #[test]
@@ -1177,8 +1621,8 @@ mod tests {
     #[cfg(all(target_os = "linux", concord_edition))]
     mod linux_platform_tests {
         use super::super::platform::{
-            open_owned_regular_file, take_linux_relaunch, verify_rpm_package, write_linux_relaunch,
-            LinuxUpdateHost,
+            open_owned_regular_file, take_linux_relaunch, verify_deb_package, verify_rpm_package,
+            write_linux_relaunch, LinuxUpdateHost,
         };
         use super::*;
         use std::fs;
@@ -1342,6 +1786,113 @@ mod tests {
                 verify_rpm_package(&store_root, &tampered, &target, &pub_a),
                 Err(UpdateError::NotVerified(_))
             ));
+        }
+
+        #[test]
+        fn verify_deb_package_checks_name_architecture_and_version() {
+            if !tool_available("dpkg-deb") {
+                return;
+            }
+            let temp = TempDir::new("deb-e2e");
+            let build = |name: &str, package: &str, arch: &str, version: &str| {
+                let root = temp.0.join(name);
+                let control = root.join("DEBIAN");
+                fs::create_dir_all(&control).unwrap();
+                fs::set_permissions(&control, fs::Permissions::from_mode(0o755)).unwrap();
+                fs::create_dir_all(root.join("usr/bin")).unwrap();
+                fs::write(root.join("usr/bin/myntra-concord"), "#!/bin/sh\n").unwrap();
+                fs::write(
+                    control.join("control"),
+                    format!(
+                        "Package: {package}\n\
+                         Version: {version}\n\
+                         Architecture: {arch}\n\
+                         Maintainer: Test <test@example.invalid>\n\
+                         Description: Test Concord deb\n"
+                    ),
+                )
+                .unwrap();
+                let deb = temp.0.join(format!("{name}.deb"));
+                let output = Command::new("dpkg-deb")
+                    .arg("--build")
+                    .arg(&root)
+                    .arg(&deb)
+                    .output()
+                    .unwrap();
+                assert!(
+                    output.status.success(),
+                    "dpkg-deb --build failed: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                deb
+            };
+            let wrong_arch = if DEB_EXPECTED_ARCH == "amd64" {
+                "arm64"
+            } else {
+                "amd64"
+            };
+            let target = ver("0.9.5-pre.1");
+
+            let good = build("good", DEB_PACKAGE_NAME, DEB_EXPECTED_ARCH, "0.9.5~pre.1");
+            verify_deb_package(&good, &target).unwrap();
+            assert!(matches!(
+                verify_deb_package(&good, &ver("0.9.5")),
+                Err(UpdateError::NotVerified(_))
+            ));
+            for (name, package, arch, version) in [
+                ("other", "other-pkg", DEB_EXPECTED_ARCH, "0.9.5~pre.1"),
+                ("arch", DEB_PACKAGE_NAME, wrong_arch, "0.9.5~pre.1"),
+                (
+                    "epoch",
+                    DEB_PACKAGE_NAME,
+                    DEB_EXPECTED_ARCH,
+                    "1:0.9.5~pre.1",
+                ),
+                (
+                    "revision",
+                    DEB_PACKAGE_NAME,
+                    DEB_EXPECTED_ARCH,
+                    "0.9.5~pre.1-1",
+                ),
+            ] {
+                let deb = build(name, package, arch, version);
+                assert!(
+                    matches!(
+                        verify_deb_package(&deb, &target),
+                        Err(UpdateError::NotVerified(_))
+                    ),
+                    "{name}"
+                );
+            }
+
+            let garbage = temp.0.join("garbage.deb");
+            fs::write(&garbage, b"!<arch>\nnot a package").unwrap();
+            assert!(matches!(
+                verify_deb_package(&garbage, &target),
+                Err(UpdateError::NotVerified(_))
+            ));
+        }
+
+        #[test]
+        fn dpkg_query_prints_status_and_version_as_parsed() {
+            if !tool_available("dpkg-query") {
+                return;
+            }
+            let output = Command::new("dpkg-query")
+                .arg("--show")
+                .arg(format!("--showformat={DPKG_QUERY_FORMAT}"))
+                .arg("dpkg")
+                .env("LC_ALL", "C")
+                .output()
+                .unwrap();
+            if !output.status.success() {
+                return;
+            }
+            let text = String::from_utf8(output.stdout).unwrap();
+            assert_eq!(text.lines().count(), 1, "{text:?}");
+            let (status, version) = text.trim_end_matches('\n').split_once('\t').unwrap();
+            assert_eq!(status.trim_end(), "ii");
+            assert!(!version.is_empty());
         }
 
         struct TempDir(PathBuf);

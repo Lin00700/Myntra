@@ -67,9 +67,11 @@ class ConcordUpdates {
     @visibleForTesting Abi? abi,
     @visibleForTesting Future<Directory> Function()? supportDirectory,
     @visibleForTesting HelperClient? helper,
+    @visibleForTesting LinuxPackage? linuxPackage,
   }) : _request = client ?? Request(),
        _testFeedUri = testFeed,
        _abi = abi ?? Abi.current(),
+       _linuxPackage = linuxPackage ?? installedLinuxPackage,
        _supportDirectory = supportDirectory ?? getApplicationSupportDirectory,
        _linuxHelper =
            helper ??
@@ -102,6 +104,7 @@ class ConcordUpdates {
   final Request _request;
   final Uri? _testFeedUri;
   final Abi _abi;
+  final LinuxPackage _linuxPackage;
   final Future<Directory> Function() _supportDirectory;
   final HelperClient? _linuxHelper;
   bool _linuxHelperReady = false;
@@ -114,7 +117,7 @@ class ConcordUpdates {
       _linuxHelper != null && _abi == Abi.linuxX64 && _linuxHelperReady;
 
   SelfUpdateAsset? get _asset => _usesLinuxHelper
-      ? concordReleaseAssetFor(_abi)
+      ? concordReleaseAssetFor(_abi, linuxPackage: _linuxPackage)
       : selfUpdateAssetFor(
           _abi,
           replaceable: Platform.isWindows
@@ -173,7 +176,7 @@ class ConcordUpdates {
     UpdateChannel channel, {
     required bool automatic,
   }) async {
-    final asset = concordReleaseAssetFor(_abi);
+    final asset = concordReleaseAssetFor(_abi, linuxPackage: _linuxPackage);
     if (asset == null) return null;
     await _linuxHelperStatus();
     final installed = ReleaseVersion.tryParse(installedTag)!;
