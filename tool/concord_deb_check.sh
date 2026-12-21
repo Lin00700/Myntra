@@ -89,7 +89,12 @@ unloadable=0
 while IFS= read -r -d '' file; do
   [ "$(head -c 4 "$file" | tr -d '\0')" = "$elf" ] || continue
   libraries=$(ldd "$file" 2>&1 || true)
-  if grep -q 'not found' <<< "$libraries"; then
+  missing=$(grep 'not found' <<< "$libraries" || true)
+  # The jni plugin's bridge runs only inside a JVM; the desktop app never loads it.
+  if [ "${file##*/}" = libdartjni.so ]; then
+    missing=$(grep -v '^[[:space:]]*libjvm\.so => not found' <<< "$missing" || true)
+  fi
+  if [ -n "$missing" ]; then
     echo "$file does not load here:"
     echo "$libraries"
     unloadable=1
