@@ -391,8 +391,7 @@ Future<void> _firewallReloaded(_App app, _Probes probes) async {
       'nftables.service',
     ]);
   }
-  if (await _hasCommand('firewall-cmd') &&
-      (await Process.run('firewall-cmd', ['--state'])).exitCode == 0) {
+  if (await _firewalldRuns()) {
     await trigger('firewall-cmd --reload', 'firewall-cmd', ['--reload']);
   }
 }
@@ -664,6 +663,14 @@ Future<bool> _hasCommand(String name) async {
     name,
   ]);
   return result.exitCode == 0;
+}
+
+/// Fedora's polkit refuses `firewall-cmd --state` to an account that is not
+/// root, which reads as no firewalld and skips every check that needs it.
+Future<bool> _firewalldRuns() async {
+  if (!await _hasCommand('firewall-cmd')) return false;
+  final state = await Process.run('sudo', ['-n', 'firewall-cmd', '--state']);
+  return state.exitCode == 0;
 }
 
 Future<bool> _systemdActive(String unit) async {
@@ -1104,8 +1111,7 @@ final class _LinuxNetns {
         await process.exitCode;
       }
     }
-    if (await _hasCommand('firewall-cmd') &&
-        (await Process.run('firewall-cmd', ['--state'])).exitCode == 0) {
+    if (await _firewalldRuns()) {
       await Process.run('sudo', [
         '-n',
         'firewall-cmd',
@@ -1177,8 +1183,7 @@ final class _LinuxNetns {
         _natTable,
       ]);
     }
-    if (await _hasCommand('firewall-cmd') &&
-        (await Process.run('firewall-cmd', ['--state'])).exitCode == 0) {
+    if (await _firewalldRuns()) {
       await Process.run('sudo', [
         '-n',
         'firewall-cmd',
