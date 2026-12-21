@@ -133,6 +133,18 @@ SelfUpdateAsset? selfUpdateAssetFor(Abi abi, {required bool replaceable}) {
   };
 }
 
+/// Release asset Concord checks for on [abi], including Linux RPMs downloaded
+/// from the release page rather than installed in place.
+SelfUpdateAsset? concordReleaseAssetFor(Abi abi) => switch (abi) {
+  Abi.linuxX64 => (
+    os: ReleaseOs.linux,
+    arch: ReleaseArch.amd64,
+    form: null,
+    extension: 'rpm',
+  ),
+  _ => selfUpdateAssetFor(abi, replaceable: true),
+};
+
 String updateAssetName(String tag, SelfUpdateAsset asset) {
   return releaseAssetName(
     version: releaseVersionOfTag(tag),

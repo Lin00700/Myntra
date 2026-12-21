@@ -163,6 +163,13 @@ class _ConcordUpdatePanelState extends State<ConcordUpdatePanel> {
     });
   }
 
+  Future<void> _openDownload(String tag) async {
+    final opened = await openReleasePage(tag).catchError((_) => false);
+    if (!opened && mounted) {
+      setState(() => _status = _Status.failed);
+    }
+  }
+
   Future<void> _install(String tag, {bool rollback = false}) async {
     _restart?.cancel();
     await _perform(() async {
@@ -240,9 +247,11 @@ class _ConcordUpdatePanelState extends State<ConcordUpdatePanel> {
                 TextButton(
                   onPressed: _busy
                       ? null
-                      : () => widget.updates.canInstall
-                            ? _install(tag)
-                            : openReleasePage(tag),
+                      : () => unawaited(
+                          widget.updates.canInstall
+                              ? _install(tag)
+                              : _openDownload(tag),
+                        ),
                   child: Text(
                     '${widget.updates.canInstall ? labels.installUpdate : labels.goDownload} · $tag',
                   ),

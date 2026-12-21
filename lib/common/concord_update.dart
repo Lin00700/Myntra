@@ -11,6 +11,7 @@ import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/common/system.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -57,9 +58,16 @@ Future<bool> startConcordWindowsUpdate({
 }
 
 class ConcordUpdates {
-  ConcordUpdates(this.installedTag, {Request? client, Uri? testFeed})
-    : _request = client ?? Request(),
-      _testFeedUri = testFeed;
+  ConcordUpdates(
+    this.installedTag, {
+    Request? client,
+    Uri? testFeed,
+    @visibleForTesting Abi? abi,
+    @visibleForTesting Future<Directory> Function()? supportDirectory,
+  }) : _request = client ?? Request(),
+       _testFeedUri = testFeed,
+       _abi = abi ?? Abi.current(),
+       _supportDirectory = supportDirectory ?? getApplicationSupportDirectory;
 
   static ConcordUpdates? forBuild() {
     final tag = builtReleaseTag;
@@ -87,23 +95,25 @@ class ConcordUpdates {
   final String installedTag;
   final Request _request;
   final Uri? _testFeedUri;
+  final Abi _abi;
+  final Future<Directory> Function() _supportDirectory;
   final _macos = switch (macosAppUpdate) {
     final app? => MacosAppUpdate(app.bundle, expectedBundleId: concordBundleId),
     null => null,
   };
 
   SelfUpdateAsset? get _asset => selfUpdateAssetFor(
-    Abi.current(),
+    _abi,
     replaceable: Platform.isWindows
         ? isInstalledWindowsBuild
         : _macos?.canReplace ?? false,
   );
 
   bool get canInstall => _asset != null;
-  bool get canInstallUnattended => _macos?.canReplace ?? false;
+  bool get canInstallUnattended => canInstall && (_macos?.canReplace ?? false);
 
   Future<Directory> get _root async {
-    final data = await getApplicationSupportDirectory();
+    final data = await _supportDirectory();
     return Directory(
       p.join(data.path, 'concord-updates'),
     ).create(recursive: true);
@@ -141,7 +151,7 @@ class ConcordUpdates {
     UpdateChannel channel, {
     required bool automatic,
   }) async {
-    final asset = selfUpdateAssetFor(Abi.current(), replaceable: true);
+    final asset = concordReleaseAssetFor(_abi);
     if (asset == null) return null;
     final installed = ReleaseVersion.tryParse(installedTag)!;
     final skipped = automatic

@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:fl_clash/common/app_update.dart';
 import 'package:fl_clash/common/concord_update.dart';
 import 'package:fl_clash/common/exception.dart';
@@ -18,24 +21,56 @@ const SelfUpdateAsset _installer = (
   extension: 'exe',
 );
 
+const SelfUpdateAsset _linuxRpm = (
+  os: ReleaseOs.linux,
+  arch: ReleaseArch.amd64,
+  form: null,
+  extension: 'rpm',
+);
+
 Map<String, dynamic> _release(
   String tag, {
   bool pre = false,
   bool draft = false,
   bool signed = true,
+  SelfUpdateAsset asset = _installer,
 }) => {
   'tag_name': tag,
   'draft': draft,
   'prerelease': pre,
   'assets': [
     for (final name in [
-      updateAssetName(tag, _installer),
+      updateAssetName(tag, asset),
       updateChecksumsName(tag),
       if (signed) updateSignatureName(tag),
     ])
       {'name': name},
   ],
 };
+
+class _ReleaseFeedAdapter implements HttpClientAdapter {
+  _ReleaseFeedAdapter(this.releases);
+
+  final List<Map<String, dynamic>> releases;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromString(
+      jsonEncode(releases),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
 
 void main() {
   test(
@@ -161,4 +196,69 @@ void main() {
     tamper = true;
     await expectLater(download(), throwsA(isA<ReleaseNotVerifiedException>()));
   });
+
+  test(
+    'Linux Concord checks RPM releases without enabling in-place install',
+    () async {
+      final asset = concordReleaseAssetFor(Abi.linuxX64);
+      expect(asset, _linuxRpm);
+      expect(
+        updateAssetName('concord-v3.2.0-pre.1', asset!),
+        'Myntra-Concord-3.2.0-pre.1-linux-amd64.rpm',
+      );
+      expect(selfUpdateAssetFor(Abi.linuxX64, replaceable: true), isNull);
+      expect(concordReleaseAssetFor(Abi.linuxArm64), isNull);
+
+      final releases = [
+        _release('concord-v3.3.0', asset: _installer),
+        _release('concord-v3.2.0', asset: _linuxRpm),
+        _release('concord-v3.2.1-pre.1', pre: true, asset: _linuxRpm),
+      ];
+      expect(
+        newestConcordTag(
+          releases,
+          channel: UpdateChannel.stable,
+          asset: _linuxRpm,
+        ),
+        'concord-v3.2.0',
+      );
+      expect(
+        newestConcordTag(
+          releases,
+          channel: UpdateChannel.pre,
+          asset: _linuxRpm,
+        ),
+        'concord-v3.2.1-pre.1',
+      );
+
+      final support = await Directory.systemTemp.createTemp(
+        'concord-linux-upd-',
+      );
+      addTearDown(() => support.delete(recursive: true));
+      final client = Request()
+        ..dio.httpClientAdapter = _ReleaseFeedAdapter(releases);
+      final updates = ConcordUpdates(
+        'concord-v3.1.0',
+        client: client,
+        abi: Abi.linuxX64,
+        supportDirectory: () async => support,
+      );
+
+      expect(updates.canInstall, isFalse);
+      expect(updates.canInstallUnattended, isFalse);
+      expect(
+        await updates.check(UpdateChannel.stable, automatic: false),
+        'concord-v3.2.0',
+      );
+      expect(
+        await updates.check(UpdateChannel.pre, automatic: true),
+        'concord-v3.2.1-pre.1',
+      );
+      expect(await updates.rollbackTag(), isNull);
+      await expectLater(
+        updates.download('concord-v3.2.0'),
+        throwsFormatException,
+      );
+    },
+  );
 }
