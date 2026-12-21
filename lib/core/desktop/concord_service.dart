@@ -472,6 +472,11 @@ final class ConcordService extends CoreHandlerInterface {
           in (config['proxies'] as List? ?? const []).whereType<Map>())
         if (proxy['name'] case final String name) name: concordNodeFacts(proxy),
     };
+    _guard?.nodePorts = {
+      for (final proxy
+          in (config['proxies'] as List? ?? const []).whereType<Map>())
+        ?int.tryParse('${proxy['port']}'),
+    };
     _tunDevice = null;
     if (guardsTraffic && hasConcordTun(config)) {
       final device = _tunDevice = await _newTunDevice();
@@ -553,6 +558,10 @@ final class ConcordService extends CoreHandlerInterface {
   /// Ends a run that lost its profile. A guarded one keeps its block, as only
   /// the user's own stop opens it.
   Future<void> failRun() => _engineCommand(_stopAfterFailure);
+
+  Future<void> setSshPorts(List<int> ports) async {
+    if (guardsTraffic) await _guard!.setSshPorts(ports);
+  }
 
   /// The Helper outlives the Core, so a stop opens the block with or without it.
   @override

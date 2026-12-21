@@ -963,6 +963,8 @@ struct EngageGuard {
     tun_interface: String,
     lan: Vec<String>,
     strict: bool,
+    #[serde(default)]
+    ssh_ports: Option<Vec<u32>>,
 }
 
 #[derive(Deserialize)]
@@ -1004,6 +1006,7 @@ impl GuardRequest {
                     &params.lan,
                     params.strict,
                     &guarded_core()?,
+                    params.ssh_ports.as_deref(),
                 )
             }
             Self::Hold(params) => killswitch::hold(&params.lan, &guarded_core()?),

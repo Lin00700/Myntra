@@ -22,6 +22,8 @@ final class ConcordRunGuard {
   final Duration _recheckInterval;
   final _commands = SerialTaskScheduler();
   List<String> _lan = const [];
+  List<int> _sshPorts = const [22];
+  Set<int> _nodePorts = const {};
   String? _interface;
   bool _left = false;
   bool _paused = false;
@@ -46,6 +48,14 @@ final class ConcordRunGuard {
   bool get holdsRun => engaged || _left;
 
   List<String> get lan => _lan;
+
+  /// Blocking a port a node listens on would cut the Core off from it.
+  set nodePorts(Set<int> ports) => _nodePorts = Set.unmodifiable(ports);
+
+  List<int> get _guardedSshPorts => [
+    for (final port in _sshPorts)
+      if (!_nodePorts.contains(port)) port,
+  ];
 
   /// A new Core begins with no run; the old one's block stays until a stop.
   void forget() {
@@ -205,6 +215,12 @@ final class ConcordRunGuard {
     }
   });
 
+  /// Strict mode holds SSH on these ports to the tunnel and the LAN.
+  Future<void> setSshPorts(List<int> ports) => _commands.run(() async {
+    _sshPorts = List.unmodifiable(ports);
+    if (engaged) await _engage();
+  });
+
   /// The refused entries go back as the app wrote them, so it can drop them.
   Future<void> setLan(List<String> entries) => _commands.run(() async {
     _lan = List.unmodifiable(entries);
@@ -242,6 +258,7 @@ final class ConcordRunGuard {
           tunInterface: _interface!,
           lan: _lan,
           strict: false,
+          sshPorts: _guardedSshPorts,
         );
         return _show(status);
       } on HelperException catch (error) {
@@ -260,6 +277,7 @@ final class ConcordRunGuard {
         tunInterface: _interface!,
         lan: _lan,
         strict: false,
+        sshPorts: _guardedSshPorts,
       );
     } on HelperException catch (_) {
       return null;
