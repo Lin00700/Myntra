@@ -6,13 +6,13 @@
 
 ***万流归途。***
 
-**防 IP 泄露的电脑代理软件（NaiveProxy 客户端，支持 Windows 和 macOS；Linux 版支持 Fedora、Debian 13、Ubuntu 26.04，停在 Myntra Concord 3.5.0）。** 强制全局隧道与操作系统级防火墙断网保护——连接期间，所有流量要么走隧道，要么不出去，不守规矩的程序和 AI 助手都没法绕开它暴露你的真实 IP。它管不到的情况见[局限](#局限)。
+**防 IP 泄露的代理软件（NaiveProxy 客户端），支持 Windows、macOS、Linux（deb 系和 rpm 系）和 iOS（需要自己编译），见[支持的系统](#支持的系统)。** 强制全局隧道与操作系统级防火墙断网保护——连接期间，所有流量要么走隧道，要么不出去，不守规矩的程序和 AI 助手都没法绕开它暴露你的真实 IP。它管不到的情况见[局限](#局限)。
 
 **禁止在中国大陆使用，禁止用于任何黑灰产。** 详见[禁止用途](#禁止用途)。
 
 [![Latest Release](https://img.shields.io/github/v/release/Link2theWorld/Myntra?style=flat-square&color=7C6AF6)](https://github.com/Link2theWorld/Myntra/releases/latest)
 [![License](https://img.shields.io/github/license/Link2theWorld/Myntra?style=flat-square)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-555?style=flat-square)](#下载)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS-555?style=flat-square)](#支持的系统)
 [![Core](https://img.shields.io/badge/core-Concord-555?style=flat-square)](https://github.com/concord-net/concord)
 [![GitHub Stars](https://img.shields.io/github/stars/Link2theWorld/Myntra?style=flat-square&color=E55A8E)](https://github.com/Link2theWorld/Myntra/stargazers)
 
@@ -214,6 +214,20 @@ Myntra 只为个人在自己的电脑上保护隐私而做。以下用途一律�
 
 ## 下载
 
+### 支持的系统
+
+| 系统 | 支持的版本 | 怎么装 | 更新 |
+| --- | --- | --- | --- |
+| Windows | Windows 10 及以上，x64 和 ARM64 | 安装包或便携版 | x64 持续更新；ARM64 停在 3.5.0 |
+| macOS | macOS 12 及以上，Apple 芯片和 Intel | dmg | Apple 芯片持续更新；Intel 停在 3.5.0 |
+| Linux（deb 系） | Debian 13、Ubuntu 26.04，x86_64 | `.deb`，自带 apt 软件源 | 停在 3.5.0 |
+| Linux（rpm 系） | Fedora，x86_64 | `.rpm`，自带 dnf 软件源 | 停在 3.5.0 |
+| iOS | iOS 15 及以上，iPhone 和 iPad | 不提供安装包，用 Mac 和自己的 Apple 开发者账号编译签名，见 [ios/README_zh_CN.md](ios/README_zh_CN.md) | 自己从源码重新编译 |
+
+iOS 系统不给应用防火墙，所以 iOS 版没有断网保护和严格模式，见[局限](#局限)。
+
+### 下载安装包
+
 到 [GitHub Releases](https://github.com/Link2theWorld/Myntra/releases/latest) 下载最新版本。
 
 | 平台 | 文件 |
@@ -359,8 +373,8 @@ iOS 版，并用自己的 Apple 开发者账号签名。
 ## 致谢
 
 感谢 [FlClash](https://github.com/chen08209/FlClash) 贡献者提供以 GPL-3.0 发布的原始代码，
-感谢 [Concord](https://github.com/concord-net/concord) 提供代理内核，
-以及 [mihomo](https://github.com/MetaCubeX/mihomo) 提供早期版本的内核。
+感谢 [Concord](https://github.com/concord-net/concord) 提供电脑版的代理内核，
+以及 [mihomo](https://github.com/MetaCubeX/mihomo) 提供 iOS 版和早期电脑版的内核。
 NaiveProxy 支持来自 [NaiveProxy](https://github.com/klzgrad/naiveproxy) 和
 [cronet-go](https://github.com/SagerNet/cronet-go)。
 

@@ -1,18 +1,18 @@
 <div align="center">
 
-<img src="assets/images/icon.png" alt="Myntra — Leak-Proof NaiveProxy Client for Windows, macOS, and Linux" width="88">
+<img src="assets/images/icon.png" alt="Myntra — Leak-Proof NaiveProxy Client for Windows, macOS, Linux and iOS" width="88">
 
 # Myntra — Leak-Proof NaiveProxy Client
 
 ***Every packet through the veil, or none at all.***
 
-**A leak-proof NaiveProxy desktop client for Windows and macOS, with a Linux build for Fedora, Debian 13 and Ubuntu 26.04 kept on Myntra Concord 3.5.0.** While connected, forced TUN strict routing and an OS-level WFP/pf/nftables firewall kill switch ensure every connection leaves through the tunnel or not at all—so neither a misbehaving app nor an AI agent can expose your real IP. [Limitations](#limitations) lists what it does not cover.
+**A leak-proof NaiveProxy client for Windows, macOS, Linux (deb- and rpm-based) and iOS (build it yourself); see [Supported systems](#supported-systems).** While connected, forced TUN strict routing and an OS-level WFP/pf/nftables firewall kill switch ensure every connection leaves through the tunnel or not at all—so neither a misbehaving app nor an AI agent can expose your real IP. [Limitations](#limitations) lists what it does not cover.
 
 **Use in mainland China and any fraud or abuse are prohibited.** See [Prohibited use](#prohibited-use).
 
 [![Latest Release](https://img.shields.io/github/v/release/Link2theWorld/Myntra?style=flat-square&color=7C6AF6)](https://github.com/Link2theWorld/Myntra/releases/latest)
 [![License](https://img.shields.io/github/license/Link2theWorld/Myntra?style=flat-square)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-555?style=flat-square)](#download)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20iOS-555?style=flat-square)](#supported-systems)
 [![Core](https://img.shields.io/badge/core-Concord-555?style=flat-square)](https://github.com/concord-net/concord)
 [![GitHub Stars](https://img.shields.io/github/stars/Link2theWorld/Myntra?style=flat-square&color=E55A8E)](https://github.com/Link2theWorld/Myntra/stargazers)
 
@@ -249,6 +249,20 @@ responsibility; the project and its developers have nothing to do with it.
 
 ## Download
 
+### Supported systems
+
+| System | Supported versions | How to install | Updates |
+| --- | --- | --- | --- |
+| Windows | Windows 10 and later, x64 and ARM64 | Installer or portable zip | x64 keeps updating; ARM64 stays on 3.5.0 |
+| macOS | macOS 12 and later, Apple silicon and Intel | DMG | Apple silicon keeps updating; Intel stays on 3.5.0 |
+| Linux (deb-based) | Debian 13, Ubuntu 26.04, x86_64 | `.deb` with its own apt repository | Stays on 3.5.0 |
+| Linux (rpm-based) | Fedora, x86_64 | `.rpm` with its own dnf repository | Stays on 3.5.0 |
+| iOS | iOS 15 and later, iPhone and iPad | No download: build and sign it on a Mac with your own Apple developer account, as [ios/README.md](ios/README.md) explains | Rebuild from source yourself |
+
+iOS gives apps no firewall, so the iOS app has no kill switch and no strict mode; see [Limitations](#limitations).
+
+### Get a release
+
 Get the latest build from [GitHub Releases](https://github.com/Link2theWorld/Myntra/releases/latest).
 
 | Platform | File |
@@ -418,8 +432,8 @@ how to build the iOS app and sign it with your own Apple developer account.
 ## Acknowledgements
 
 Thanks to the [FlClash](https://github.com/chen08209/FlClash) contributors for the original GPL-3.0 code, to
-[Concord](https://github.com/concord-net/concord) for the proxy core, and to [mihomo](https://github.com/MetaCubeX/mihomo)
-for the core of earlier versions.
+[Concord](https://github.com/concord-net/concord) for the desktop proxy core, and to
+[mihomo](https://github.com/MetaCubeX/mihomo) for the core of the iOS app and earlier desktop versions.
 NaiveProxy support comes from [NaiveProxy](https://github.com/klzgrad/naiveproxy) and
 [cronet-go](https://github.com/SagerNet/cronet-go).
 
