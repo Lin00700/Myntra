@@ -73,7 +73,7 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev liblzma-dev rpm patchelf
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev liblzma-dev rpm patchelf gnupg
       - name: Install pinned Concord toolchain
         run: rustup toolchain install 1.100.0 --profile minimal
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
@@ -130,6 +130,27 @@ jobs:
             echo "MYNTRA_MACOS_SIGNING_IDENTITY=$identity"
             echo "MYNTRA_MACOS_NOTARY_PROFILE=myntra-notary"
           } >> "$GITHUB_ENV"
+      - name: Import RPM GPG signing key
+        if: matrix.platform == 'linux'
+        env:
+          MYNTRA_RPM_SIGNING_KEY: ${{ secrets.MYNTRA_RPM_SIGNING_KEY }}
+        run: |
+          if [[ -z "$MYNTRA_RPM_SIGNING_KEY" ]]; then
+            echo "::error::MYNTRA_RPM_SIGNING_KEY is not set"
+            exit 1
+          fi
+          gnupg="$RUNNER_TEMP/rpm-gnupg"
+          rm -rf "$gnupg"
+          mkdir -p "$gnupg"
+          chmod 700 "$gnupg"
+          export GNUPGHOME="$gnupg"
+          printf '%s\n' "$MYNTRA_RPM_SIGNING_KEY" | gpg --batch --import
+          expected='E229C704ABB90E2264DB55830AA57416EDF040CF'
+          gpg --batch --list-secret-keys --with-colons "$expected" | grep -q "^fpr:::::::::${expected}:$"
+          {
+            echo "GNUPGHOME=$gnupg"
+            echo "MYNTRA_RPM_GPG_NAME=$expected"
+          } >> "$GITHUB_ENV"
       - name: Build and inspect the release packages
         env:
           TAG: ${{ github.ref_name }}
@@ -148,6 +169,14 @@ jobs:
           rpm -qpi "${rpms[0]}"
           rpm -qp --requires "${rpms[0]}"
           rpm -qp --scripts "${rpms[0]}"
+          rpmdb="$RUNNER_TEMP/rpm-verify-db"
+          rm -rf "$rpmdb"
+          mkdir -p "$rpmdb"
+          rpm --dbpath "$rpmdb" --import linux/packaging/rpm/myntra-concord-rpm.asc
+          verify="$(rpm --dbpath "$rpmdb" -K "${rpms[0]}")"
+          printf '%s\n' "$verify"
+          grep -Fq 'digests signatures OK' <<< "$verify"
+          rm -rf "$rpmdb"
           payload="$(rpm -qpl "${rpms[0]}")"
           printf '%s\n' "$payload"
           for required in \
@@ -157,9 +186,12 @@ jobs:
             /usr/libexec/myntra-concord/geodata/cn_domain.mrs \
             /usr/libexec/myntra-concord/geodata/cn_ip.mrs \
             /usr/bin/myntra-concord \
-            /usr/share/applications/io.github.link2theworld.myntra.concord.desktop; do
+            /usr/share/applications/io.github.link2theworld.myntra.concord.desktop \
+            /etc/yum.repos.d/myntra-concord.repo \
+            /etc/pki/rpm-gpg/RPM-GPG-KEY-myntra-concord; do
             grep -Fxq "$required" <<< "$payload"
           done
+          rpm -qp --configfiles "${rpms[0]}" | grep -Fxq '/etc/yum.repos.d/myntra-concord.repo'
           ! grep -Ei '(MyntraCore|FlClashCore|MyntraHelperService)' <<< "$payload"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -169,6 +201,11 @@ jobs:
       - name: Delete the signing keychain
         if: always() && env.MYNTRA_MACOS_KEYCHAIN != ''
         run: security delete-keychain "$MYNTRA_MACOS_KEYCHAIN"
+      - name: Delete the RPM signing keyring
+        if: always() && env.GNUPGHOME != ''
+        run: |
+          gpgconf --kill gpg-agent || true
+          rm -rf "$GNUPGHOME"
 
   publish:
     needs: [version, package]
@@ -187,10 +224,10 @@ jobs:
         with:
           pattern: concord-*
           path: artifacts
-      - name: Install RPM verification tool
+      - name: Install RPM and repository tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y rpm
+          sudo apt-get install -y rpm createrepo-c gnupg
       - run: dart tool/package.dart merge artifacts/* --out dist
       - name: Sign Concord update checksums
         env:
@@ -204,3 +241,75 @@ jobs:
           name: Myntra Concord ${{ github.ref_name }}
           prerelease: ${{ needs.version.outputs.channel == 'pre' }}
           make_latest: ${{ needs.version.outputs.channel == 'stable' }}
+      - name: Publish signed DNF repository to gh-pages
+        env:
+          CHANNEL: ${{ needs.version.outputs.channel }}
+          MYNTRA_RPM_SIGNING_KEY: ${{ secrets.MYNTRA_RPM_SIGNING_KEY }}
+        run: |
+          if [[ -z "$MYNTRA_RPM_SIGNING_KEY" ]]; then
+            echo "::error::MYNTRA_RPM_SIGNING_KEY is not set"
+            exit 1
+          fi
+          expected='E229C704ABB90E2264DB55830AA57416EDF040CF'
+          gnupg="$RUNNER_TEMP/rpm-gnupg"
+          rm -rf "$gnupg"
+          mkdir -p "$gnupg"
+          chmod 700 "$gnupg"
+          echo "GNUPGHOME=$gnupg" >> "$GITHUB_ENV"
+          export GNUPGHOME="$gnupg"
+          printf '%s\n' "$MYNTRA_RPM_SIGNING_KEY" | gpg --batch --import
+          gpg --batch --list-secret-keys --with-colons "$expected" | grep -q "^fpr:::::::::${expected}:$"
+          rpms=(dist/*.rpm)
+          test "${#rpms[@]}" -eq 1 && test -f "${rpms[0]}"
+          rpmdb="$RUNNER_TEMP/rpm-publish-verify-db"
+          rm -rf "$rpmdb"
+          mkdir -p "$rpmdb"
+          rpm --dbpath "$rpmdb" --import linux/packaging/rpm/myntra-concord-rpm.asc
+          verify="$(rpm --dbpath "$rpmdb" -K "${rpms[0]}")"
+          printf '%s\n' "$verify"
+          grep -Fq 'digests signatures OK' <<< "$verify"
+          rm -rf "$rpmdb"
+          pages="$RUNNER_TEMP/gh-pages"
+          rm -rf "$pages"
+          git fetch --depth 1 origin gh-pages
+          git worktree add --detach "$pages" FETCH_HEAD
+          mkdir -p "$pages/rpm/$CHANNEL"
+          cp linux/packaging/rpm/myntra-concord-rpm.asc "$pages/rpm/myntra-concord-rpm.asc"
+          newest="$(basename "${rpms[0]}")"
+          cp "${rpms[0]}" "$pages/rpm/$CHANNEL/$newest"
+          mapfile -t existing < <((find "$pages/rpm/$CHANNEL" -maxdepth 1 -type f -name '*.rpm' -printf '%f\n' | grep -Fxv "$newest" || true) | sort -Vr)
+          for old in "${existing[@]:1}"; do
+            rm -f "$pages/rpm/$CHANNEL/$old"
+          done
+          rm -rf "$pages/rpm/$CHANNEL/repodata"
+          createrepo_c --no-database "$pages/rpm/$CHANNEL"
+          gpg --batch --yes --armor --detach-sign \
+            --local-user "$expected" \
+            --output "$pages/rpm/$CHANNEL/repodata/repomd.xml.asc" \
+            "$pages/rpm/$CHANNEL/repodata/repomd.xml"
+          verify_gnupg="$RUNNER_TEMP/rpm-verify-gnupg"
+          rm -rf "$verify_gnupg"
+          mkdir -p "$verify_gnupg"
+          chmod 700 "$verify_gnupg"
+          GNUPGHOME="$verify_gnupg" gpg --batch --import "$pages/rpm/myntra-concord-rpm.asc"
+          GNUPGHOME="$verify_gnupg" gpg --batch --verify \
+            "$pages/rpm/$CHANNEL/repodata/repomd.xml.asc" \
+            "$pages/rpm/$CHANNEL/repodata/repomd.xml"
+          rm -rf "$verify_gnupg"
+          git -C "$pages" config user.name 'github-actions[bot]'
+          git -C "$pages" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C "$pages" add -A rpm
+          if ! git -C "$pages" diff --cached --quiet; then
+            git -C "$pages" commit -m "chore(rpm): publish Myntra Concord ${GITHUB_REF_NAME} (${CHANNEL})"
+            git -C "$pages" push origin HEAD:refs/heads/gh-pages
+          fi
+      - name: Clean up RPM repository scratch files
+        if: always()
+        run: |
+          if [[ -n "${GNUPGHOME:-}" ]]; then
+            gpgconf --kill gpg-agent || true
+            rm -rf "$GNUPGHOME"
+          fi
+          if [[ -d "$RUNNER_TEMP/gh-pages" ]]; then
+            git worktree remove --force "$RUNNER_TEMP/gh-pages" || rm -rf "$RUNNER_TEMP/gh-pages"
+          fi

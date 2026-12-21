@@ -112,22 +112,58 @@ jobs:
       - name: Install build and RPM tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev liblzma-dev rpm patchelf
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev liblzma-dev rpm patchelf createrepo-c gnupg
           rustup toolchain install 1.100.0 --profile minimal
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
       - run: flutter pub get
+      - name: Generate ephemeral RPM GPG key
+        run: |
+          gnupg="$RUNNER_TEMP/test-gnupg"
+          rm -rf "$gnupg"
+          mkdir -p "$gnupg"
+          chmod 700 "$gnupg"
+          export GNUPGHOME="$gnupg"
+          gpg --batch --gen-key <<'EOF'
+          %no-protection
+          Key-Type: RSA
+          Key-Length: 2048
+          Key-Usage: sign
+          Name-Real: Myntra Concord CI Test
+          Expire-Date: 0
+          %commit
+          EOF
+          fpr="$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test -n "$fpr"
+          pubkey="$RUNNER_TEMP/test-rpm-pubkey.asc"
+          gpg --batch --armor --export "$fpr" > "$pubkey"
+          test -s "$pubkey"
+          {
+            echo "GNUPGHOME=$gnupg"
+            echo "MYNTRA_RPM_GPG_NAME=$fpr"
+            echo "MYNTRA_RPM_GPG_PUBKEY=$pubkey"
+          } >> "$GITHUB_ENV"
       - name: Build the RPM package
         run: dart tool/package.dart linux --concord --arch amd64 --tag concord-v0.0.1-pre.1 --env pre
-      - name: Inspect the RPM payload
+      - name: Inspect the RPM payload, signature, and DNF repo
         run: |
           rpms=(dist/*.rpm)
           test "${#rpms[@]}" -eq 1 && test -f "${rpms[0]}"
           rpm -qpi "${rpms[0]}"
           rpm -qp --requires "${rpms[0]}"
           rpm -qp --scripts "${rpms[0]}"
+          gpg --batch --show-keys --with-colons linux/packaging/rpm/myntra-concord-rpm.asc \
+            | grep -q '^fpr:::::::::E229C704ABB90E2264DB55830AA57416EDF040CF:$'
+          rpmdb="$RUNNER_TEMP/test-rpmdb"
+          rm -rf "$rpmdb"
+          mkdir -p "$rpmdb"
+          rpm --dbpath "$rpmdb" --import "$MYNTRA_RPM_GPG_PUBKEY"
+          verify="$(rpm --dbpath "$rpmdb" -K "${rpms[0]}")"
+          printf '%s\n' "$verify"
+          grep -Fq 'digests signatures OK' <<< "$verify"
+          rm -rf "$rpmdb"
           payload="$(rpm -qpl "${rpms[0]}")"
           printf '%s\n' "$payload"
           for required in \
@@ -137,10 +173,36 @@ jobs:
             /usr/libexec/myntra-concord/geodata/cn_domain.mrs \
             /usr/libexec/myntra-concord/geodata/cn_ip.mrs \
             /usr/bin/myntra-concord \
-            /usr/share/applications/io.github.link2theworld.myntra.concord.desktop; do
+            /usr/share/applications/io.github.link2theworld.myntra.concord.desktop \
+            /etc/yum.repos.d/myntra-concord.repo \
+            /etc/pki/rpm-gpg/RPM-GPG-KEY-myntra-concord; do
             grep -Fxq "$required" <<< "$payload"
           done
+          rpm -qp --configfiles "${rpms[0]}" | grep -Fxq '/etc/yum.repos.d/myntra-concord.repo'
           ! grep -Ei '(MyntraCore|FlClashCore|MyntraHelperService)' <<< "$payload"
+          repo="$RUNNER_TEMP/test-dnf-repo/rpm/pre"
+          rm -rf "$RUNNER_TEMP/test-dnf-repo"
+          mkdir -p "$repo"
+          cp "${rpms[0]}" "$repo/"
+          createrepo_c --no-database "$repo"
+          gpg --batch --yes --armor --detach-sign \
+            --local-user "$MYNTRA_RPM_GPG_NAME" \
+            --output "$repo/repodata/repomd.xml.asc" \
+            "$repo/repodata/repomd.xml"
+          verify_gnupg="$RUNNER_TEMP/test-verify-gnupg"
+          rm -rf "$verify_gnupg"
+          mkdir -p "$verify_gnupg"
+          chmod 700 "$verify_gnupg"
+          GNUPGHOME="$verify_gnupg" gpg --batch --import "$MYNTRA_RPM_GPG_PUBKEY"
+          GNUPGHOME="$verify_gnupg" gpg --batch --verify \
+            "$repo/repodata/repomd.xml.asc" \
+            "$repo/repodata/repomd.xml"
+          rm -rf "$verify_gnupg" "$RUNNER_TEMP/test-dnf-repo"
+      - name: Delete ephemeral GPG keyring
+        if: always() && env.GNUPGHOME != ''
+        run: |
+          gpgconf --kill gpg-agent || true
+          rm -rf "$GNUPGHOME"
 
   macos:
     name: End to end on macOS
