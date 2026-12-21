@@ -176,13 +176,62 @@ class System {
 
   late final bool _hasSystemd = Directory('/run/systemd/system').existsSync();
 
-  bool get hasHelperService =>
-      isWindows || hasConcordHelper || (isLinux && !isAppImage && _hasSystemd);
+  @visibleForTesting
+  static bool supportsConcordHelper({
+    required bool isConcord,
+    required bool safeMode,
+    required bool isWindows,
+    required bool isMacOS,
+    required bool isLinux,
+    required bool isAppImage,
+    required bool hasSystemd,
+  }) =>
+      isConcord &&
+      !safeMode &&
+      (isWindows || isMacOS || (isLinux && !isAppImage && hasSystemd));
+
+  @visibleForTesting
+  static bool supportsHelperService({
+    required bool isConcord,
+    required bool safeMode,
+    required bool isWindows,
+    required bool isMacOS,
+    required bool isLinux,
+    required bool isAppImage,
+    required bool hasSystemd,
+  }) => isConcord
+      ? supportsConcordHelper(
+          isConcord: isConcord,
+          safeMode: safeMode,
+          isWindows: isWindows,
+          isMacOS: isMacOS,
+          isLinux: isLinux,
+          isAppImage: isAppImage,
+          hasSystemd: hasSystemd,
+        )
+      : isWindows || (isLinux && !isAppImage && hasSystemd);
+
+  bool get hasHelperService => supportsHelperService(
+    isConcord: appPath.isConcord,
+    safeMode: safeModeBuild,
+    isWindows: isWindows,
+    isMacOS: isMacOS,
+    isLinux: isLinux,
+    isAppImage: isAppImage,
+    hasSystemd: _hasSystemd,
+  );
 
   /// Concord has no kill switch of its own, so its TUN and block both take the
   /// Helper, which a safe mode build never reaches.
-  bool get hasConcordHelper =>
-      appPath.isConcord && !safeModeBuild && (isWindows || isMacOS);
+  bool get hasConcordHelper => supportsConcordHelper(
+    isConcord: appPath.isConcord,
+    safeMode: safeModeBuild,
+    isWindows: isWindows,
+    isMacOS: isMacOS,
+    isLinux: isLinux,
+    isAppImage: isAppImage,
+    hasSystemd: _hasSystemd,
+  );
 
   Future<bool> checkIsAdmin() async {
     if (hasHelperService) {
@@ -345,14 +394,21 @@ class System {
   /// admin password on macOS, where its setuid bit alone is refused. Linux has
   /// no kill switch to guard.
   Future<bool> runCoreAsAdministrator(String flag, String prompt) async {
-    if (!isWindows && !isMacOS) return true;
+    if (!isWindows && !isMacOS && !hasConcordHelper) return true;
     if (_refusesAdminPrompt()) return false;
     final program = appPath.isConcord ? appPath.helperPath : appPath.corePath;
     if (isWindows) {
       return await windows?.runasAndWait(program, flag) == 0;
     }
+    if (isLinux) {
+      return runLinuxConcordHelperFlag(program, flag);
+    }
     return _runAsMacOSAdministrator(program, flag, prompt);
   }
+
+  @visibleForTesting
+  Future<bool> runLinuxConcordHelperFlag(String helperPath, String flag) =>
+      linuxElevation.elevate([helperPath, flag]);
 
   Future<bool> _runAsMacOSAdministrator(
     String program,
@@ -389,6 +445,9 @@ class System {
     }
     if (hasHelperService) {
       return await linux?.registerService() ?? AuthorizeCode.error;
+    }
+    if (appPath.isConcord) {
+      return AuthorizeCode.unavailable;
     }
     if (isAppImage) {
       commonPrint.log(
@@ -740,6 +799,9 @@ final windows = system.isWindows ? Windows() : null;
 class Linux {
   static Linux? _instance;
 
+  @visibleForTesting
+  ProcessRunner runProcess = Process.run;
+
   Linux._internal();
 
   factory Linux() {
@@ -747,9 +809,17 @@ class Linux {
     return _instance!;
   }
 
+  @visibleForTesting
+  static String helperUnitPathFor({required bool isConcord}) =>
+      isConcord ? linuxConcordHelperUnit : helperUnitPath;
+
+  @visibleForTesting
+  static String helperSocketPathFor({required bool isConcord}) =>
+      isConcord ? linuxConcordHelperSocket : helperSocketPath;
+
   /// An autostarted session can beat systemd to starting the installed Helper.
   Future<AuthorizeCode> registerService() async {
-    if (await _isHelperStillStarting()) {
+    if (await isHelperStillStarting()) {
       commonPrint.log(
         'waiting for the helper service to start with the system',
       );
@@ -761,14 +831,20 @@ class Linux {
     return registerHelperService(installService);
   }
 
-  Future<bool> _isHelperStillStarting() async {
-    if (!File(helperUnitPath).existsSync() ||
-        FileSystemEntity.typeSync(helperSocketPath) !=
-            FileSystemEntityType.notFound) {
+  @visibleForTesting
+  Future<bool> isHelperStillStarting({
+    String? unitPath,
+    String? socketPath,
+  }) async {
+    final unit = unitPath ?? helperUnitPathFor(isConcord: appPath.isConcord);
+    final socket =
+        socketPath ?? helperSocketPathFor(isConcord: appPath.isConcord);
+    if (!File(unit).existsSync() ||
+        FileSystemEntity.typeSync(socket) != FileSystemEntityType.notFound) {
       return false;
     }
     try {
-      final result = await Process.run('systemctl', ['is-system-running']);
+      final result = await runProcess('systemctl', ['is-system-running']);
       final state = result.stdout.toString().trim();
       return state == 'starting' || state == 'initializing';
     } catch (_) {

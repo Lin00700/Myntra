@@ -669,10 +669,12 @@ class SetupAction extends _$SetupAction {
     return !await requestAdmin(needsTun(ref.read(patchClashConfigProvider)));
   }
 
-  /// Another build can replace the macOS copy, which the launch then skips.
+  /// Another build can replace the macOS copy or a Concord Helper, which the
+  /// launch then skips.
   @protected
   Future<bool> coreStillAuthorized() async =>
-      !system.isMacOS || await system.checkIsAdmin();
+      !(system.isMacOS || system.hasConcordHelper) ||
+      await system.checkIsAdmin();
 
   void _forgetTunAuthorization() {
     ref.read(authorizedTunEnableProvider.notifier).value =

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:fl_clash/common/constant.dart'
+    show concordHelperService, linuxConcordTunDevice;
 import 'package:fl_clash/core/desktop/concord.dart';
 import 'package:fl_clash/core/desktop/concord_network.dart';
 import 'package:fl_clash/models/clash_config.dart';
@@ -49,6 +51,37 @@ void main() {
   test('a TUN takes a utun past those in use', () {
     expect(freeUtunName(['lo0', 'en0', 'utun3']), 'utun64');
     expect(freeUtunName(['utun3', 'utun70', 'utunx']), 'utun71');
+  });
+
+  test('selects platform Concord TUN device name and strict-route policy', () {
+    expect(
+      concordTunDeviceName(isMacOS: false, isLinux: true),
+      linuxConcordTunDevice,
+    );
+    expect(linuxConcordTunDevice.length, lessThanOrEqualTo(15));
+    expect(
+      concordTunDeviceName(isMacOS: false, isLinux: false),
+      concordHelperService,
+    );
+    expect(
+      concordTunDeviceName(
+        isMacOS: true,
+        isLinux: false,
+        interfaces: ['en0', 'utun64'],
+      ),
+      'utun65',
+    );
+    expect(concordUsesStrictRoute(isWindows: true, isLinux: false), isTrue);
+    expect(concordUsesStrictRoute(isWindows: false, isLinux: true), isTrue);
+    expect(concordUsesStrictRoute(isWindows: false, isLinux: false), isFalse);
+
+    final locked = lockConcordNetwork(
+      {'proxies': const <Object?>[]},
+      device: concordTunDeviceName(isMacOS: false, isLinux: true),
+      strictRoute: concordUsesStrictRoute(isWindows: false, isLinux: true),
+    );
+    expect((locked['tun'] as Map)['device'], linuxConcordTunDevice);
+    expect((locked['tun'] as Map)['strict-route'], isTrue);
   });
 
   test('defaults enable strict TUN and fake-IP DNS without exposing LAN', () {

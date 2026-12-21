@@ -9,6 +9,12 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
+#ifdef MYNTRA_CONCORD_DESKTOP
+constexpr const char* kApplicationTitle = "Myntra Concord";
+#else
+constexpr const char* kApplicationTitle = "FlClash";
+#endif
+
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
@@ -46,11 +52,11 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "FlClash");
+    gtk_header_bar_set_title(header_bar, kApplicationTitle);
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "FlClash");
+    gtk_window_set_title(window, kApplicationTitle);
   }
 
   gtk_window_set_default_size(window, 680, 580);
@@ -140,11 +146,19 @@ static void my_application_before_emit(GApplication* application, GVariant* plat
 // current.
 static void my_application_after_emit(GApplication* application, GVariant* platform_data) {
   MyApplication* self = MY_APPLICATION(application);
-  // rust_api's window module adds this action once Dart listens to the window.
-  if (self->had_window_before_emit &&
-      g_action_group_has_action(G_ACTION_GROUP(application), "activate-window")) {
-    g_action_group_activate_action(G_ACTION_GROUP(application), "activate-window",
-                                   nullptr);
+  if (self->had_window_before_emit) {
+    GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
+    if (windows != nullptr) {
+      GtkWindow* window = GTK_WINDOW(windows->data);
+      gtk_window_set_skip_taskbar_hint(window, FALSE);
+      gtk_window_deiconify(window);
+      gtk_widget_show(GTK_WIDGET(window));
+      gtk_window_present(window);
+    }
+    if (g_action_group_has_action(G_ACTION_GROUP(application), "activate-window")) {
+      g_action_group_activate_action(G_ACTION_GROUP(application), "activate-window",
+                                     nullptr);
+    }
   }
   G_APPLICATION_CLASS(my_application_parent_class)->after_emit(application, platform_data);
 }

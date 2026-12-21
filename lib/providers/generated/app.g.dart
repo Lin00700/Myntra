@@ -559,7 +559,7 @@ final class StrictModeSupportedProvider
 }
 
 String _$strictModeSupportedHash() =>
-    r'7be17a3024cb42a0616d5f302aadd92c0e7f21a9';
+    r'85ce41b2e36454b0a626af47583674681e2a3adf';
 
 @ProviderFor(strictHolds)
 final strictHoldsProvider = StrictHoldsProvider._();

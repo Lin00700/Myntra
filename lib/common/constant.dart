@@ -29,6 +29,12 @@ const concordHelperService = 'MyntraConcordHelper';
 const macOSConcordHelper =
     '/Library/Application Support/Myntra Concord/MyntraConcordHelper';
 const macOSConcordHelperSocket = '/var/run/myntra-concord-helper.sock';
+const linuxConcordHelperSocket = '/run/myntra-concord/helper.sock';
+const linuxConcordHelperUnit =
+    '/etc/systemd/system/myntra-concord-helper.service';
+const linuxConcordBootGuardUnit =
+    '/etc/systemd/system/myntra-concord-bootguard.service';
+const linuxConcordTunDevice = 'myntra0';
 const concordHelperPortKey =
     'SYSTEM\\CurrentControlSet\\Services\\$concordHelperService\\Runtime';
 const helperPort = 47890;

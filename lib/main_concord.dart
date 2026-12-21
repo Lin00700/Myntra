@@ -27,11 +27,13 @@ import 'package:rust_api/window.dart';
 
 Future<void> main(List<String> args) async {
   const release = bool.fromEnvironment('CONCORD_RELEASE');
-  if (!(Platform.isLinux || Platform.isWindows || Platform.isMacOS) ||
-      !(kDebugMode && safeModeBuild ||
-          kReleaseMode &&
-              release &&
-              (Platform.isWindows || Platform.isMacOS))) {
+  if (!isConcordBuildSupported(
+    isDesktop: Platform.isLinux || Platform.isWindows || Platform.isMacOS,
+    debugMode: kDebugMode,
+    safeMode: safeModeBuild,
+    releaseMode: kReleaseMode,
+    concordRelease: release,
+  )) {
     throw UnsupportedError('Use a Concord desktop build target');
   }
   const fixtures = bool.fromEnvironment('CONCORD_FIXTURES');
@@ -68,7 +70,7 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   await desktopWindow.ensureInitialized();
-  final window = Platform.isMacOS ? desktopWindow : null;
+  final window = Platform.isMacOS || Platform.isLinux ? desktopWindow : null;
   final links = fixtures ? null : ConcordSessionLinks(core);
   runApp(
     links == null
@@ -85,6 +87,15 @@ Future<void> main(List<String> args) async {
   );
   await desktopWindow.show();
 }
+
+@visibleForTesting
+bool isConcordBuildSupported({
+  required bool isDesktop,
+  required bool debugMode,
+  required bool safeMode,
+  required bool releaseMode,
+  required bool concordRelease,
+}) => isDesktop && (debugMode && safeMode || releaseMode && concordRelease);
 
 @visibleForTesting
 String concordDataRoot(

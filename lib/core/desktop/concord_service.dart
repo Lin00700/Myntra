@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:async/async.dart';
 import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/common/constant.dart' show concordHelperService;
 import 'package:fl_clash/common/file.dart';
 import 'package:fl_clash/common/function.dart';
 import 'package:fl_clash/common/path.dart';
@@ -458,9 +457,16 @@ final class ConcordService extends CoreHandlerInterface {
   }
 
   Future<String> _newTunDevice() async {
-    if (!Platform.isMacOS) return concordHelperService;
-    final interfaces = await NetworkInterface.list(includeLinkLocal: true);
-    return freeUtunName(interfaces.map((interface) => interface.name));
+    final interfaces = Platform.isMacOS
+        ? (await NetworkInterface.list(
+            includeLinkLocal: true,
+          )).map((interface) => interface.name)
+        : const <String>[];
+    return concordTunDeviceName(
+      isMacOS: Platform.isMacOS,
+      isLinux: Platform.isLinux,
+      interfaces: interfaces,
+    );
   }
 
   Future<void> _prepareWorkingConfig(SetupBase base, int generation) async {
@@ -479,7 +485,10 @@ final class ConcordService extends CoreHandlerInterface {
         lockConcordNetwork(
           config,
           device: device,
-          strictRoute: Platform.isWindows,
+          strictRoute: concordUsesStrictRoute(
+            isWindows: Platform.isWindows,
+            isLinux: Platform.isLinux,
+          ),
         ),
       );
     }

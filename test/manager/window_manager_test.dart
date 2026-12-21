@@ -95,6 +95,9 @@ class _RecordingWindowPort implements WindowPort {
   Future<void> hide() async {}
 
   @override
+  Future<void> minimize() async {}
+
+  @override
   Future<void> toggle() async {}
 
   @override

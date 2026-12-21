@@ -9,7 +9,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/app_icon.dart';
 import 'package:fl_clash/providers/core.dart';
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show mapEquals, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -96,9 +96,30 @@ class StrictMode extends _$StrictMode with AutoDisposeNotifierMixin {
   bool? build() => null;
 }
 
+@visibleForTesting
+bool isStrictModeSupported({
+  required bool isWindows,
+  required bool isMacOS,
+  required bool isLinux,
+  required bool safeMode,
+  required bool isConcord,
+  required bool guardsTraffic,
+}) =>
+    !safeMode &&
+    (isWindows || isMacOS || (isLinux && isConcord && guardsTraffic));
+
 @Riverpod(keepAlive: true)
-bool strictModeSupported(Ref ref) =>
-    (system.isWindows || system.isMacOS) && !ref.watch(safeModeProvider);
+bool strictModeSupported(Ref ref) {
+  final core = ref.watch(coreHandlerProvider);
+  return isStrictModeSupported(
+    isWindows: system.isWindows,
+    isMacOS: system.isMacOS,
+    isLinux: system.isLinux,
+    safeMode: ref.watch(safeModeProvider),
+    isConcord: core.isConcord,
+    guardsTraffic: core.guardsTraffic,
+  );
+}
 
 @Riverpod(keepAlive: true)
 bool strictHolds(Ref ref) =>
