@@ -311,14 +311,20 @@ Future<void> _strict(_App app, _Probes probes) async {
   );
   await app.service.stopListener();
   await _expectAnswer((answer) => answer == null, 'strict mode blocks a stop');
-  if (_sshServer case final server?) await _allowedDirect(app, server);
+  if (_sshServer case final server?) await _allowedDirect(app, probes, server);
   await _admin(_helperPath, ['--strict-off']);
   await app.service.startListener();
+  probes.guarded = true;
   await _expectAnswer((answer) => answer == 'via-A', 'a run after strict mode');
 }
 
 /// Direct access opens the machine, but SSH would show the server its address.
-Future<void> _allowedDirect(_App app, InternetAddress sshServer) async {
+Future<void> _allowedDirect(
+  _App app,
+  _Probes probes,
+  InternetAddress sshServer,
+) async {
+  probes.guarded = false;
   await _admin(_helperPath, ['--allow-direct']);
   await app.service.invokeMethod(method: CoreMethod.coreGuardAllowDirect);
   await _expectAnswer(_isDirect, 'an allowed direct access opens the network');
