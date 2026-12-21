@@ -272,7 +272,8 @@ jobs:
           pages="$RUNNER_TEMP/gh-pages"
           rm -rf "$pages"
           git fetch --depth 1 origin gh-pages
-          git worktree add --detach "$pages" FETCH_HEAD
+          pages_base="$(git rev-parse FETCH_HEAD)"
+          git worktree add --detach "$pages" "$pages_base"
           mkdir -p "$pages/rpm/$CHANNEL"
           cp linux/packaging/rpm/myntra-concord-rpm.asc "$pages/rpm/myntra-concord-rpm.asc"
           newest="$(basename "${rpms[0]}")"
@@ -300,8 +301,10 @@ jobs:
           git -C "$pages" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git -C "$pages" add -A rpm
           if ! git -C "$pages" diff --cached --quiet; then
-            git -C "$pages" commit -m "chore(rpm): publish Myntra Concord ${GITHUB_REF_NAME} (${CHANNEL})"
-            git -C "$pages" push origin HEAD:refs/heads/gh-pages
+            # A parentless commit keeps replaced RPMs out of every later clone.
+            tree="$(git -C "$pages" write-tree)"
+            commit="$(git -C "$pages" commit-tree "$tree" -m "chore(rpm): publish Myntra Concord ${GITHUB_REF_NAME} (${CHANNEL})")"
+            git -C "$pages" push --force-with-lease="refs/heads/gh-pages:$pages_base" origin "${commit}:refs/heads/gh-pages"
           fi
       - name: Clean up RPM repository scratch files
         if: always()
