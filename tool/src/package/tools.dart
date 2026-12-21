@@ -46,7 +46,10 @@ List<List<String>> linuxDebianPackages(List<String> targets) {
   return [
     ['ninja-build', 'libgtk-3-dev'],
     ['libsecret-1-dev'],
-    if (all || targets.contains('rpm')) ['rpm', 'patchelf'],
+    if (all || targets.contains('rpm'))
+      ['rpm', 'patchelf']
+    else if (targets.contains('deb'))
+      ['patchelf'],
     if (all || targets.contains('appimage')) ['libfuse2'],
   ];
 }
@@ -94,14 +97,17 @@ Future<void> _ensureLinuxTools(ReleaseArch arch, List<String> targets) async {
       }
     }
   } else {
-    final required = <String>[
+    final required = <String>{
       if (targets.isEmpty || targets.contains('rpm')) ...[
         'rpmbuild',
         'patchelf',
       ],
-      if (targets.isEmpty || targets.contains('deb')) 'dpkg-deb',
+      if (targets.isEmpty || targets.contains('deb')) ...[
+        'dpkg-deb',
+        'patchelf',
+      ],
       if (needAppImage) 'appimagetool',
-    ];
+    };
     final absent = <String>[
       for (final command in required)
         if (!await _hasCommand(command)) command,

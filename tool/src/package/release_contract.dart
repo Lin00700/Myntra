@@ -86,13 +86,14 @@ List<String> concordReleaseAssets(String version) => [
         form: form,
         extension: extension,
       ),
-  releaseAssetName(
-    line: ReleaseLine.concord,
-    version: version,
-    os: ReleaseOs.linux,
-    arch: ReleaseArch.amd64,
-    extension: 'rpm',
-  ),
+  for (final extension in ['rpm', 'deb'])
+    releaseAssetName(
+      line: ReleaseLine.concord,
+      version: version,
+      os: ReleaseOs.linux,
+      arch: ReleaseArch.amd64,
+      extension: extension,
+    ),
 ];
 
 List<ReleaseLookup> releaseLookups(String root, String version) {

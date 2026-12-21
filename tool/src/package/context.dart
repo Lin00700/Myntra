@@ -115,7 +115,8 @@ class PackageContext {
   }
 
   Map<String, dynamic> makeConfig(String format) {
-    final name = concord && os == ReleaseOs.linux && format == 'rpm'
+    final name =
+        concord && os == ReleaseOs.linux && (format == 'rpm' || format == 'deb')
         ? 'concord_make_config.yaml'
         : 'make_config.yaml';
     final file = File(path('${os.name}/packaging/$format/$name'));

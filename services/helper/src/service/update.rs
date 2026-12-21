@@ -140,6 +140,32 @@ impl fmt::Display for ReleaseVersion {
     }
 }
 
+/// The package a release publishes for the Helper to install.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(windows, allow(dead_code))]
+pub enum InstallerFormat {
+    WindowsSetup,
+    Rpm,
+    Deb,
+}
+
+impl InstallerFormat {
+    #[cfg(all(concord_edition, target_os = "linux"))]
+    pub const NATIVE: Self = Self::Rpm;
+    #[cfg(not(all(concord_edition, target_os = "linux")))]
+    pub const NATIVE: Self = Self::WindowsSetup;
+
+    fn file_name(self, version: &ReleaseVersion) -> String {
+        match self {
+            Self::WindowsSetup => {
+                format!("{RELEASE_FILE_PREFIX}-{version}-windows-{RELEASE_ARCH}-setup.exe")
+            }
+            Self::Rpm => format!("{RELEASE_FILE_PREFIX}-{version}-linux-{RELEASE_ARCH}.rpm"),
+            Self::Deb => format!("{RELEASE_FILE_PREFIX}-{version}-linux-{RELEASE_ARCH}.deb"),
+        }
+    }
+}
+
 /// The names `releaseAssetName` and `releaseSignatureName` give in
 /// lib/common/release_asset.dart and release_signature.dart.
 pub struct ReleaseFiles {
@@ -149,14 +175,10 @@ pub struct ReleaseFiles {
 }
 
 impl ReleaseFiles {
-    pub fn of(version: &ReleaseVersion) -> Self {
+    pub fn of(version: &ReleaseVersion, installer: InstallerFormat) -> Self {
         let checksums = format!("{RELEASE_FILE_PREFIX}-{version}-SHA256SUMS");
-        #[cfg(all(concord_edition, target_os = "linux"))]
-        let installer = format!("{RELEASE_FILE_PREFIX}-{version}-linux-{RELEASE_ARCH}.rpm");
-        #[cfg(not(all(concord_edition, target_os = "linux")))]
-        let installer = format!("{RELEASE_FILE_PREFIX}-{version}-windows-{RELEASE_ARCH}-setup.exe");
         Self {
-            installer,
+            installer: installer.file_name(version),
             signature: format!("{checksums}.sig"),
             checksums,
         }
@@ -315,6 +337,8 @@ pub fn installer_arguments(app_pid: u32, log: &Path) -> Vec<String> {
 
 pub struct VerifiedInstaller {
     pub path: PathBuf,
+    #[cfg_attr(windows, allow(dead_code))]
+    pub format: InstallerFormat,
     _handle: File,
 }
 
@@ -357,9 +381,10 @@ fn sha256_of(file: &mut File) -> io::Result<String> {
 fn verify_release(
     directory: &Path,
     version: &ReleaseVersion,
+    format: InstallerFormat,
     public_key: &str,
 ) -> Result<VerifiedInstaller, UpdateError> {
-    let files = ReleaseFiles::of(version);
+    let files = ReleaseFiles::of(version, format);
     let sums = read_limited(&directory.join(&files.checksums), MAX_CHECKSUMS_BYTES)?;
     let signature = read_limited(&directory.join(&files.signature), MAX_SIGNATURE_BYTES)?;
     let signature = String::from_utf8_lossy(&signature);
@@ -388,6 +413,7 @@ fn verify_release(
     }
     Ok(VerifiedInstaller {
         path,
+        format,
         _handle: handle,
     })
 }
@@ -443,6 +469,7 @@ fn unix_seconds(time: SystemTime) -> u64 {
 pub struct UpdateStore {
     root: PathBuf,
     public_key: String,
+    installer: InstallerFormat,
 }
 
 impl UpdateStore {
@@ -455,7 +482,13 @@ impl UpdateStore {
         Self {
             root,
             public_key: public_key.to_string(),
+            installer: InstallerFormat::NATIVE,
         }
+    }
+
+    #[cfg_attr(not(all(target_os = "linux", concord_edition)), allow(dead_code))]
+    pub fn installing(self, installer: InstallerFormat) -> Self {
+        Self { installer, ..self }
     }
 
     fn version_directory(&self, version: &ReleaseVersion) -> PathBuf {
@@ -473,7 +506,7 @@ impl UpdateStore {
 
     pub fn holds(&self, version: &ReleaseVersion) -> bool {
         let directory = self.version_directory(version);
-        ReleaseFiles::of(version)
+        ReleaseFiles::of(version, self.installer)
             .names()
             .iter()
             .all(|(name, _)| directory.join(name).is_file())
@@ -531,13 +564,13 @@ impl UpdateStore {
         open: &dyn Fn(&Path) -> io::Result<File>,
         verify: &dyn Fn(&VerifiedInstaller) -> Result<(), UpdateError>,
     ) -> Result<(), UpdateError> {
-        for (name, limit) in ReleaseFiles::of(version).names() {
+        for (name, limit) in ReleaseFiles::of(version, self.installer).names() {
             let mut file = open(&source.join(name)).map_err(|error| {
                 UpdateError::NotVerified(format!("open {name} from the app: {error}"))
             })?;
             copy_limited(&mut file, &incoming.join(name), limit)?;
         }
-        let verified = verify_release(incoming, version, &self.public_key)?;
+        let verified = verify_release(incoming, version, self.installer, &self.public_key)?;
         verify(&verified)?;
         drop(verified);
         let target = self.version_directory(version);
@@ -551,7 +584,12 @@ impl UpdateStore {
         &self,
         version: &ReleaseVersion,
     ) -> Result<VerifiedInstaller, UpdateError> {
-        verify_release(&self.version_directory(version), version, &self.public_key)
+        verify_release(
+            &self.version_directory(version),
+            version,
+            self.installer,
+            &self.public_key,
+        )
     }
 
     pub fn prune(&self, keep: &[&ReleaseVersion]) {
@@ -790,7 +828,11 @@ mod tests {
     }
 
     fn release(version: &ReleaseVersion, payload: &[u8]) -> Release {
-        let files = ReleaseFiles::of(version);
+        release_as(version, payload, InstallerFormat::NATIVE)
+    }
+
+    fn release_as(version: &ReleaseVersion, payload: &[u8], format: InstallerFormat) -> Release {
+        let files = ReleaseFiles::of(version, format);
         let sums = format!(
             "{}  {}\n{}  Myntra-{version}-macos-arm64.dmg\n",
             sha256_hex(payload),
@@ -806,8 +848,17 @@ mod tests {
     }
 
     fn write_release(directory: &Path, version: &ReleaseVersion, release: &Release) {
+        write_release_as(directory, version, release, InstallerFormat::NATIVE);
+    }
+
+    fn write_release_as(
+        directory: &Path,
+        version: &ReleaseVersion,
+        release: &Release,
+        format: InstallerFormat,
+    ) {
         fs::create_dir_all(directory).unwrap();
-        let files = ReleaseFiles::of(version);
+        let files = ReleaseFiles::of(version, format);
         fs::write(directory.join(&files.installer), &release.installer).unwrap();
         fs::write(directory.join(&files.checksums), &release.sums).unwrap();
         fs::write(directory.join(&files.signature), &release.signature).unwrap();
@@ -841,6 +892,8 @@ mod tests {
         logs: Mutex<Vec<String>>,
         owner_pid: u32,
         reject_installer: bool,
+        format: InstallerFormat,
+        verified: Mutex<Vec<InstallerFormat>>,
     }
 
     impl FakeHost {
@@ -852,6 +905,8 @@ mod tests {
                 logs: Mutex::new(Vec::new()),
                 owner_pid: 4242,
                 reject_installer: false,
+                format: InstallerFormat::NATIVE,
+                verified: Mutex::new(Vec::new()),
             }
         }
 
@@ -867,13 +922,13 @@ mod tests {
 
         fn store(&self) -> io::Result<UpdateStore> {
             fs::create_dir_all(&self.root)?;
-            Ok(UpdateStore::with_key(self.root.clone(), &test_key()))
+            Ok(UpdateStore::with_key(self.root.clone(), &test_key()).installing(self.format))
         }
 
         fn existing_store(&self) -> Option<UpdateStore> {
-            self.root
-                .is_dir()
-                .then(|| UpdateStore::with_key(self.root.clone(), &test_key()))
+            self.root.is_dir().then(|| {
+                UpdateStore::with_key(self.root.clone(), &test_key()).installing(self.format)
+            })
         }
 
         fn requester_session(&self, pid: u32) -> io::Result<u32> {
@@ -890,9 +945,10 @@ mod tests {
 
         fn verify_installer(
             &self,
-            _installer: &VerifiedInstaller,
+            installer: &VerifiedInstaller,
             _version: &ReleaseVersion,
         ) -> Result<(), UpdateError> {
+            self.verified.lock().unwrap().push(installer.format);
             if self.reject_installer {
                 Err(UpdateError::NotVerified(
                     "installer signature rejected by host".to_string(),
@@ -1002,7 +1058,7 @@ mod tests {
 
     #[test]
     fn names_the_files_the_release_publishes() {
-        let files = ReleaseFiles::of(&version("0.9.9-pre.1.2"));
+        let files = ReleaseFiles::of(&version("0.9.9-pre.1.2"), InstallerFormat::NATIVE);
 
         #[cfg(not(concord_edition))]
         {
@@ -1037,6 +1093,17 @@ mod tests {
                 "Myntra-Concord-0.9.9-pre.1.2-SHA256SUMS.sig"
             );
         }
+        let deb = ReleaseFiles::of(&version("0.9.9-pre.1.2"), InstallerFormat::Deb);
+        assert_eq!(
+            deb.installer,
+            format!("{RELEASE_FILE_PREFIX}-0.9.9-pre.1.2-linux-{RELEASE_ARCH}.deb")
+        );
+        assert_eq!(deb.checksums, files.checksums);
+        assert_eq!(deb.signature, files.signature);
+        assert_eq!(
+            ReleaseFiles::of(&version("0.9.9"), InstallerFormat::Rpm).installer,
+            format!("{RELEASE_FILE_PREFIX}-0.9.9-linux-{RELEASE_ARCH}.rpm")
+        );
     }
 
     #[test]
@@ -1212,6 +1279,79 @@ mod tests {
     }
 
     #[test]
+    fn a_store_for_debs_keeps_and_runs_only_the_deb_of_each_release() {
+        let temp = TempDir::new("deb");
+        let source = temp.0.join("source");
+        let store = temp.0.join("store");
+        let (old, new) = (version("1.0.0"), version("1.0.1"));
+        write_release_as(
+            &source,
+            &new,
+            &release_as(&new, b"new deb", InstallerFormat::Deb),
+            InstallerFormat::Deb,
+        );
+        write_release_as(
+            &source,
+            &old,
+            &release_as(&old, b"old deb", InstallerFormat::Deb),
+            InstallerFormat::Deb,
+        );
+        let mut host = FakeHost::new(&store, Some("1.0.0"));
+        host.format = InstallerFormat::Deb;
+
+        run_update(&host, params("1.0.1", Some(&source))).unwrap();
+
+        let launched = host.launched();
+        assert_eq!(launched.len(), 1);
+        assert_eq!(
+            launched[0].0,
+            store
+                .join("1.0.1")
+                .join(ReleaseFiles::of(&new, InstallerFormat::Deb).installer)
+        );
+        assert_eq!(launched[0].1, b"new deb");
+        assert_eq!(
+            *host.verified.lock().unwrap(),
+            vec![InstallerFormat::Deb; 3],
+            "the release, the kept one and the release again"
+        );
+        let debs =
+            UpdateStore::with_key(store.clone(), &test_key()).installing(InstallerFormat::Deb);
+        assert_eq!(debs.retained(), vec![old.clone(), new.clone()]);
+        assert_eq!(
+            debs.verified_installer(&old).unwrap().format,
+            InstallerFormat::Deb
+        );
+        let rpms = UpdateStore::with_key(store, &test_key()).installing(InstallerFormat::Rpm);
+        assert!(rpms.retained().is_empty());
+        assert!(matches!(
+            rpms.verified_installer(&new),
+            Err(UpdateError::NotVerified(_))
+        ));
+    }
+
+    #[test]
+    fn a_store_for_debs_refuses_an_rpm_only_release() {
+        let temp = TempDir::new("deb-wants-deb");
+        let source = temp.0.join("source");
+        let new = version("1.0.1");
+        write_release_as(
+            &source,
+            &new,
+            &release_as(&new, b"new rpm", InstallerFormat::Rpm),
+            InstallerFormat::Rpm,
+        );
+        let mut host = FakeHost::new(&temp.0.join("store"), Some("1.0.0"));
+        host.format = InstallerFormat::Deb;
+
+        let error = run_update(&host, params("1.0.1", Some(&source))).unwrap_err();
+
+        assert!(matches!(error, UpdateError::NotVerified(_)), "{error:?}");
+        assert!(host.launched().is_empty());
+        assert!(!temp.0.join("store").join("1.0.1").exists());
+    }
+
+    #[test]
     fn an_update_as_the_app_quits_leaves_it_closed() {
         let temp = TempDir::new("quit");
         let source = temp.0.join("source");
@@ -1278,7 +1418,7 @@ mod tests {
         fs::write(
             store_root
                 .join("1.0.0")
-                .join(ReleaseFiles::of(&old).installer),
+                .join(ReleaseFiles::of(&old, InstallerFormat::NATIVE).installer),
             b"tampered",
         )
         .unwrap();

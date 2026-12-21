@@ -218,6 +218,116 @@ void main() {
       );
     });
 
+    test('deb listing check reads dpkg-deb --contents and conffiles', () {
+      String row(String mode, String path, {int size = 0}) =>
+          '$mode root/root ${'$size'.padLeft(9)} 2026-12-21 10:00 .$path';
+      final listing = [
+        row('drwxr-xr-x', '/'),
+        row('drwxr-xr-x', '/etc/'),
+        row('drwxr-xr-x', '/etc/apt/sources.list.d/'),
+        row('-rw-r--r--', '/etc/apt/sources.list.d/myntra-concord.sources'),
+        row('drwxr-xr-x', '/usr/bin/'),
+        '${row('lrwxrwxrwx', '/usr/bin/myntra-concord')} -> ../libexec/myntra-concord/myntra-concord',
+        row('drwxr-xr-x', '/usr/libexec/myntra-concord/'),
+        row('-rwxr-xr-x', '/usr/libexec/myntra-concord/myntra-concord'),
+        row('-rwxr-xr-x', '/usr/libexec/myntra-concord/concord'),
+        row('-rwxr-xr-x', '/usr/libexec/myntra-concord/MyntraConcordHelper'),
+        row('-rw-r--r--', '/usr/libexec/myntra-concord/geodata/cn_domain.mrs'),
+        row('-rw-r--r--', '/usr/libexec/myntra-concord/geodata/cn_ip.mrs'),
+        row(
+          '-rw-r--r--',
+          '/usr/libexec/myntra-concord/data/flutter_assets/My Asset.png',
+        ),
+        row(
+          '-rw-r--r--',
+          '/usr/share/applications/io.github.link2theworld.myntra.concord.desktop',
+        ),
+        row(
+          '-rw-r--r--',
+          '/usr/share/icons/hicolor/256x256/apps/myntra-concord.png',
+        ),
+        row('-rw-r--r--', '/usr/share/keyrings/myntra-concord.asc'),
+        row('-rw-r--r--', '/usr/share/pixmaps/myntra-concord.png', size: 512),
+      ].join('\n');
+      const conffiles = '/etc/apt/sources.list.d/myntra-concord.sources';
+
+      final entries = debContentsEntries(listing);
+      expect(entries['/usr/bin/myntra-concord'], 'l');
+      expect(entries['/usr/libexec/myntra-concord'], 'd');
+      expect(entries['/usr/share/pixmaps/myntra-concord.png'], '-');
+      expect(
+        entries,
+        contains(
+          '/usr/libexec/myntra-concord/data/flutter_assets/My Asset.png',
+        ),
+      );
+      expect(entries, contains('/'));
+      expect(concordDebListingFailures(listing, conffiles: conffiles), isEmpty);
+
+      expect(
+        concordDebListingFailures(
+          listing
+              .split('\n')
+              .where((line) => !line.contains('/keyrings/'))
+              .join('\n'),
+          conffiles: '',
+        ),
+        unorderedEquals([
+          'missing Concord deb path /usr/share/keyrings/myntra-concord.asc',
+          'conffiles leaves out /etc/apt/sources.list.d/myntra-concord.sources',
+        ]),
+      );
+      expect(
+        concordDebListingFailures(
+          [
+            ...listing
+                .split('\n')
+                .where((line) => !line.contains('./usr/bin/myntra-concord')),
+            row('-rwxr-xr-x', '/usr/bin/myntra-concord'),
+            row('-rwxr-xr-x', '/opt/myntra-concord/FlClash'),
+            row('-rwxr-xr-x', '/usr/libexec/myntra-concord/MyntraCore'),
+            row('-rw-r--r--', '/usr/libexec/myntra-concord/manifest.json'),
+          ].join('\n'),
+          conffiles: conffiles,
+        ),
+        unorderedEquals([
+          '/usr/bin/myntra-concord is not a symbolic link',
+          'legacy payload flclash',
+          'legacy payload myntracore',
+          'legacy payload manifest.json',
+          'forbidden Concord deb path /opt/myntra-concord/FlClash',
+        ]),
+      );
+      expect(
+        concordDebListingFailures('', conffiles: conffiles),
+        hasLength(
+          greaterThan(concordPayloadFailures(const [], ReleaseOs.linux).length),
+        ),
+      );
+    });
+
+    test('deb field check wants the Concord package, amd64 and version', () {
+      const fields =
+          'Package: myntra-concord\n'
+          'Architecture: amd64\n'
+          'Version: 3.5.0~pre.1';
+      expect(concordDebFieldFailures(fields, version: '3.5.0~pre.1'), isEmpty);
+      expect(
+        concordDebFieldFailures(
+          fields
+              .replaceFirst('amd64', 'arm64')
+              .replaceFirst('myntra-concord', 'flclash'),
+          version: '3.5.0',
+        ),
+        [
+          'deb Package is flclash, expected myntra-concord',
+          'deb Architecture is arm64, expected amd64',
+          'deb Version is 3.5.0~pre.1, expected 3.5.0',
+        ],
+      );
+      expect(concordDebFieldFailures('', version: '3.5.0'), hasLength(3));
+    });
+
     test('ships the pinned Concord RPM GPG public key', () {
       final keyFile = File(concordRpmGpgKeyPath);
       expect(keyFile.existsSync(), isTrue);
@@ -339,6 +449,107 @@ void main() {
           'rm -rf /etc/myntra-concord /var/lib/myntra-concord /run/myntra-concord',
         ),
       );
+    });
+
+    test('Concord deb config sets Debian depends and remove-only cleanup', () {
+      YamlMap read(String format) =>
+          loadYaml(
+                File(
+                  'linux/packaging/$format/concord_make_config.yaml',
+                ).readAsStringSync(),
+              )
+              as YamlMap;
+      final config = read('deb');
+      final rpm = read('rpm');
+      for (final key in [
+        'display_name',
+        'package_name',
+        'executable_name',
+        'desktop_id',
+        'summary',
+        'description',
+        'icon',
+        'generic_name',
+        'startup_notify',
+      ]) {
+        expect(config[key], rpm[key], reason: key);
+      }
+      for (final key in ['supported_mime_type', 'categories', 'keywords']) {
+        expect(
+          (config[key] as YamlList).cast<String>(),
+          (rpm[key] as YamlList).cast<String>(),
+          reason: key,
+        );
+      }
+      expect(config['maintainer'], 'Link2theWorld');
+      expect(config['homepage'], 'https://github.com/Link2theWorld/Myntra');
+      expect(config['priority'], 'optional');
+      expect(config['section'], isNotEmpty);
+      expect((config['depends'] as YamlList).cast<String>(), [
+        'nftables',
+        'pkexec',
+        'libgtk-3-0t64',
+        'libsecret-1-0',
+        'systemd-resolved',
+      ]);
+      expect(config['requires'], isNull);
+      expect(config['spec_macros'], isNull);
+
+      String script(String key) =>
+          (config[key] as YamlList).cast<String>().join('\n');
+      final scripts = [
+        for (final key in [
+          'postinstall_scripts',
+          'preuninstall_scripts',
+          'postuninstall_scripts',
+        ])
+          script(key),
+      ].join('\n');
+      expect(scripts, isNot(contains('%{')));
+      expect(scripts, isNot(contains(r'$1" -ge')));
+      expect(scripts, isNot(contains(r'$1" = 0')));
+      expect(scripts, isNot(contains('|| :')));
+
+      final post = script('postinstall_scripts');
+      expect(post, startsWith('if [ "\$1" = configure ]; then\n'));
+      expect(
+        post,
+        stringContainsInOrder([
+          'update-desktop-database /usr/share/applications',
+          'gtk-update-icon-cache -f -t /usr/share/icons/hicolor',
+          'update-mime-database /usr/share/mime',
+          'if [ -n "\$2" ]; then',
+          'systemctl try-restart myntra-concord-helper.service',
+        ]),
+      );
+
+      final prerm = script('preuninstall_scripts');
+      expect(prerm, startsWith('if [ "\$1" = remove ]; then\n'));
+      expect(
+        prerm,
+        stringContainsInOrder([
+          '/usr/libexec/myntra-concord/MyntraConcordHelper uninstall',
+          '/usr/libexec/myntra-concord/MyntraConcordHelper --release-kill-switch',
+        ]),
+      );
+
+      final postrm = script('postuninstall_scripts');
+      expect(postrm, startsWith('case "\$1" in\n  remove|purge)\n'));
+      expect(postrm, endsWith('\n    ;;\nesac'));
+      for (final line
+          in (rpm['postuninstall_scripts'] as YamlList)
+              .cast<String>()
+              .map((line) => line.trim())
+              .where((line) => line != 'fi' && !line.startsWith('if '))) {
+        expect(
+          postrm,
+          contains(
+            line
+                .replaceAll('%{_datadir}', '/usr/share')
+                .replaceFirst(RegExp(r'\|\| :$'), '|| true'),
+          ),
+        );
+      }
     });
   });
 }

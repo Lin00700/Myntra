@@ -128,7 +128,14 @@ void main() {
       }
       expect(
         entries.map((entry) => entry.name),
-        contains('Myntra-Concord-$_version-linux-amd64.rpm'),
+        containsAll([
+          'Myntra-Concord-$_version-linux-amd64.rpm',
+          'Myntra-Concord-$_version-linux-amd64.deb',
+        ]),
+      );
+      expect(
+        entries.map((entry) => entry.name),
+        unorderedEquals(concordReleaseAssets(_version)),
       );
       expect(
         writeManifest(directory.path, entries),
@@ -161,6 +168,16 @@ void main() {
         ),
       );
       rpm.writeAsBytesSync(rpmContent);
+      final deb = File(
+        p.join(directory.path, 'Myntra-Concord-$_version-linux-amd64.deb'),
+      );
+      final debContent = deb.readAsBytesSync();
+      deb.deleteSync();
+      expect(await check(), [
+        'Concord release looks for Myntra-Concord-$_version-linux-amd64.deb, which is missing',
+      ]);
+      deb.writeAsBytesSync(debContent);
+      expect(await check(), isEmpty);
       final zip = entries.firstWhere((entry) => entry.name.endsWith('.zip'));
       File(p.join(directory.path, zip.name)).writeAsBytesSync(
         ZipEncoder().encode(
@@ -179,6 +196,16 @@ void main() {
       );
     },
   );
+
+  test('a Concord release ships the Linux rpm and deb for amd64 only', () {
+    expect(
+      concordReleaseAssets(_version).where((name) => name.contains('-linux-')),
+      [
+        'Myntra-Concord-$_version-linux-amd64.rpm',
+        'Myntra-Concord-$_version-linux-amd64.deb',
+      ],
+    );
+  });
 
   test('reads the names the site asks for from its script', () {
     expect(siteAssetNames(_read(siteScript), _version), [

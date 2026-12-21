@@ -159,6 +159,7 @@ void main() {
       abi: Abi.linuxX64,
       supportDirectory: () async => support,
       helper: helper,
+      linuxPackage: LinuxPackage.rpm,
     );
   }
 

@@ -6,7 +6,7 @@
 
 ***万流归途。***
 
-**防 IP 泄露的电脑代理软件（NaiveProxy 客户端，支持 Windows、macOS 和 Fedora Linux / Myntra Concord）。** 强制全局隧道与操作系统级防火墙断网保护——连接期间，所有流量要么走隧道，要么不出去，不守规矩的程序和 AI 助手都没法绕开它暴露你的真实 IP。它管不到的情况见[局限](#局限)。
+**防 IP 泄露的电脑代理软件（NaiveProxy 客户端，支持 Windows、macOS 和 Linux：Fedora、Debian 13、Ubuntu 26.04 / Myntra Concord）。** 强制全局隧道与操作系统级防火墙断网保护——连接期间，所有流量要么走隧道，要么不出去，不守规矩的程序和 AI 助手都没法绕开它暴露你的真实 IP。它管不到的情况见[局限](#局限)。
 
 **禁止在中国大陆使用，禁止用于任何黑灰产。** 详见[禁止用途](#禁止用途)。
 
@@ -80,7 +80,7 @@ Let's Encrypt 自动申请，到期前自动续签，不用自己准备证书文
 
 - **NaiveProxy 客户端。** 通过 HTTPS（HTTP/2）或 QUIC 连接 NaiveProxy 服务端，底层是经
   [cronet-go](https://github.com/SagerNet/cronet-go) 调用的 Chromium 网络栈，流量特征和浏览器一致。
-- **防火墙级断网保护（Kill Switch）。** Windows 用 WFP，macOS 用 pf，Linux（Fedora，Myntra Concord）用
+- **防火墙级断网保护（Kill Switch）。** Windows 用 WFP，macOS 用 pf，Linux（Myntra Concord）用
   nftables，拦截 TUN 之外的一切流量（在 Linux 上同时拦截容器和虚拟机的转发流量）。从开机起一直拦到
   Myntra 接手，核心崩溃时拦截照样生效。断开连接或退出会放行到下次重启；暂停保护会彻底撤掉拦截，需要管理员授权。
   除了暂停保护，断开连接或核心没有管理员权限时，首页和托盘图标都会显示红色警告。
@@ -160,7 +160,7 @@ Myntra 接手。
 - **macOS**：下载 [MyntraRepair-macos.zip](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-macos.zip)，
   解压后双击 `MyntraRepair.command`，输入开机密码。系统说打不开的话，打开“终端”，输入 `sudo sh `（末尾有空格），把
   `MyntraRepair.command` 拖进窗口，按回车，再输入开机密码。
-- **Linux（Fedora，Myntra Concord）**：软件还装着时运行：
+- **Linux（Myntra Concord）**：软件还装着时运行：
 
   ```bash
   sudo /usr/libexec/myntra-concord/MyntraConcordHelper --repair
@@ -221,6 +221,7 @@ Myntra 只为个人在自己的电脑上保护隐私而做。以下用途一律�
 | Windows 10 及以上，x64 或 ARM64 | `Myntra-<版本>-windows-<架构>-setup.exe`，或 `-portable.zip` 便携版 |
 | macOS 12 及以上，Apple 芯片或 Intel | `Myntra-<版本>-macos-arm64.dmg` 或 `-macos-amd64.dmg` |
 | Linux（Fedora，x86_64，Myntra Concord） | `Myntra-Concord-<版本>-linux-amd64.rpm` |
+| Linux（Debian 13 或 Ubuntu 26.04，x86_64，Myntra Concord） | `Myntra-Concord-<版本>-linux-amd64.deb` |
 
 Windows 优先用安装包，便携版少了哪些保护见[局限](#局限)。每个版本都附带 `SHA256SUMS` 文件和它的签名。
 
@@ -245,6 +246,24 @@ Windows 优先用安装包，便携版少了哪些保护见[局限](#局限)。�
 
   ```bash
   sudo dnf remove myntra-concord
+  ```
+
+- **Linux（Debian 13、Ubuntu 26.04，Myntra Concord）：** 只支持这两个版本。用 `apt` 安装下载的 `.deb`：
+
+  ```bash
+  sudo apt install ./Myntra-Concord-<版本>-linux-amd64.deb
+  ```
+
+  安装后会自动写入 `/etc/apt/sources.list.d/myntra-concord.sources` 和公钥 `/usr/share/keyrings/myntra-concord.asc`，
+  指向 GitHub Pages 上的软件源 `deb/stable/` 与 `deb/pre/`。软件源用上面同一把 **Myntra Concord rpm signing** 密钥签名
+  （指纹 `E229C704ABB90E2264DB55830AA57416EDF040CF`），之后可通过 `sudo apt update && sudo apt upgrade`、系统的软件更新器或
+  Myntra Concord 的 Helper 应用内更新升级。`.deb` 文件本身不带 GPG 签名，下载后可以用 `Myntra-Concord-<版本>-SHA256SUMS`
+  和 `SHA256SUMS.sig` 核对。依赖里有 `systemd-resolved`：Ubuntu 默认就装着；Debian 13 默认没有，安装时会一并装上，
+  它会接管 `/etc/resolv.conf`。首次启动时按 polkit 提示完成管理员授权，以注册 Helper 服务并启用 nftables 断网保护。
+  干净卸载（撤掉断网保护和 Helper 服务，同时删掉软件源配置）：
+
+  ```bash
+  sudo apt purge myntra-concord
   ```
 
 - **iOS：** 不提供安装包，App Store 只允许机构上架 VPN 应用。要在 iPhone 或 iPad 上用，需要一台 Mac 和付费的 Apple
@@ -287,7 +306,7 @@ iOS 版，并用自己的 Apple 开发者账号签名。
 - 国内直连模式下，中国大陆的目标会看到你的真实 IP，这是这个模式本来的设计。介意的话请用全局模式。
 - 不开严格模式时，断开连接、退出，或者没开自动连接时启动 Myntra，流量都会直接连出，直到下次重启，而且不需要
   管理员授权。能点 Myntra 自己按钮的程序也能这么做。
-- 严格模式（Windows 安装版、macOS 和 Fedora Linux / Myntra Concord）堵住了这一点。开着时，Myntra 连上之前什么都出不去，核心自己的连接也一样，
+- 严格模式（Windows 安装版、macOS 和 Linux / Myntra Concord）堵住了这一点。开着时，Myntra 连上之前什么都出不去，核心自己的连接也一样，
   所以订阅、更新和测速都要等连上。放行直连要管理员批准，一直到 Myntra 再次连接或启动、或电脑重启为止。打开严格
   模式不用任何人批准，所以别的程序也能把它打开，让电脑断网。Windows 的管理员提示只写 MyntraCore：不是你自己
   发起的管理员提示，一律拒绝。
@@ -296,21 +315,23 @@ iOS 版，并用自己的 Apple 开发者账号签名。
   只能留在打开严格模式时的范围之内。
 - 从外面连进来并被接受的连接及其回包不拦。策略组里 `DIRECT` 成员的健康检查，以及隧道建立前核心下载 geodata，
   都会直接连出。
-- **Linux（Fedora）安装包范围：** Linux 目前仅提供 **Myntra Concord** 的 GPG 签名 `x86_64` `.rpm`
-  （`Myntra-Concord-<版本>-linux-amd64.rpm`，签名指纹 `E229C704ABB90E2264DB55830AA57416EDF040CF`），暂不提供 `.deb`、
-  AppImage 或 `arm64` 包。排除 AppImage 是因为其 FUSE 挂载带 `nosuid` 且位于用户可写文件内，无法安全安装或运行特权 Helper。
+- **Linux 安装包范围：** Linux 目前只提供 **Myntra Concord** 的 `x86_64` 包：给 Fedora 的 GPG 签名 `.rpm`
+  （`Myntra-Concord-<版本>-linux-amd64.rpm`，签名指纹 `E229C704ABB90E2264DB55830AA57416EDF040CF`），和给 Debian 13、
+  Ubuntu 26.04 的 `.deb`（`Myntra-Concord-<版本>-linux-amd64.deb`，只支持这两个版本），不提供 AppImage 或 `arm64` 包。排除 AppImage 是因为其 FUSE 挂载带 `nosuid` 且位于用户可写文件内，无法安全安装或运行特权 Helper。
 - **Linux 防火墙重载恢复窗口：** 会清空或替换内核 nftables 规则集的操作（如 `firewall-cmd --reload`、
   `systemctl restart nftables` 或 `nft flush ruleset`）会暂时清掉 Myntra 的 `inet myntra_killswitch` 表。Helper 会监测
   规则表移除并自动重新下发，但在清空与重新生效之间存在不可避免的短暂时间窗口——此时如果隧道未连接，数据包可能直连漏出。
   此外，任何具备 root 权限的进程也都可以修改或删除该 nftables 表。
-- **未装 AppIndicator 扩展的 GNOME 桌面：** 在默认未安装 AppIndicator / StatusNotifier 扩展的 Fedora Workstation（GNOME）
-  上，系统托盘图标不会显示。关闭窗口后应用会留在后台，再次从应用启动器打开 **Myntra Concord**（或运行 `myntra-concord`）
+- **未装 AppIndicator 扩展的 GNOME 桌面：** 在默认未安装 AppIndicator / StatusNotifier 扩展的 GNOME 桌面上（如 Fedora
+  Workstation 和 Debian 13；Ubuntu 自带这个扩展），系统托盘图标不会显示。关闭窗口后应用会留在后台，再次从应用启动器打开 **Myntra Concord**（或运行 `myntra-concord`）
   即可把窗口唤回前台。
 - **Linux 更新方式：** 通过 `.rpm` 安装且特权 Helper 就绪时，应用内更新和回滚会先同时校验 `SHA256SUMS`/`.sig` 与
   固定的 RPM GPG 签名（`E229C704ABB90E2264DB55830AA57416EDF040CF`），再经由 Helper 调用 `dnf` 安装本地 `.rpm`（断网保护
   生效期间同样可用）；也可以直接通过 `/etc/yum.repos.d/myntra-concord.repo` 配置的 GitHub Pages 签名软件源（`rpm/stable/`、
-  `rpm/pre/`）用 `dnf upgrade` 或 GNOME 软件中心升级。Helper 不可用或非 RPM 安装时，应用内更新会回退为打开 GitHub 发布下载页。
-- **Linux 卸载与手动删文件恢复：** 用 `sudo dnf remove myntra-concord` 正常卸载会自动撤掉断网保护、删除
+  `rpm/pre/`）用 `dnf upgrade` 或 GNOME 软件中心升级。通过 `.deb` 安装时，Helper 先校验 `SHA256SUMS`/`.sig`，再核对包名、
+  架构和版本，然后调用 `apt-get` 安装本地 `.deb`（断网保护生效期间同样可用；Ubuntu 的自动更新占着软件包锁时会等它
+  结束）；也可以用 `apt upgrade` 从 `deb/stable/`、`deb/pre/` 升级。Helper 不可用时，应用内更新会回退为打开 GitHub 发布下载页。
+- **Linux 卸载与手动删文件恢复：** 用 `sudo dnf remove myntra-concord` 或 `sudo apt purge myntra-concord` 正常卸载会自动撤掉断网保护、删除
   `myntra-concord-helper.service` 与 `myntra-concord-bootguard.service`、`inet myntra_killswitch` 表并还原 `myntra0`
   上的 `resolvectl` DNS。如果开着严格模式却手动删掉了文件，请按[常见问题](#删了-myntra-之后电脑上不了网怎么办)里的 Linux
   应急修复命令恢复网络。

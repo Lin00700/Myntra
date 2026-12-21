@@ -29,7 +29,7 @@ const defaultTargets = <ReleaseOs, List<String>>{
 };
 
 List<String> defaultTargetsFor(ReleaseOs os, {required bool concord}) {
-  if (concord && os == ReleaseOs.linux) return const ['rpm'];
+  if (concord && os == ReleaseOs.linux) return const ['rpm', 'deb'];
   return defaultTargets[os]!;
 }
 
@@ -253,11 +253,11 @@ void _validateConcordLinux(ReleaseArch arch, Iterable<String> targets) {
   }
   final invalid = [
     for (final target in targets)
-      if (target != 'rpm') target,
+      if (target != 'rpm' && target != 'deb') target,
   ];
   if (invalid.isNotEmpty) {
     throw PackageError(
-      'Concord Linux packaging supports only the rpm target, not '
+      'Concord Linux packaging supports only the rpm and deb targets, not '
       '${invalid.join(', ')}',
     );
   }

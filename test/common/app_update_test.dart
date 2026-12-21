@@ -53,25 +53,27 @@ void main() {
   });
 
   group('defaultSelfUpdateAsset', () {
-    test('uses the Linux RPM asset only for Concord with the Helper', () {
-      final asset = defaultSelfUpdateAsset(
-        abi: Abi.linuxX64,
-        isConcord: true,
-        isWindows: false,
-        isLinux: true,
-        hasConcordHelper: true,
-        isInstalledWindows: false,
-        canReplaceMacos: false,
-      );
-      expect(asset, isNotNull);
-      expect(
-        updateAssetName('concord-v0.9.5-pre.1', asset!),
-        'Myntra-Concord-0.9.5-pre.1-linux-amd64.rpm',
-      );
+    test('uses the Linux package asset only for Concord with the Helper', () {
+      for (final package in LinuxPackage.values) {
+        final asset = defaultSelfUpdateAsset(
+          abi: Abi.linuxX64,
+          isConcord: true,
+          isWindows: false,
+          isLinux: true,
+          hasConcordHelper: true,
+          isInstalledWindows: false,
+          canReplaceMacos: false,
+          linuxPackage: () => package,
+        );
+        expect(asset, isNotNull);
+        expect(
+          updateAssetName('concord-v0.9.5-pre.1', asset!),
+          'Myntra-Concord-0.9.5-pre.1-linux-amd64.${package.name}',
+        );
+      }
       for (final (abi, isConcord, hasHelper) in [
         (Abi.linuxX64, true, false),
         (Abi.linuxX64, false, true),
-        (Abi.linuxArm64, true, true),
       ]) {
         expect(
           defaultSelfUpdateAsset(
@@ -82,10 +84,35 @@ void main() {
             hasConcordHelper: hasHelper,
             isInstalledWindows: false,
             canReplaceMacos: false,
+            linuxPackage: () => fail('asked for the package of $abi'),
           ),
           isNull,
         );
       }
+      expect(
+        defaultSelfUpdateAsset(
+          abi: Abi.linuxArm64,
+          isConcord: true,
+          isWindows: false,
+          isLinux: true,
+          hasConcordHelper: true,
+          isInstalledWindows: false,
+          canReplaceMacos: false,
+          linuxPackage: () => LinuxPackage.deb,
+        ),
+        isNull,
+      );
+    });
+
+    test('takes the package kind the dpkg database lists', () {
+      final dpkg = installedByDpkg;
+      addTearDown(() => installedByDpkg = dpkg);
+
+      installedByDpkg = () => true;
+      expect(installedLinuxPackage, LinuxPackage.deb);
+      installedByDpkg = () => false;
+      expect(installedLinuxPackage, LinuxPackage.rpm);
+      expect(concordDpkgFileList, '/var/lib/dpkg/info/myntra-concord.list');
     });
   });
 
