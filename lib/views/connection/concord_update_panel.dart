@@ -163,6 +163,13 @@ class _ConcordUpdatePanelState extends State<ConcordUpdatePanel> {
     });
   }
 
+  Future<void> _openDownload(String tag) async {
+    final opened = await openReleasePage(tag).catchError((_) => false);
+    if (!opened && mounted) {
+      setState(() => _status = _Status.failed);
+    }
+  }
+
   Future<void> _install(String tag, {bool rollback = false}) async {
     _restart?.cancel();
     await _perform(() async {
@@ -174,7 +181,12 @@ class _ConcordUpdatePanelState extends State<ConcordUpdatePanel> {
           : await updates.download(tag);
       if (!mounted) return;
       if (!await updates.install(ready)) {
-        if (mounted) setState(() => _status = _Status.installingFailed);
+        if (!mounted) return;
+        if (!rollback && !updates.canInstall) {
+          await _openDownload(tag);
+        } else {
+          setState(() => _status = _Status.installingFailed);
+        }
         return;
       }
       _started = true;
@@ -202,6 +214,7 @@ class _ConcordUpdatePanelState extends State<ConcordUpdatePanel> {
           spacing: 8,
           children: [
             TextButton(
+              key: ValueKey(('channel', _busy)),
               onPressed: _busy
                   ? null
                   : () => _settings(
@@ -215,12 +228,14 @@ class _ConcordUpdatePanelState extends State<ConcordUpdatePanel> {
               ),
             ),
             TextButton(
+              key: ValueKey(('auto', _busy)),
               onPressed: _busy ? null : () => _settings(_channel, !_auto),
               child: Text(
                 '${labels.autoUpdate} · ${_auto ? labels.enabled : labels.disabled}',
               ),
             ),
             TextButton(
+              key: ValueKey(('check', _busy)),
               onPressed: _busy ? null : () => _check(false),
               child: Text(labels.checkUpdate),
             ),
@@ -238,17 +253,21 @@ class _ConcordUpdatePanelState extends State<ConcordUpdatePanel> {
             children: [
               if (tag != null)
                 TextButton(
+                  key: ValueKey(('install', _busy)),
                   onPressed: _busy
                       ? null
-                      : () => widget.updates.canInstall
-                            ? _install(tag)
-                            : openReleasePage(tag),
+                      : () => unawaited(
+                          widget.updates.canInstall
+                              ? _install(tag)
+                              : _openDownload(tag),
+                        ),
                   child: Text(
                     '${widget.updates.canInstall ? labels.installUpdate : labels.goDownload} · $tag',
                   ),
                 ),
               if (rollback != null)
                 TextButton(
+                  key: ValueKey(('rollback', _busy)),
                   onPressed: _busy
                       ? null
                       : () => _install(rollback, rollback: true),

@@ -4,6 +4,8 @@ use std::io;
 use std::net::IpAddr;
 use std::path::Path;
 
+#[cfg(any(target_os = "linux", test))]
+pub(crate) mod linux;
 #[cfg(any(target_os = "macos", test))]
 mod macos;
 #[cfg(target_os = "windows")]
@@ -11,6 +13,13 @@ mod windows;
 #[cfg(any(target_os = "windows", test))]
 mod wsl;
 
+#[cfg(target_os = "linux")]
+use linux as platform;
+#[cfg(target_os = "linux")]
+#[cfg_attr(not(concord_edition), allow(dead_code))]
+pub(crate) use linux::start_watchdog;
+#[cfg(all(target_os = "linux", concord_edition))]
+pub(crate) use linux::{core_bypass_gid, revert_dns_all, stop_watchdog, write_root};
 #[cfg(target_os = "macos")]
 use macos as platform;
 #[cfg(target_os = "macos")]
@@ -18,7 +27,7 @@ pub(crate) use macos::{read_root, remove_root, write_root};
 #[cfg(target_os = "windows")]
 use windows as platform;
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 mod platform {
     use super::*;
 
@@ -159,6 +168,7 @@ pub fn hold_left_behind(core: &Path) -> io::Result<()> {
 }
 
 /// Takes strict mode along, so only an administrator may run it.
+#[cfg_attr(all(target_os = "linux", not(concord_edition)), allow(dead_code))]
 pub fn release() -> io::Result<()> {
     dispatch(|| {
         platform::disable_strict()?;
@@ -167,11 +177,13 @@ pub fn release() -> io::Result<()> {
     .map(drop)
 }
 
+#[cfg_attr(all(target_os = "linux", not(concord_edition)), allow(dead_code))]
 pub fn disable_strict() -> io::Result<()> {
     dispatch(|| platform::disable_strict().map(|_| GuardStatus::default())).map(drop)
 }
 
 /// Lets the app open a strict block once within the next minute.
+#[cfg_attr(all(target_os = "linux", not(concord_edition)), allow(dead_code))]
 pub fn allow_direct() -> io::Result<()> {
     dispatch(|| {
         if platform::strict_lan()?.is_none() {
@@ -198,6 +210,7 @@ pub fn open_allowed() -> io::Result<GuardStatus> {
 }
 
 /// What the app runs this program for once an administrator has approved it.
+#[cfg_attr(all(target_os = "linux", not(concord_edition)), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AdminAction {
     Release,
@@ -205,6 +218,7 @@ pub enum AdminAction {
     StrictOff,
 }
 
+#[cfg_attr(all(target_os = "linux", not(concord_edition)), allow(dead_code))]
 impl AdminAction {
     pub fn parse(flag: &std::ffi::OsStr) -> Option<Self> {
         match flag.to_str()? {

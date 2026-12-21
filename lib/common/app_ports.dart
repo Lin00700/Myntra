@@ -24,6 +24,8 @@ abstract interface class WindowPort {
 
   Future<void> hide();
 
+  Future<void> minimize();
+
   Future<void> toggle();
 
   Future<void> close();
@@ -32,6 +34,8 @@ abstract interface class WindowPort {
 }
 
 abstract interface class TrayPort {
+  Future<bool> hasHost();
+
   Future<void> shutdown();
 
   Future<void> update({

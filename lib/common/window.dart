@@ -249,6 +249,9 @@ class Window implements WindowPort {
   Future<void> hide() => _visibility.hide();
 
   @override
+  Future<void> minimize() => desktopWindow.minimize();
+
+  @override
   Future<void> toggle() => _visibility.toggle();
 
   Future<void> _showWindow() async {

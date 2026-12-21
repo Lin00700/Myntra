@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -78,6 +81,10 @@ class AppTray implements TrayPort {
     };
     return '${_trayIconDir(monochrome)}/status_$status.$_trayIconSuffix';
   }
+
+  @override
+  Future<bool> hasHost() async =>
+      isMacOS || isWindows || await hasLinuxTrayHost();
 
   @override
   Future<void> shutdown() async {
@@ -230,6 +237,56 @@ class AppTray implements TrayPort {
       isMacOS: isMacOS,
       isWindows: isWindows,
     ).text(hotKey.modifiers, key);
+  }
+}
+
+/// Stock GNOME has no StatusNotifierHost, so hiding leaves no tray icon.
+@visibleForTesting
+Future<bool> hasLinuxTrayHost({ProcessRunner run = Process.run}) async {
+  try {
+    final result = await run('gdbus', const [
+      'call',
+      '--session',
+      '--timeout',
+      '1',
+      '--dest',
+      'org.kde.StatusNotifierWatcher',
+      '--object-path',
+      '/StatusNotifierWatcher',
+      '--method',
+      'org.freedesktop.DBus.Properties.Get',
+      'org.kde.StatusNotifierWatcher',
+      'IsStatusNotifierHostRegistered',
+    ]).timeout(const Duration(seconds: 2));
+    if (result.exitCode == 0) {
+      return RegExp(r'\btrue\b').hasMatch(result.stdout.toString());
+    }
+    return false;
+  } on ProcessException {
+    return _hasBusctlTrayHost(run);
+  } on TimeoutException {
+    return false;
+  }
+}
+
+Future<bool> _hasBusctlTrayHost(ProcessRunner run) async {
+  try {
+    final result = await run('busctl', const [
+      '--user',
+      'get-property',
+      'org.kde.StatusNotifierWatcher',
+      '/StatusNotifierWatcher',
+      'org.kde.StatusNotifierWatcher',
+      'IsStatusNotifierHostRegistered',
+    ]).timeout(const Duration(seconds: 2));
+    if (result.exitCode == 0) {
+      return result.stdout.toString().trim() == 'b true';
+    }
+    return false;
+  } on ProcessException {
+    return true;
+  } on TimeoutException {
+    return false;
   }
 }
 

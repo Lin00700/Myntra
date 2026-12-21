@@ -36,6 +36,68 @@ void main() {
     }
   });
 
+  test('resolves the Linux Concord helper socket separately from standard', () {
+    expect(
+      HelperClient.socketPathFor(
+        isMacOS: false,
+        isLinux: true,
+        isConcord: true,
+      ),
+      linuxConcordHelperSocket,
+    );
+    expect(
+      HelperClient.socketPathFor(
+        isMacOS: false,
+        isLinux: true,
+        isConcord: false,
+      ),
+      helperSocketPath,
+    );
+    expect(
+      HelperClient.socketPathFor(
+        isMacOS: true,
+        isLinux: false,
+        isConcord: true,
+      ),
+      macOSConcordHelperSocket,
+    );
+    expect(
+      HelperClient.socketPathFor(
+        isMacOS: false,
+        isLinux: false,
+        isConcord: true,
+      ),
+      isNull,
+    );
+  });
+
+  test('treats a deleted Linux Concord helper executable as stale', () async {
+    const installed = '/usr/libexec/myntra-concord/MyntraConcordHelper';
+    HelperClient clientReturning(String body) => _client(
+      _ResponseAdapter(
+        (_) => ResponseBody.fromString(
+          body,
+          HttpStatus.ok,
+          headers: {
+            helperProtocolVersionHeader: [helperProtocolVersion],
+          },
+        ),
+      ),
+      expectedHelperPath: () => installed,
+    );
+
+    expect(
+      await clientReturning(
+        '$installed (deleted)',
+      ).readiness(logFailure: false),
+      HelperReadiness.notReady,
+    );
+    expect(
+      await clientReturning(installed).readiness(logFailure: false),
+      HelperReadiness.ready,
+    );
+  });
+
   test(
     'start returns a Helper lease identity with matching session and PID',
     () async {

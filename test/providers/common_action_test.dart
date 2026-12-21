@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -91,6 +95,34 @@ class _StrictCommonAction extends CommonAction {
 
   @override
   Future<bool?> confirmStrictMode(List<String> lan) async => confirmed;
+}
+
+class _HelperUpdateAdapter implements HttpClientAdapter {
+  _HelperUpdateAdapter(this.handler);
+
+  final ResponseBody Function(RequestOptions options) handler;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => handler(options);
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _LinuxConcordUpdateAction extends CommonAction {
+  _LinuxConcordUpdateAction(this._helper);
+
+  final HelperClient _helper;
+
+  @override
+  bool get usesLinuxConcordHelperUpdate => true;
+
+  @override
+  HelperClient get updateHelperClient => _helper;
 }
 
 const runningVersion = '0.8.96';
@@ -681,5 +713,237 @@ void main() {
         (tag: 'v9.9.9', relaunch: true, unattended: false),
       ]);
     });
+  });
+
+  group('CommonAction Linux Concord Helper update', () {
+    const helperPath = '/usr/libexec/myntra-concord/MyntraConcordHelper';
+    late Future<bool> Function(Uri uri) previousLauncher;
+
+    setUp(() {
+      previousLauncher = launchReleasePage;
+    });
+
+    tearDown(() {
+      launchReleasePage = previousLauncher;
+    });
+
+    HelperClient fakeHelper({
+      required Map<String, Object?>? status,
+      int postStatus = HttpStatus.ok,
+      Map<String, Object?> postBody = const {
+        'version': '0.2.0',
+        'kind': 'upgrade',
+      },
+      List<Map<String, Object?>>? posts,
+    }) {
+      final dio = Dio()
+        ..httpClientAdapter = _HelperUpdateAdapter((options) {
+          if (options.path.endsWith('/ping')) {
+            return ResponseBody.fromString(
+              helperPath,
+              HttpStatus.ok,
+              headers: {
+                helperProtocolVersionHeader: [helperProtocolVersion],
+              },
+            );
+          }
+          if (options.path.endsWith('/update') && options.method == 'GET') {
+            if (status == null) {
+              return ResponseBody.fromString('', HttpStatus.notFound);
+            }
+            return ResponseBody.fromString(
+              jsonEncode(status),
+              HttpStatus.ok,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
+          if (options.path.endsWith('/update') && options.method == 'POST') {
+            posts?.add(Map<String, Object?>.from(options.data as Map));
+            return ResponseBody.fromString(
+              jsonEncode(postBody),
+              postStatus,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
+          return ResponseBody.fromString('', HttpStatus.notFound);
+        });
+      return HelperClient(
+        dio: dio,
+        baseUrl: 'http://MyntraConcordHelper',
+        expectedHelperPath: () => helperPath,
+        readCoreSha256: () async => '0' * 64,
+      );
+    }
+
+    test(
+      'installs unattended only when Helper reports an installed RPM',
+      () async {
+        final readyContainer = buildContainer(
+          overrides: [
+            commonActionProvider.overrideWith(
+              () => _LinuxConcordUpdateAction(
+                fakeHelper(
+                  status: {
+                    'installed': '0.1.0',
+                    'previous': null,
+                    'installedRetained': true,
+                  },
+                ),
+              ),
+            ),
+          ],
+        );
+        expect(
+          await readyContainer
+              .read(commonActionProvider.notifier)
+              .installsUnattended(),
+          isTrue,
+        );
+
+        final unpackagedContainer = buildContainer(
+          overrides: [
+            commonActionProvider.overrideWith(
+              () => _LinuxConcordUpdateAction(
+                fakeHelper(
+                  status: {
+                    'installed': null,
+                    'previous': null,
+                    'installedRetained': false,
+                  },
+                ),
+              ),
+            ),
+          ],
+        );
+        expect(
+          await unpackagedContainer
+              .read(commonActionProvider.notifier)
+              .installsUnattended(),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'delegates install to Helper and falls back to release page when unavailable',
+      () async {
+        final posts = <Map<String, Object?>>[];
+        final container = buildContainer(
+          overrides: [
+            commonActionProvider.overrideWith(
+              () => _LinuxConcordUpdateAction(
+                fakeHelper(
+                  status: {
+                    'installed': '0.1.0',
+                    'previous': null,
+                    'installedRetained': true,
+                  },
+                  posts: posts,
+                ),
+              ),
+            ),
+          ],
+        );
+        const ready = UpdateReady(
+          'concord-v0.2.0',
+          '/tmp/concord/Myntra-Concord-0.2.0-linux-amd64.rpm',
+        );
+
+        expect(
+          await container
+              .read(commonActionProvider.notifier)
+              .startInstall(ready, relaunch: true, unattended: false),
+          isTrue,
+        );
+        expect(posts, [
+          {
+            'version': '0.2.0',
+            'pid': pid,
+            'source': '/tmp/concord',
+            'relaunch': true,
+          },
+        ]);
+
+        final launched = <Uri>[];
+        launchReleasePage = (uri) async {
+          launched.add(uri);
+          return true;
+        };
+        final fallbackContainer = buildContainer(
+          overrides: [
+            commonActionProvider.overrideWith(
+              () => _LinuxConcordUpdateAction(
+                fakeHelper(
+                  status: {
+                    'installed': '0.1.0',
+                    'previous': null,
+                    'installedRetained': true,
+                  },
+                  postStatus: HttpStatus.conflict,
+                  postBody: {
+                    'code': 'updateUnavailable',
+                    'message': 'dnf unavailable',
+                  },
+                ),
+              ),
+            ),
+          ],
+        );
+        fallbackContainer.read(updateDownloadStateProvider.notifier).value =
+            ready;
+
+        expect(
+          await fallbackContainer
+              .read(commonActionProvider.notifier)
+              .startInstall(ready, relaunch: true, unattended: false),
+          isFalse,
+        );
+        expect(launched, [
+          Uri.https('github.com', '/$repository/releases/tag/concord-v0.2.0'),
+        ]);
+        expect(fallbackContainer.read(updateDownloadStateProvider), isNull);
+      },
+    );
+
+    test(
+      'discovers and executes rollback through Linux Concord Helper',
+      () async {
+        final posts = <Map<String, Object?>>[];
+        final container = buildContainer(
+          overrides: [
+            commonActionProvider.overrideWith(
+              () => _LinuxConcordUpdateAction(
+                fakeHelper(
+                  status: {
+                    'installed': '0.2.0',
+                    'previous': '0.1.0-pre.1.2',
+                    'installedRetained': true,
+                  },
+                  postBody: {'version': '0.1.0-pre.1.2', 'kind': 'rollback'},
+                  posts: posts,
+                ),
+              ),
+            ),
+          ],
+        );
+        final action = container.read(commonActionProvider.notifier);
+
+        expect(await action.rollbackRelease(), 'concord-v0.1.0-pre.1+2');
+        expect(
+          await action.startRollback(
+            'concord-v0.1.0-pre.1+2',
+            'concord-v0.2.0',
+          ),
+          isTrue,
+        );
+        expect(posts, [
+          {'version': '0.1.0-pre.1.2', 'pid': pid, 'relaunch': true},
+        ]);
+      },
+    );
   });
 }

@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../../tool/package.dart' as package;
+import '../../tool/src/package/concord.dart';
 import '../../tool/src/package/context.dart';
 import '../../tool/src/package/linux.dart';
 import '../../tool/src/package/macos.dart';
@@ -21,21 +22,25 @@ import '../../tool/src/package/windows.dart';
 PackageContext _context(
   ReleaseOs os, {
   ReleaseArch arch = ReleaseArch.amd64,
+  ReleaseLine line = ReleaseLine.rs,
+  String channel = 'pre',
   String output = 'dist',
   MacosSigning? macosSigning,
+  RpmSigning? rpmSigning,
 }) {
   return PackageContext(
     root: Directory.current.path,
     os: os,
     arch: arch,
-    line: ReleaseLine.rs,
+    line: line,
     version: '0.9.4-pre.2',
-    channel: 'pre',
+    channel: channel,
     commit: '394f5bb82a524db3838aa441a8a348d038666ad7',
     pubspecVersion: '0.9.4+2026111612',
     description: 'A proxy client.',
     outputDirectory: output,
     macosSigning: macosSigning,
+    rpmSigning: rpmSigning,
   );
 }
 
@@ -140,6 +145,21 @@ hooks:
       ReleaseOs.macos: ['dmg'],
       ReleaseOs.windows: ['exe', 'zip'],
     });
+    expect(package.defaultTargetsFor(ReleaseOs.linux, concord: false), [
+      'deb',
+      'appimage',
+      'rpm',
+    ]);
+    expect(package.defaultTargetsFor(ReleaseOs.linux, concord: true), ['rpm']);
+  });
+
+  test('skips AppImage tooling when only RPM is requested', () {
+    final rpmOnly = linuxDebianPackages(const ['rpm']).expand((g) => g);
+    expect(rpmOnly, containsAll(['rpm', 'patchelf', 'libgtk-3-dev']));
+    expect(rpmOnly, isNot(contains('libfuse2')));
+    expect(needsAppImageTool(const ['rpm']), isFalse);
+    expect(needsAppImageTool(const []), isTrue);
+    expect(needsAppImageTool(const ['appimage']), isTrue);
   });
 
   test('a desktop build takes the host arch, another only as a dry run', () {
@@ -371,6 +391,381 @@ hooks:
     expect(spec, contains('\nRelease: 2026111612%{?dist}\n'));
     expect(spec, contains('\nBuildArch: aarch64'));
     expect(spec, contains('\n%postun\nupdate-mime-database'));
+  });
+
+  group('Concord Linux RPM packaging', () {
+    test('plans only Linux amd64 RPM and rejects other targets or arches', () {
+      final context = _context(ReleaseOs.linux, line: ReleaseLine.concord);
+      final plan = package.planTarget(context, 'rpm', androidArches: const []);
+      expect(
+        plan.artifacts.single.name,
+        'Myntra-Concord-0.9.4-pre.2-linux-amd64.rpm',
+      );
+      expect(
+        plan.steps.map((step) => step.describe()),
+        containsAll([
+          contains('rename FlClash to myntra-concord'),
+          contains('inspect the Concord RPM'),
+        ]),
+      );
+
+      for (final rejected in ['deb', 'appimage']) {
+        expect(
+          () => package.planTarget(context, rejected, androidArches: const []),
+          throwsA(isA<PackageError>()),
+        );
+      }
+      final arm64 = _context(
+        ReleaseOs.linux,
+        arch: ReleaseArch.arm64,
+        line: ReleaseLine.concord,
+      );
+      expect(
+        () => package.planTarget(arm64, 'rpm', androidArches: const []),
+        throwsA(isA<PackageError>()),
+      );
+      expect(
+        () => planConcordBuild(arm64, verbose: false),
+        throwsA(isA<PackageError>()),
+      );
+    });
+
+    test('plans Concord Linux build steps with core, Helper and bundle', () {
+      final context = _context(ReleaseOs.linux, line: ReleaseLine.concord);
+      final steps = planConcordBuild(
+        context,
+        verbose: false,
+      ).map((step) => step.describe()).toList();
+
+      expect(steps, [
+        '# verify the pinned Concord submodule',
+        contains(
+          'cargo +1.100.0 build --locked --release -p concord-desktop '
+          '--target x86_64-unknown-linux-gnu',
+        ),
+        contains('build the Concord Linux Helper against the SHA256'),
+        contains('build the Concord Linux release bundle without the Go core'),
+      ]);
+    });
+
+    test(
+      'restores pubspec.yaml after disabling the setup build hook',
+      () async {
+        final temp = Directory.systemTemp.createTempSync('concord_pubspec_');
+        addTearDown(() => temp.deleteSync(recursive: true));
+        final pubspec = File(p.join(temp.path, 'pubspec.yaml'));
+        const initial =
+            'name: fl_clash\n'
+            'hooks:\n'
+            '  user_defines:\n'
+            '    setup:\n'
+            '      build_assets: true\n'
+            '    rust_api:\n'
+            '      build_assets: true\n';
+        pubspec.writeAsStringSync(initial);
+
+        await withSetupBuildAssetsDisabled(pubspec.path, () async {
+          final during = pubspec.readAsStringSync();
+          expect(during, contains('setup:\n      build_assets: false\n'));
+          expect(during, contains('rust_api:\n      build_assets: true\n'));
+        });
+        expect(pubspec.readAsStringSync(), initial);
+
+        await expectLater(
+          () => withSetupBuildAssetsDisabled(pubspec.path, () async {
+            throw const PackageError('boom');
+          }),
+          throwsA(isA<PackageError>()),
+        );
+        expect(pubspec.readAsStringSync(), initial);
+      },
+    );
+
+    test('generates SELinux-safe RPM spec and desktop entry for Concord', () {
+      final context = _context(ReleaseOs.linux, line: ReleaseLine.concord);
+      final config = context.makeConfig('rpm');
+      final spec = rpmSpec(context, config);
+      final desktop = rpmDesktopEntry(context, config);
+
+      expect(rpmVersion(context), '0.9.4~pre.2');
+      expect(spec, contains('%global debug_package %{nil}\n'));
+      expect(spec, contains('%global __os_install_post %{nil}\n'));
+      expect(spec, contains('%global _build_id_links none\n'));
+      expect(spec, contains('\nName: myntra-concord\n'));
+      expect(spec, contains('\nVersion: 0.9.4~pre.2\n'));
+      expect(spec, contains('\nAutoReqProv: no\n'));
+      expect(
+        spec,
+        contains(
+          '\nRequires: nftables, polkit, gtk3, libsecret, systemd-resolved\n',
+        ),
+      );
+      expect(spec, contains('\nBuildArch: x86_64\n'));
+      expect(spec, contains('/usr/libexec/%{name}'));
+      expect(
+        spec,
+        contains(
+          'ln -s "/usr/libexec/%{name}/myntra-concord" "%{buildroot}%{_bindir}/%{name}"',
+        ),
+      );
+      expect(
+        spec,
+        contains(
+          '%{_datadir}/applications/io.github.link2theworld.myntra.concord.desktop',
+        ),
+      );
+      expect(
+        spec,
+        contains(
+          '%attr(0644, root, root) %{_datadir}/icons/hicolor/256x256/apps/%{name}.png',
+        ),
+      );
+      expect(
+        spec,
+        contains('%attr(0644, root, root) %{_datadir}/pixmaps/%{name}.png'),
+      );
+      expect(
+        spec,
+        contains(
+          '%config(noreplace) %attr(0644, root, root) /etc/yum.repos.d/%{name}.repo',
+        ),
+      );
+      expect(
+        spec,
+        contains(
+          '%attr(0644, root, root) /etc/pki/rpm-gpg/RPM-GPG-KEY-%{name}',
+        ),
+      );
+      expect(spec, isNot(contains('4755')));
+      expect(spec, isNot(contains('%{_datadir}/%{name}')));
+      expect(spec, contains('\n%preun\nif [ "\$1" = 0 ]; then\n'));
+      expect(
+        spec,
+        contains(
+          'if [ "\$1" -ge 2 ]; then systemctl try-restart myntra-concord-helper.service',
+        ),
+      );
+      expect(spec, contains('nft delete table inet myntra_killswitch'));
+      expect(spec, contains('resolvectl revert myntra0'));
+
+      expect(desktop, contains('Name=Myntra Concord\n'));
+      expect(desktop, contains('Icon=myntra-concord\n'));
+      expect(desktop, contains('Exec=/usr/bin/myntra-concord %U\n'));
+      expect(desktop, contains('MimeType=x-scheme-handler/myntra-concord;\n'));
+      expect(
+        desktop,
+        contains('StartupWMClass=io.github.link2theworld.myntra.concord'),
+      );
+    });
+
+    test('renders stable and prerelease dnf repository files', () {
+      final stableRepo = concordRpmRepoFile(
+        _context(ReleaseOs.linux, line: ReleaseLine.concord, channel: 'stable'),
+      );
+      expect(stableRepo, '''
+[myntra-concord]
+name=Myntra Concord (Stable)
+baseurl=https://link2theworld.github.io/Myntra/rpm/stable/
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-myntra-concord
+
+[myntra-concord-pre]
+name=Myntra Concord (Prerelease)
+baseurl=https://link2theworld.github.io/Myntra/rpm/pre/
+enabled=0
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-myntra-concord
+''');
+
+      final preRepo = concordRpmRepoFile(
+        _context(ReleaseOs.linux, line: ReleaseLine.concord, channel: 'pre'),
+      );
+      expect(
+        preRepo,
+        contains(
+          '[myntra-concord]\n'
+          'name=Myntra Concord (Stable)\n'
+          'baseurl=https://link2theworld.github.io/Myntra/rpm/stable/\n'
+          'enabled=1\n',
+        ),
+      );
+      expect(
+        preRepo,
+        contains(
+          '[myntra-concord-pre]\n'
+          'name=Myntra Concord (Prerelease)\n'
+          'baseurl=https://link2theworld.github.io/Myntra/rpm/pre/\n'
+          'enabled=1\n',
+        ),
+      );
+    });
+
+    test(
+      'parses RPM GPG signing environment and orders rpmsign before inspect',
+      () {
+        const defaultKey = '/repo/linux/packaging/rpm/myntra-concord-rpm.asc';
+        expect(
+          RpmSigning.fromEnvironment(const {}, defaultPublicKey: defaultKey),
+          isNull,
+        );
+        expect(
+          RpmSigning.fromEnvironment(const {
+            rpmGpgNameVariable: '  ',
+          }, defaultPublicKey: defaultKey),
+          isNull,
+        );
+        expect(
+          () => RpmSigning.fromEnvironment(const {
+            rpmGpgPubkeyVariable: '/tmp/key.asc',
+          }, defaultPublicKey: defaultKey),
+          throwsA(isA<PackageError>()),
+        );
+
+        final defaultSigning = RpmSigning.fromEnvironment(const {
+          rpmGpgNameVariable: concordRpmGpgFingerprint,
+        }, defaultPublicKey: defaultKey)!;
+        expect(defaultSigning.gpgName, concordRpmGpgFingerprint);
+        expect(defaultSigning.publicKeyPath, defaultKey);
+        expect(
+          defaultSigning.sign('dist/app.rpm').describe(),
+          "rpmsign --define '_gpg_name $concordRpmGpgFingerprint' "
+          '--addsign dist/app.rpm',
+        );
+
+        final customSigning = RpmSigning.fromEnvironment(const {
+          rpmGpgNameVariable: 'TESTKEY',
+          rpmGpgPubkeyVariable: '/tmp/test.asc',
+        }, defaultPublicKey: defaultKey)!;
+        expect(customSigning.gpgName, 'TESTKEY');
+        expect(customSigning.publicKeyPath, p.absolute('/tmp/test.asc'));
+
+        final unsignedSteps = planRpm(
+          _context(ReleaseOs.linux, line: ReleaseLine.concord),
+        ).steps.map((step) => step.describe()).toList();
+        expect(
+          unsignedSteps.any((step) => step.startsWith('rpmsign ')),
+          isFalse,
+        );
+
+        final signedSteps = planRpm(
+          _context(
+            ReleaseOs.linux,
+            line: ReleaseLine.concord,
+            rpmSigning: defaultSigning,
+          ),
+        ).steps.map((step) => step.describe()).toList();
+        final signIndex = signedSteps.indexWhere(
+          (step) => step.startsWith(
+            "rpmsign --define '_gpg_name $concordRpmGpgFingerprint' --addsign ",
+          ),
+        );
+        final inspectIndex = signedSteps.indexWhere(
+          (step) => step.startsWith('# inspect the Concord RPM'),
+        );
+        expect(signIndex, greaterThan(0));
+        expect(inspectIndex, greaterThan(signIndex));
+      },
+    );
+
+    test('recognizes rpm -K signature verification output', () {
+      expect(
+        isValidRpmSignatureOutput(
+          'dist/Myntra-Concord-0.9.5-linux-amd64.rpm: digests signatures OK',
+        ),
+        isTrue,
+      );
+      expect(
+        isValidRpmSignatureOutput(
+          'dist/Myntra-Concord-0.9.5-linux-amd64.rpm: digests OK',
+        ),
+        isFalse,
+      );
+      expect(
+        isValidRpmSignatureOutput(
+          'dist/Myntra-Concord-0.9.5-linux-amd64.rpm: digests SIGNATURES NOT OK',
+        ),
+        isFalse,
+      );
+      expect(isValidRpmSignatureOutput(''), isFalse);
+    });
+
+    test(
+      'supports cross-host dry-run CLI and rejects unsupported Linux flags',
+      () {
+        ProcessResult runPackage(
+          List<String> args, {
+          Map<String, String>? environment,
+        }) => Process.runSync(
+          'dart',
+          ['tool/package.dart', ...args],
+          environment: environment,
+          runInShell: Platform.isWindows,
+        );
+
+        final ok = runPackage([
+          'linux',
+          '--concord',
+          '--arch',
+          'amd64',
+          '--tag',
+          'concord-v0.9.5-pre.1',
+          '--dry-run',
+        ]);
+        expect(ok.exitCode, 0, reason: '${ok.stderr}');
+        expect(
+          ok.stdout,
+          contains('Myntra-Concord-0.9.5-pre.1-linux-amd64.rpm'),
+        );
+        expect(ok.stdout, contains('Myntra-Concord-0.9.5-pre.1-SHA256SUMS'));
+        expect(ok.stdout, isNot(contains('.deb')));
+        expect(ok.stdout, isNot(contains('.AppImage')));
+        expect(ok.stdout, isNot(contains('rpmsign')));
+
+        final signed = runPackage(
+          [
+            'linux',
+            '--concord',
+            '--arch',
+            'amd64',
+            '--tag',
+            'concord-v0.9.5-pre.1',
+            '--dry-run',
+          ],
+          environment: {rpmGpgNameVariable: concordRpmGpgFingerprint},
+        );
+        expect(signed.exitCode, 0, reason: '${signed.stderr}');
+        expect(
+          signed.stdout,
+          stringContainsInOrder([
+            "rpmsign --define '_gpg_name $concordRpmGpgFingerprint' --addsign",
+            '# inspect the Concord RPM',
+          ]),
+        );
+
+        final badArch = runPackage([
+          'linux',
+          '--concord',
+          '--arch',
+          'arm64',
+          '--dry-run',
+        ]);
+        expect(badArch.exitCode, isNot(0));
+        expect(badArch.stderr, contains('amd64'));
+
+        final badTarget = runPackage([
+          'linux',
+          '--concord',
+          '--targets',
+          'deb',
+          '--dry-run',
+        ]);
+        expect(badTarget.exitCode, isNot(0));
+        expect(badTarget.stderr, contains('rpm'));
+      },
+    );
   });
 
   test('the deb postrm removes the launcher link even when it is gone', () {

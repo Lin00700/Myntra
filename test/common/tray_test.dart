@@ -223,4 +223,74 @@ void main() {
       }
     });
   });
+
+  group('hasLinuxTrayHost', () {
+    test('detects an active StatusNotifierHost through gdbus', () async {
+      expect(
+        await hasLinuxTrayHost(
+          run: (exe, args) async {
+            expect(exe, 'gdbus');
+            return ProcessResult(0, 0, '(<true>,)\n', '');
+          },
+        ),
+        isTrue,
+      );
+      expect(
+        await hasLinuxTrayHost(
+          run: (_, _) async => ProcessResult(0, 0, '(<false>,)\n', ''),
+        ),
+        isFalse,
+      );
+      expect(
+        await hasLinuxTrayHost(
+          run: (_, _) async => ProcessResult(
+            0,
+            1,
+            '',
+            'Error: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown',
+          ),
+        ),
+        isFalse,
+      );
+    });
+
+    test('falls back to busctl when gdbus is absent', () async {
+      expect(
+        await hasLinuxTrayHost(
+          run: (exe, args) async {
+            if (exe == 'gdbus') throw ProcessException(exe, args);
+            expect(exe, 'busctl');
+            return ProcessResult(0, 0, 'b true\n', '');
+          },
+        ),
+        isTrue,
+      );
+      expect(
+        await hasLinuxTrayHost(
+          run: (exe, args) async {
+            if (exe == 'gdbus') throw ProcessException(exe, args);
+            return ProcessResult(0, 0, 'b false\n', '');
+          },
+        ),
+        isFalse,
+      );
+      expect(
+        await hasLinuxTrayHost(
+          run: (exe, args) async => throw ProcessException(exe, args),
+        ),
+        isTrue,
+      );
+    });
+
+    test('macOS and Windows trays always report a host', () async {
+      expect(
+        await AppTray.forPlatform(isMacOS: true, isWindows: false).hasHost(),
+        isTrue,
+      );
+      expect(
+        await AppTray.forPlatform(isMacOS: false, isWindows: true).hasHost(),
+        isTrue,
+      );
+    });
+  });
 }

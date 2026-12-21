@@ -7,6 +7,55 @@ import 'package:yaml/yaml.dart';
 import 'macos_signing.dart';
 import 'steps.dart';
 
+const rpmGpgNameVariable = 'MYNTRA_RPM_GPG_NAME';
+const rpmGpgPubkeyVariable = 'MYNTRA_RPM_GPG_PUBKEY';
+const concordRpmGpgKeyPath = 'linux/packaging/rpm/myntra-concord-rpm.asc';
+const concordRpmGpgFingerprint = 'E229C704ABB90E2264DB55830AA57416EDF040CF';
+
+class RpmSigning {
+  const RpmSigning({required this.gpgName, required this.publicKeyPath});
+
+  final String gpgName;
+  final String publicKeyPath;
+
+  static RpmSigning? fromEnvironment(
+    Map<String, String> environment, {
+    required String defaultPublicKey,
+  }) {
+    String? read(String name) {
+      final value = environment[name]?.trim();
+      return value == null || value.isEmpty ? null : value;
+    }
+
+    final gpgName = read(rpmGpgNameVariable);
+    final publicKey = read(rpmGpgPubkeyVariable);
+    if (gpgName == null) {
+      if (publicKey != null) {
+        throw const PackageError(
+          '$rpmGpgNameVariable is not set: '
+          '$rpmGpgPubkeyVariable requires $rpmGpgNameVariable',
+        );
+      }
+      return null;
+    }
+    return RpmSigning(
+      gpgName: gpgName,
+      publicKeyPath: publicKey == null
+          ? defaultPublicKey
+          : p.absolute(publicKey),
+    );
+  }
+
+  Command sign(String path) {
+    return Command('rpmsign', [
+      '--define',
+      '_gpg_name $gpgName',
+      '--addsign',
+      path,
+    ]);
+  }
+}
+
 class PackageContext {
   PackageContext({
     required this.root,
@@ -20,6 +69,7 @@ class PackageContext {
     required this.description,
     required this.outputDirectory,
     this.macosSigning,
+    this.rpmSigning,
   });
 
   final String root;
@@ -37,6 +87,9 @@ class PackageContext {
 
   /// Null keeps the macOS app ad hoc signed and its disk image unnotarized.
   final MacosSigning? macosSigning;
+
+  /// Null leaves the Concord RPM unsigned for local development builds.
+  final RpmSigning? rpmSigning;
 
   bool get concord => line == ReleaseLine.concord;
 
@@ -62,7 +115,10 @@ class PackageContext {
   }
 
   Map<String, dynamic> makeConfig(String format) {
-    final file = File(path('${os.name}/packaging/$format/make_config.yaml'));
+    final name = concord && os == ReleaseOs.linux && format == 'rpm'
+        ? 'concord_make_config.yaml'
+        : 'make_config.yaml';
+    final file = File(path('${os.name}/packaging/$format/$name'));
     if (!file.existsSync()) {
       throw PackageError('${file.path} is missing');
     }
@@ -80,6 +136,7 @@ class PackageContext {
   }
 
   String get linuxApplicationId {
+    if (concord) return 'io.github.link2theworld.myntra.concord';
     final cmake = File(path('linux/CMakeLists.txt')).readAsStringSync();
     final match = RegExp(r'set\(APPLICATION_ID "([^"]+)"\)').firstMatch(cmake);
     if (match == null) {

@@ -6,13 +6,13 @@
 
 ***万流归途。***
 
-**防 IP 泄露的电脑代理软件（NaiveProxy 客户端，支持 Windows 和 macOS）。** 强制全局隧道与操作系统级防火墙断网保护——连接期间，所有流量要么走隧道，要么不出去，不守规矩的程序和 AI 助手都没法绕开它暴露你的真实 IP。它管不到的情况见[局限](#局限)。
+**防 IP 泄露的电脑代理软件（NaiveProxy 客户端，支持 Windows、macOS 和 Fedora Linux / Myntra Concord）。** 强制全局隧道与操作系统级防火墙断网保护——连接期间，所有流量要么走隧道，要么不出去，不守规矩的程序和 AI 助手都没法绕开它暴露你的真实 IP。它管不到的情况见[局限](#局限)。
 
 **禁止在中国大陆使用，禁止用于任何黑灰产。** 详见[禁止用途](#禁止用途)。
 
 [![Latest Release](https://img.shields.io/github/v/release/Link2theWorld/Myntra?style=flat-square&color=7C6AF6)](https://github.com/Link2theWorld/Myntra/releases/latest)
 [![License](https://img.shields.io/github/license/Link2theWorld/Myntra?style=flat-square)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-555?style=flat-square)](#下载)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-555?style=flat-square)](#下载)
 [![Core](https://img.shields.io/badge/core-mihomo-555?style=flat-square)](https://github.com/MetaCubeX/mihomo)
 [![GitHub Stars](https://img.shields.io/github/stars/Link2theWorld/Myntra?style=flat-square&color=E55A8E)](https://github.com/Link2theWorld/Myntra/stargazers)
 
@@ -80,7 +80,8 @@ Let's Encrypt 自动申请，到期前自动续签，不用自己准备证书文
 
 - **NaiveProxy 客户端。** 通过 HTTPS（HTTP/2）或 QUIC 连接 NaiveProxy 服务端，底层是经
   [cronet-go](https://github.com/SagerNet/cronet-go) 调用的 Chromium 网络栈，流量特征和浏览器一致。
-- **防火墙级断网保护（Kill Switch）。** Windows 用 WFP，macOS 用 pf，拦截 TUN 之外的一切流量。从开机起一直拦到
+- **防火墙级断网保护（Kill Switch）。** Windows 用 WFP，macOS 用 pf，Linux（Fedora，Myntra Concord）用
+  nftables，拦截 TUN 之外的一切流量（在 Linux 上同时拦截容器和虚拟机的转发流量）。从开机起一直拦到
   Myntra 接手，核心崩溃时拦截照样生效。断开连接或退出会放行到下次重启；暂停保护会彻底撤掉拦截，需要管理员授权。
   除了暂停保护，断开连接或核心没有管理员权限时，首页和托盘图标都会显示红色警告。
   在「设置」→「常规」打开严格模式后，只要 Myntra 没连接就一直拦着，这时只有管理员能放行直连或关掉严格模式。
@@ -145,13 +146,13 @@ NaiveProxy 节点和它的 UDP 节点填同一个服务器地址，Myntra 会自
 
 ### 断线或者核心崩溃了会怎样？
 
-机器保持断网。断网保护做在 Windows 筛选平台（WFP）或 pf 里，不在 App 里，所以核心崩了它还在，从开机一直守到
+机器保持断网。断网保护做在 Windows 筛选平台（WFP）、pf 或 nftables 里，不在 App 里，所以核心崩了它还在，从开机一直守到
 Myntra 接手。
 
 ### 删了 Myntra 之后电脑上不了网怎么办？
 
-开着严格模式就删了 Myntra，或者在 Windows 上没用卸载程序、直接删了文件夹（便携版只能这么删），断网拦截会留在电脑上，
-只剩局域网能用。用另一台设备下载修复工具，拷过去运行：
+开着严格模式就删了 Myntra，或者没有通过卸载程序 / 包管理器直接删了文件（Windows 便携版只能这么删，或 Linux 上手动删除了文件），断网拦截会留在电脑上，
+只剩局域网能用。Windows 和 macOS 用另一台设备下载修复工具拷过去运行，Linux 直接在终端运行应急修复命令：
 
 - **Windows**：下载 [MyntraRepair-windows-amd64.exe](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-windows-amd64.exe)
   （ARM 电脑用 [arm64 版](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-windows-arm64.exe)），
@@ -159,6 +160,18 @@ Myntra 接手。
 - **macOS**：下载 [MyntraRepair-macos.zip](https://github.com/Link2theWorld/Myntra/releases/download/v2.4.0/MyntraRepair-macos.zip)，
   解压后双击 `MyntraRepair.command`，输入开机密码。系统说打不开的话，打开“终端”，输入 `sudo sh `（末尾有空格），把
   `MyntraRepair.command` 拖进窗口，按回车，再输入开机密码。
+- **Linux（Fedora，Myntra Concord）**：软件还装着时运行：
+
+  ```bash
+  sudo /usr/libexec/myntra-concord/MyntraConcordHelper --repair
+  ```
+
+  如果文件已经被手动删掉，运行下面这条一行应急修复命令，停用并删除 systemd 服务、清除 `inet myntra_killswitch`
+  nftables 表、还原 `systemd-resolved` DNS 并清理残留状态：
+
+  ```bash
+  sudo sh -c 'systemctl disable --now myntra-concord-helper.service myntra-concord-bootguard.service 2>/dev/null; rm -f /etc/systemd/system/myntra-concord-helper.service /etc/systemd/system/myntra-concord-bootguard.service; systemctl daemon-reload 2>/dev/null; nft delete table inet myntra_killswitch 2>/dev/null; resolvectl revert myntra0 2>/dev/null; rm -rf /etc/myntra-concord /var/lib/myntra-concord /run/myntra-concord; true'
+  ```
 
 它会撤掉拦截、关掉严格模式；在 Windows 上还会删掉程序已经不在的 Helper 服务、还原 WSL 的网络设置，在 macOS 上应用
 已经删掉时，还会删掉留下的、以 root 运行的核心副本。Myntra 还装着的话，在它的设置里关掉严格模式就行，用不着修复
@@ -179,7 +192,7 @@ Myntra 专注于把流量留在隧道内。它不提供系统代理模式：TUN 
 
 | 防护维度 | Myntra | 普通 Clash 客户端 | 常见商业 VPN |
 | --- | --- | --- | --- |
-| **防火墙级断网保护** | Windows WFP / macOS pf，核心崩溃或开机前仍生效 | 通常仅靠 TUN 路由，程序绑物理网卡可绕过 | 随厂商实现不一 |
+| **防火墙级断网保护** | Windows WFP / macOS pf / Linux nftables，核心崩溃或开机前仍生效 | 通常仅靠 TUN 路由，程序绑物理网卡可绕过 | 随厂商实现不一 |
 | **NaiveProxy（Chromium 栈）** | 内置 `cronet-go`（HTTP/2 &amp; QUIC） | 通常不内置 | 极少支持 |
 | **WebRTC / UDP 防泄露** | 同服务器 Hysteria2 / TUIC 配对承载，无节点则直接拒绝 | 依赖规则与协议配置 | 仅走 VPN 通道 |
 | **Windows WSL 2 防护** | 固定 VirtioProxy 策略 + Hyper-V 防火墙拦截 | NAT 模式下容易泄露 | 常需手工配置 |
@@ -207,11 +220,33 @@ Myntra 只为个人在自己的电脑上保护隐私而做。以下用途一律�
 | --- | --- |
 | Windows 10 及以上，x64 或 ARM64 | `Myntra-<版本>-windows-<架构>-setup.exe`，或 `-portable.zip` 便携版 |
 | macOS 12 及以上，Apple 芯片或 Intel | `Myntra-<版本>-macos-arm64.dmg` 或 `-macos-amd64.dmg` |
+| Linux（Fedora，x86_64，Myntra Concord） | `Myntra-Concord-<版本>-linux-amd64.rpm` |
 
 Windows 优先用安装包，便携版少了哪些保护见[局限](#局限)。每个版本都附带 `SHA256SUMS` 文件和它的签名。
 
 - **macOS：** 打开 dmg，把 Myntra 拖进「应用程序」，再从「应用程序」里打开。直接在 dmg 里打开的话，断网保护不会生效。
 - **Windows：** 安装包没有微软的代码签名，系统可能提示「Windows 已保护你的电脑」。点「更多信息」，再点「仍要运行」。
+- **Linux（Fedora，Myntra Concord）：** 正式发布的 `.rpm` 包与 `dnf` 软件源元数据均使用 **Myntra Concord rpm signing**
+  GPG 密钥签名（指纹 `E229C704ABB90E2264DB55830AA57416EDF040CF`，公钥位于仓库
+  [`linux/packaging/rpm/myntra-concord-rpm.asc`](linux/packaging/rpm/myntra-concord-rpm.asc) 与
+  `https://link2theworld.github.io/Myntra/rpm/myntra-concord-rpm.asc`），同时附带
+  `Myntra-Concord-<版本>-SHA256SUMS` 和 `SHA256SUMS.sig`。导入公钥并用 `dnf` 安装：
+
+  ```bash
+  sudo rpm --import https://link2theworld.github.io/Myntra/rpm/myntra-concord-rpm.asc
+  sudo dnf install ./Myntra-Concord-<版本>-linux-amd64.rpm
+  ```
+
+  安装后会自动写入 `/etc/yum.repos.d/myntra-concord.repo`（指向 GitHub Pages 上的签名软件源 `rpm/stable/` 与
+  `rpm/pre/`，启用 `gpgcheck=1` 和 `repo_gpgcheck=1`），之后可通过 `sudo dnf upgrade`、GNOME 软件中心或
+  Myntra Concord 的 Helper 应用内更新自动升级。首次启动时按 polkit 提示完成管理员授权，以注册 Helper 服务并启用
+  nftables 断网保护。干净卸载（自动撤掉断网保护、移除 systemd 单元、删除 `inet myntra_killswitch` 表并还原
+  `resolvectl` DNS）：
+
+  ```bash
+  sudo dnf remove myntra-concord
+  ```
+
 - **iOS：** 不提供安装包，App Store 只允许机构上架 VPN 应用。要在 iPhone 或 iPad 上用，需要一台 Mac 和付费的 Apple
   开发者账号，自己构建、签名，步骤见 [ios/README_zh_CN.md](ios/README_zh_CN.md)。iOS 版没有断网保护，见[局限](#局限)。
 
@@ -252,7 +287,7 @@ iOS 版，并用自己的 Apple 开发者账号签名。
 - 国内直连模式下，中国大陆的目标会看到你的真实 IP，这是这个模式本来的设计。介意的话请用全局模式。
 - 不开严格模式时，断开连接、退出，或者没开自动连接时启动 Myntra，流量都会直接连出，直到下次重启，而且不需要
   管理员授权。能点 Myntra 自己按钮的程序也能这么做。
-- 严格模式（Windows 安装版和 macOS）堵住了这一点。开着时，Myntra 连上之前什么都出不去，核心自己的连接也一样，
+- 严格模式（Windows 安装版、macOS 和 Fedora Linux / Myntra Concord）堵住了这一点。开着时，Myntra 连上之前什么都出不去，核心自己的连接也一样，
   所以订阅、更新和测速都要等连上。放行直连要管理员批准，一直到 Myntra 再次连接或启动、或电脑重启为止。打开严格
   模式不用任何人批准，所以别的程序也能把它打开，让电脑断网。Windows 的管理员提示只写 MyntraCore：不是你自己
   发起的管理员提示，一律拒绝。
@@ -261,6 +296,24 @@ iOS 版，并用自己的 Apple 开发者账号签名。
   只能留在打开严格模式时的范围之内。
 - 从外面连进来并被接受的连接及其回包不拦。策略组里 `DIRECT` 成员的健康检查，以及隧道建立前核心下载 geodata，
   都会直接连出。
+- **Linux（Fedora）安装包范围：** Linux 目前仅提供 **Myntra Concord** 的 GPG 签名 `x86_64` `.rpm`
+  （`Myntra-Concord-<版本>-linux-amd64.rpm`，签名指纹 `E229C704ABB90E2264DB55830AA57416EDF040CF`），暂不提供 `.deb`、
+  AppImage 或 `arm64` 包。排除 AppImage 是因为其 FUSE 挂载带 `nosuid` 且位于用户可写文件内，无法安全安装或运行特权 Helper。
+- **Linux 防火墙重载恢复窗口：** 会清空或替换内核 nftables 规则集的操作（如 `firewall-cmd --reload`、
+  `systemctl restart nftables` 或 `nft flush ruleset`）会暂时清掉 Myntra 的 `inet myntra_killswitch` 表。Helper 会监测
+  规则表移除并自动重新下发，但在清空与重新生效之间存在不可避免的短暂时间窗口——此时如果隧道未连接，数据包可能直连漏出。
+  此外，任何具备 root 权限的进程也都可以修改或删除该 nftables 表。
+- **未装 AppIndicator 扩展的 GNOME 桌面：** 在默认未安装 AppIndicator / StatusNotifier 扩展的 Fedora Workstation（GNOME）
+  上，系统托盘图标不会显示。关闭窗口后应用会留在后台，再次从应用启动器打开 **Myntra Concord**（或运行 `myntra-concord`）
+  即可把窗口唤回前台。
+- **Linux 更新方式：** 通过 `.rpm` 安装且特权 Helper 就绪时，应用内更新和回滚会先同时校验 `SHA256SUMS`/`.sig` 与
+  固定的 RPM GPG 签名（`E229C704ABB90E2264DB55830AA57416EDF040CF`），再经由 Helper 调用 `dnf` 安装本地 `.rpm`（断网保护
+  生效期间同样可用）；也可以直接通过 `/etc/yum.repos.d/myntra-concord.repo` 配置的 GitHub Pages 签名软件源（`rpm/stable/`、
+  `rpm/pre/`）用 `dnf upgrade` 或 GNOME 软件中心升级。Helper 不可用或非 RPM 安装时，应用内更新会回退为打开 GitHub 发布下载页。
+- **Linux 卸载与手动删文件恢复：** 用 `sudo dnf remove myntra-concord` 正常卸载会自动撤掉断网保护、删除
+  `myntra-concord-helper.service` 与 `myntra-concord-bootguard.service`、`inet myntra_killswitch` 表并还原 `myntra0`
+  上的 `resolvectl` DNS。如果开着严格模式却手动删掉了文件，请按[常见问题](#删了-myntra-之后电脑上不了网怎么办)里的 Linux
+  应急修复命令恢复网络。
 - Windows 沙盒、接在默认交换机上的 Hyper-V 虚拟机、桥接模式的 VMware 或 VirtualBox 虚拟机不在保护范围内。
 - Windows 卸载程序会删掉 Helper 服务、撤掉拦截、关掉严格模式，并尽量把 WSL 策略和 WSL 的 Hyper-V 防火墙设置恢复成
   Myntra 改动之前的样子，管理员之后改过的除外。不经卸载程序直接删掉 Myntra（便携版只能这样删），这些都会留下，

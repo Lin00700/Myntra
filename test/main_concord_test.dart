@@ -40,7 +40,50 @@ class _Profile implements ConcordProfile {
 }
 
 void main() {
-  test('Concord uses its own Windows and macOS application data directory', () {
+  test('Concord desktop builds allow Linux alongside Windows and macOS', () {
+    expect(
+      isConcordBuildSupported(
+        isDesktop: true,
+        debugMode: false,
+        safeMode: false,
+        releaseMode: true,
+        concordRelease: true,
+      ),
+      isTrue,
+    );
+    expect(
+      isConcordBuildSupported(
+        isDesktop: true,
+        debugMode: true,
+        safeMode: true,
+        releaseMode: false,
+        concordRelease: false,
+      ),
+      isTrue,
+    );
+    expect(
+      isConcordBuildSupported(
+        isDesktop: true,
+        debugMode: false,
+        safeMode: false,
+        releaseMode: true,
+        concordRelease: false,
+      ),
+      isFalse,
+    );
+    expect(
+      isConcordBuildSupported(
+        isDesktop: false,
+        debugMode: false,
+        safeMode: false,
+        releaseMode: true,
+        concordRelease: true,
+      ),
+      isFalse,
+    );
+  });
+
+  test('Concord uses its own desktop application data directory', () {
     expect(
       concordDataRoot({
         'APPDATA': r'C:\Users\test\AppData\Roaming',
@@ -52,8 +95,23 @@ void main() {
       '/Users/test/Library/Application Support/io.github.link2theworld.myntra.concord',
     );
     expect(
+      concordDataRoot({'HOME': '/home/test'}, operatingSystem: 'linux'),
+      '/home/test/.local/share/io.github.link2theworld.myntra.concord',
+    );
+    expect(
+      concordDataRoot({
+        'HOME': '/home/test',
+        'XDG_DATA_HOME': '/var/lib/xdg',
+      }, operatingSystem: 'linux'),
+      '/var/lib/xdg/io.github.link2theworld.myntra.concord',
+    );
+    expect(
       () =>
           concordDataRoot({'APPDATA': 'relative'}, operatingSystem: 'windows'),
+      throwsStateError,
+    );
+    expect(
+      () => concordDataRoot({'HOME': 'relative'}, operatingSystem: 'linux'),
       throwsStateError,
     );
   });

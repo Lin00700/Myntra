@@ -98,6 +98,7 @@ void main() {
     processes = _FakeProcesses();
     system.runProcess = processes.run;
     MacOS().runProcess = processes.run;
+    Linux().runProcess = processes.run;
     linuxElevation.run = processes.run;
     linuxElevation.runWithInput = processes.runWithInput;
     linuxElevation.askPassword = () async => password;
@@ -107,6 +108,7 @@ void main() {
   tearDown(() {
     system.runProcess = Process.run;
     MacOS().runProcess = Process.run;
+    Linux().runProcess = Process.run;
     linuxElevation.run = Process.run;
   });
 
@@ -748,6 +750,165 @@ void main() {
 
       expect(await Linux().installService(), isFalse);
       expect(processes.ran('sudo'), isFalse);
+    });
+  });
+
+  group('Linux Concord Helper support', () {
+    test(
+      'enables Concord Helper on Linux systemd, excluding AppImage and safe mode',
+      () {
+        expect(
+          System.supportsConcordHelper(
+            isConcord: true,
+            safeMode: false,
+            isWindows: false,
+            isMacOS: false,
+            isLinux: true,
+            isAppImage: false,
+            hasSystemd: true,
+          ),
+          isTrue,
+        );
+        expect(
+          System.supportsHelperService(
+            isConcord: true,
+            safeMode: false,
+            isWindows: false,
+            isMacOS: false,
+            isLinux: true,
+            isAppImage: false,
+            hasSystemd: true,
+          ),
+          isTrue,
+        );
+        for (final (safeMode, isAppImage, hasSystemd) in [
+          (true, false, true),
+          (false, true, true),
+          (false, false, false),
+        ]) {
+          expect(
+            System.supportsConcordHelper(
+              isConcord: true,
+              safeMode: safeMode,
+              isWindows: false,
+              isMacOS: false,
+              isLinux: true,
+              isAppImage: isAppImage,
+              hasSystemd: hasSystemd,
+            ),
+            isFalse,
+          );
+          expect(
+            System.supportsHelperService(
+              isConcord: true,
+              safeMode: safeMode,
+              isWindows: false,
+              isMacOS: false,
+              isLinux: true,
+              isAppImage: isAppImage,
+              hasSystemd: hasSystemd,
+            ),
+            isFalse,
+          );
+        }
+        expect(
+          System.supportsConcordHelper(
+            isConcord: false,
+            safeMode: false,
+            isWindows: false,
+            isMacOS: false,
+            isLinux: true,
+            isAppImage: false,
+            hasSystemd: true,
+          ),
+          isFalse,
+        );
+        expect(
+          System.supportsHelperService(
+            isConcord: false,
+            safeMode: false,
+            isWindows: false,
+            isMacOS: false,
+            isLinux: true,
+            isAppImage: false,
+            hasSystemd: true,
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'elevates Concord Helper guard flags through pkexec and sudo',
+      () async {
+        const helper = '/usr/libexec/myntra-concord/MyntraConcordHelper';
+        for (final flag in [
+          releaseKillSwitchFlag,
+          allowDirectFlag,
+          strictOffFlag,
+        ]) {
+          processes.runs.clear();
+          expect(await system.runLinuxConcordHelperFlag(helper, flag), isTrue);
+          expect(processes.argumentsFor('pkexec'), [helper, flag]);
+        }
+
+        processes.runs.clear();
+        processes.stub('pkexec', '', exitCode: 127);
+        expect(
+          await system.runLinuxConcordHelperFlag(helper, strictOffFlag),
+          isTrue,
+        );
+        expect(processes.argumentsFor('sudo'), [
+          '-n',
+          '--',
+          helper,
+          strictOffFlag,
+        ]);
+      },
+    );
+
+    test('uses Concord systemd unit and socket paths on Linux', () async {
+      expect(Linux.helperUnitPathFor(isConcord: true), linuxConcordHelperUnit);
+      expect(
+        Linux.helperSocketPathFor(isConcord: true),
+        linuxConcordHelperSocket,
+      );
+      expect(Linux.helperUnitPathFor(isConcord: false), helperUnitPath);
+      expect(Linux.helperSocketPathFor(isConcord: false), helperSocketPath);
+
+      final dir = await Directory.systemTemp.createTemp('linux_helper_boot_');
+      addTearDown(() => dir.delete(recursive: true));
+      final unit = File('${dir.path}/myntra-concord-helper.service')
+        ..writeAsStringSync('[Unit]\n');
+      final missingSocket = '${dir.path}/helper.sock';
+
+      processes.stub('systemctl', 'starting\n');
+      expect(
+        await Linux().isHelperStillStarting(
+          unitPath: unit.path,
+          socketPath: missingSocket,
+        ),
+        isTrue,
+      );
+
+      processes.stub('systemctl', 'running\n');
+      expect(
+        await Linux().isHelperStillStarting(
+          unitPath: unit.path,
+          socketPath: missingSocket,
+        ),
+        isFalse,
+      );
+
+      File(missingSocket).writeAsStringSync('');
+      processes.stub('systemctl', 'starting\n');
+      expect(
+        await Linux().isHelperStillStarting(
+          unitPath: unit.path,
+          socketPath: missingSocket,
+        ),
+        isFalse,
+      );
     });
   });
 

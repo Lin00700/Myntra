@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:fl_clash/common/cidr.dart';
+import 'package:fl_clash/common/constant.dart' show linuxConcordTunDevice;
 import 'package:flutter/foundation.dart';
 
 const _notRouters = ['224.0.0.0/4', '255.255.255.255/32', 'ff00::/8'];
@@ -61,7 +62,9 @@ InternetAddress? _router(String text) {
 }
 
 bool _isTun(String interface) =>
-    interface.startsWith('utun') || interface.startsWith('tun');
+    interface.startsWith('utun') ||
+    interface.startsWith('tun') ||
+    interface == linuxConcordTunDevice;
 
 List<InternetAddress> _distinct(Iterable<InternetAddress?> routers) {
   final seen = <String>{};

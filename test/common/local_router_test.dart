@@ -64,6 +64,7 @@ Active Routes:
     const output = '''
 default via 192.168.1.1 dev wlan0 proto dhcp metric 600
 default via 172.19.0.1 dev tun0
+default via 172.19.0.1 dev myntra0
 default dev utun0 scope link
 default via fe80::1 dev wlan0 proto ra metric 600 pref medium
 ''';

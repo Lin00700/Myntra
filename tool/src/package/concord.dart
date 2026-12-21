@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:path/path.dart' as p;
 
@@ -10,6 +11,70 @@ import 'steps.dart';
 const concordMacosApp = 'Myntra Concord.app';
 const concordMacosBundleId = 'io.github.link2theworld.myntra.concord';
 const concordWindowsRunner = 'Myntra Concord.exe';
+const concordLinuxPackage = 'myntra-concord';
+const concordLinuxBinary = 'myntra-concord';
+const concordLinuxAppId = 'io.github.link2theworld.myntra.concord';
+const concordLinuxHelper = 'MyntraConcordHelper';
+const concordLinuxInstallRoot = '/usr/libexec/$concordLinuxPackage';
+
+final _setupBuildAssetsPattern = RegExp(
+  r'^(    setup:\r?\n      build_assets: )(true|false)(\r?$)',
+  multiLine: true,
+);
+
+Task _verifyConcordSubmoduleStep(PackageContext context) {
+  return Task('verify the pinned Concord submodule', () async {
+    final status = await capture('git', [
+      'submodule',
+      'status',
+      '--',
+      'concord',
+    ], workingDirectory: context.root);
+    if (!RegExp(r'^[a-f0-9]+ concord(?: |$)').hasMatch(status)) {
+      throw const PackageError('Run git submodule update --init concord');
+    }
+  });
+}
+
+Future<T> withSetupBuildAssetsDisabled<T>(
+  String pubspecPath,
+  Future<T> Function() action,
+) async {
+  final file = File(pubspecPath);
+  final originalBytes = file.readAsBytesSync();
+  final originalText = file.readAsStringSync();
+  final matches = _setupBuildAssetsPattern.allMatches(originalText).length;
+  if (matches != 1) {
+    throw const PackageError(
+      'Cannot find the setup build_assets switch in pubspec.yaml',
+    );
+  }
+  final updatedText = originalText.replaceFirstMapped(
+    _setupBuildAssetsPattern,
+    (match) => '${match[1]}false${match[3]}',
+  );
+  final changed = updatedText != originalText;
+  if (changed) file.writeAsStringSync(updatedText);
+  var drifted = false;
+  late final T result;
+  try {
+    result = await action();
+  } finally {
+    if (changed) {
+      if (file.readAsStringSync() == updatedText) {
+        file.writeAsBytesSync(originalBytes);
+      } else {
+        drifted = true;
+      }
+    }
+  }
+  if (drifted) {
+    throw const PackageError(
+      'pubspec.yaml changed during the build; restore setup build_assets manually',
+    );
+  }
+  return result;
+}
 
 List<Step> planConcordBuild(PackageContext context, {required bool verbose}) {
   if (context.os == ReleaseOs.windows) {
@@ -26,23 +91,100 @@ List<Step> planConcordBuild(PackageContext context, {required bool verbose}) {
       ], workingDirectory: context.root),
     ];
   }
+  if (context.os == ReleaseOs.linux) {
+    if (context.arch != ReleaseArch.amd64) {
+      throw const PackageError(
+        'Concord Linux packaging supports only amd64 (x86_64)',
+      );
+    }
+    const triple = 'x86_64-unknown-linux-gnu';
+    final source = context.path('concord');
+    final executable = context.path('concord/target/$triple/release/concord');
+    final helperTarget = context.path('build/concord-helper');
+    final helper = p.join(helperTarget, triple, 'release', 'helper');
+    return [
+      _verifyConcordSubmoduleStep(context),
+      Command('cargo', [
+        '+1.100.0',
+        'build',
+        '--locked',
+        '--release',
+        '-p',
+        'concord-desktop',
+        '--target',
+        triple,
+        '--target-dir',
+        context.path('concord/target'),
+      ], workingDirectory: source),
+      Task(
+        'build the Concord Linux Helper against the SHA256 of $executable',
+        () async {
+          final coreFile = File(executable);
+          if (!coreFile.existsSync()) {
+            throw PackageError('missing built Concord core at $executable');
+          }
+          final coreSha = (await sha256.bind(coreFile.openRead()).first)
+              .toString();
+          await Command(
+            'cargo',
+            [
+              '+1.100.0',
+              'build',
+              '--locked',
+              '--release',
+              '--manifest-path',
+              'services/helper/Cargo.toml',
+              '--target',
+              triple,
+              '--target-dir',
+              helperTarget,
+            ],
+            workingDirectory: context.root,
+            environment: {'CORE_NAME': 'concord', 'CORE_SHA256': coreSha},
+          ).run(verbose: verbose);
+        },
+      ),
+      Task(
+        'build the Concord Linux release bundle without the Go core build hook',
+        () => withSetupBuildAssetsDisabled(
+          context.path('pubspec.yaml'),
+          () => Command(
+            'flutter',
+            [
+              'build',
+              'linux',
+              '--release',
+              '--no-pub',
+              '--target=lib/main_concord.dart',
+              '--dart-define-from-file=env.json',
+              '--build-name',
+              context.buildName,
+              '--build-number',
+              context.buildNumber,
+              if (verbose) '--verbose',
+            ],
+            workingDirectory: context.root,
+            environment: {
+              'MYNTRA_CONCORD_EXE': executable,
+              'MYNTRA_CONCORD_HELPER': helper,
+            },
+          ).run(verbose: verbose),
+        ),
+      ),
+    ];
+  }
+  if (context.os != ReleaseOs.macos) {
+    throw const PackageError(
+      'Concord release packaging supports Windows, macOS and Linux',
+    );
+  }
   final arch = context.arch == ReleaseArch.arm64 ? 'aarch64' : 'x86_64';
   final triple = '$arch-apple-darwin';
   final source = context.path('concord');
   final executable = context.path('concord/target/$triple/release/concord');
   final helperTarget = context.path('build/concord-helper');
   return [
-    Task('verify the pinned Concord submodule', () async {
-      final status = await capture('git', [
-        'submodule',
-        'status',
-        '--',
-        'concord',
-      ], workingDirectory: context.root);
-      if (!RegExp(r'^[a-f0-9]+ concord(?: |$)').hasMatch(status)) {
-        throw const PackageError('Run git submodule update --init concord');
-      }
-    }),
+    _verifyConcordSubmoduleStep(context),
     Command('cargo', [
       '+1.100.0',
       'build',
@@ -118,6 +260,11 @@ List<String> concordPayloadFailures(Iterable<String> paths, ReleaseOs os) {
         'myntraconcordhelper.exe',
       },
       ReleaseOs.macos => {'myntra concord', 'concord', 'myntraconcordhelper'},
+      ReleaseOs.linux => {
+        concordLinuxBinary,
+        'concord',
+        concordLinuxHelper.toLowerCase(),
+      },
       _ => throw ArgumentError.value(os, 'os'),
     },
     'cn_domain.mrs',
@@ -131,11 +278,94 @@ List<String> concordPayloadFailures(Iterable<String> paths, ReleaseOs os) {
           name.startsWith('flclashcore') ||
           name.contains('helperservice') ||
           name.contains('cronet') ||
-          (os == ReleaseOs.windows && name == 'manifest.json') ||
+          ((os == ReleaseOs.windows || os == ReleaseOs.linux) &&
+              name == 'manifest.json') ||
+          (os == ReleaseOs.linux && name == 'flclash') ||
           name == 'enableloopback.exe' ||
           name == 'myntra.exe')
         'legacy payload $name',
   ];
+}
+
+List<String> concordRpmListingFailures(Iterable<String> paths) {
+  final normalized = paths
+      .map((path) => path.trim())
+      .where((path) => path.isNotEmpty)
+      .toSet();
+  const requiredPaths = [
+    '$concordLinuxInstallRoot/$concordLinuxBinary',
+    '$concordLinuxInstallRoot/concord',
+    '$concordLinuxInstallRoot/$concordLinuxHelper',
+    '$concordLinuxInstallRoot/geodata/cn_domain.mrs',
+    '$concordLinuxInstallRoot/geodata/cn_ip.mrs',
+    '/usr/bin/$concordLinuxBinary',
+    '/usr/share/applications/$concordLinuxAppId.desktop',
+    '/usr/share/icons/hicolor/256x256/apps/$concordLinuxPackage.png',
+    '/usr/share/pixmaps/$concordLinuxPackage.png',
+    '/etc/yum.repos.d/$concordLinuxPackage.repo',
+    '/etc/pki/rpm-gpg/RPM-GPG-KEY-$concordLinuxPackage',
+  ];
+  return [
+    ...concordPayloadFailures(normalized, ReleaseOs.linux),
+    for (final requiredPath in requiredPaths)
+      if (!normalized.contains(requiredPath))
+        'missing Concord RPM path $requiredPath',
+    for (final entry in normalized)
+      if (entry.startsWith('/opt/') ||
+          entry.startsWith('/usr/share/FlClash') ||
+          entry.startsWith('/usr/share/$concordLinuxPackage'))
+        'forbidden Concord RPM path $entry',
+  ];
+}
+
+bool isValidRpmSignatureOutput(String output) {
+  return output
+      .split('\n')
+      .any(
+        (line) => RegExp(r':\s+digests signatures OK$').hasMatch(line.trim()),
+      );
+}
+
+Future<void> verifyConcordRpm(String path, {RpmSigning? signing}) async {
+  final metadata = await capture('rpm', [
+    '-qp',
+    '--qf',
+    '%{NAME}\n%{ARCH}\n',
+    path,
+  ]);
+  final fields = metadata.split('\n').map((line) => line.trim()).toList();
+  if (fields.length != 2 ||
+      fields[0] != concordLinuxPackage ||
+      fields[1] != 'x86_64') {
+    throw PackageError('$path contains unexpected RPM metadata: $metadata');
+  }
+  final listing = await capture('rpm', ['-qpl', path]);
+  final failures = concordRpmListingFailures(listing.split('\n'));
+  if (failures.isNotEmpty) {
+    throw PackageError('$path: ${failures.join('; ')}');
+  }
+  if (signing != null) {
+    if (!File(signing.publicKeyPath).existsSync()) {
+      throw PackageError(
+        'RPM GPG public key is missing at ${signing.publicKeyPath}',
+      );
+    }
+    final db = await Directory.systemTemp.createTemp('concord-rpmdb-');
+    try {
+      await Command('rpm', [
+        '--dbpath',
+        db.path,
+        '--import',
+        signing.publicKeyPath,
+      ]).run(verbose: false);
+      final checked = await capture('rpm', ['--dbpath', db.path, '-K', path]);
+      if (!isValidRpmSignatureOutput(checked)) {
+        throw PackageError('$path failed RPM GPG signature check: $checked');
+      }
+    } finally {
+      await db.delete(recursive: true);
+    }
+  }
 }
 
 void verifyConcordBundle(String path, ReleaseOs os) {

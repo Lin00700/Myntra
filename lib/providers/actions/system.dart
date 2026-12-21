@@ -65,9 +65,20 @@ class SystemAction extends _$SystemAction {
     if (await confirmation) await handleExit();
   }
 
-  /// Only a kill switch holds traffic back, and Linux has none.
+  @visibleForTesting
+  static bool platformQuitOpensTheBlock({
+    required bool isWindows,
+    required bool isMacOS,
+    required bool isConcord,
+  }) => isWindows || isMacOS || isConcord;
+
+  /// Only a kill switch holds traffic back; standard Linux has none.
   @protected
-  bool get quitOpensTheBlock => system.isWindows || system.isMacOS;
+  bool get quitOpensTheBlock => platformQuitOpensTheBlock(
+    isWindows: system.isWindows,
+    isMacOS: system.isMacOS,
+    isConcord: _core.isConcord,
+  );
 
   Future<bool> _confirmExit() async {
     if (!_core.guardsTraffic || !quitOpensTheBlock || system.isUnattended) {
@@ -371,13 +382,20 @@ class SystemAction extends _$SystemAction {
     windowPort?.forceExit();
   }
 
+  @protected
+  Future<bool> hasTrayHost() async => await trayPort?.hasHost() ?? true;
+
   Future<void> handleClose([bool exit = true]) async {
     if (ref.read(appSettingProvider).minimizeOnExit || !exit) {
       if (system.isDesktop) {
         await _savePreferencesSafely();
       }
       await system.back();
-      await windowPort?.hide();
+      if (system.isDesktop && !await hasTrayHost()) {
+        await windowPort?.minimize();
+      } else {
+        await windowPort?.hide();
+      }
     } else {
       await requestExit();
     }

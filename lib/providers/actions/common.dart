@@ -585,6 +585,16 @@ class CommonAction extends _$CommonAction {
     await _downloadUpdate(tag, updateAssetName(tag, asset));
   }
 
+  @protected
+  bool get usesLinuxConcordHelperUpdate =>
+      system.isLinux && appPath.isConcord && system.hasConcordHelper;
+
+  @protected
+  bool get usesHelperUpdate => system.isWindows || usesLinuxConcordHelperUpdate;
+
+  @protected
+  HelperClient get updateHelperClient => helperClient;
+
   /// [unattended] downloads without a word and installs on its own where
   /// that needs nobody, failing only into the log.
   Future<void> _downloadUpdate(
@@ -610,7 +620,7 @@ class CommonAction extends _$CommonAction {
         name: name,
         directory: directory,
         cancelToken: cancelToken,
-        keepSignedChecksums: system.isWindows,
+        keepSignedChecksums: usesHelperUpdate,
         onReceiveProgress: (received, total) {
           // Every chunk would otherwise rebuild the status on its own frame.
           final step = total > 0 ? total / 100 : 1 << 20;
@@ -631,7 +641,7 @@ class CommonAction extends _$CommonAction {
       download.value = UpdateReady(
         tag,
         ready,
-        sha256: system.isWindows ? await fileSha256(ready) : null,
+        sha256: usesHelperUpdate ? await fileSha256(ready) : null,
       );
       if (unattended) {
         unawaited(_settleUnattendedUpdate(tag));
@@ -681,14 +691,20 @@ class CommonAction extends _$CommonAction {
 
   /// The next start of an updated macOS Concord edition asks an administrator to
   /// install its Helper again, with the block up until one does.
-  Future<bool> _installsUnattended() async {
+  @visibleForTesting
+  Future<bool> installsUnattended() async {
     if (macosAppUpdate != null) return !appPath.isConcord;
-    return system.isWindows && await helperClient.updateStatus() != null;
+    if (!usesHelperUpdate) return false;
+    final status = await updateHelperClient.updateStatus();
+    if (usesLinuxConcordHelperUpdate) {
+      return status != null && status.installed != null;
+    }
+    return status != null;
   }
 
   Future<void> _settleUnattendedUpdate(String tag) async {
     final step = readyUpdateStep(
-      unattended: await _installsUnattended(),
+      unattended: await installsUnattended(),
       windowVisible: ref.read(appVisibleProvider),
       deferred: _installOnExit,
     );
@@ -821,6 +837,11 @@ class CommonAction extends _$CommonAction {
       if (relaunch) _showUpdateReady();
       return false;
     }
+    if (usesLinuxConcordHelperUpdate) {
+      await discardUpdate();
+      _openReleasePage(download.tag);
+      return false;
+    }
     if (download.sha256 case final verified?
         when await fileSha256(download.path) != verified) {
       await discardUpdate();
@@ -848,15 +869,18 @@ class CommonAction extends _$CommonAction {
     UpdateReady download, {
     required bool relaunch,
   }) async {
-    if (!system.isWindows) return null;
-    final status = await helperClient.updateStatus();
-    if (status == null) return null;
+    if (!usesHelperUpdate) return null;
+    final status = await updateHelperClient.updateStatus();
+    if (status == null ||
+        (usesLinuxConcordHelperUpdate && status.installed == null)) {
+      return null;
+    }
     final source = dirname(download.path);
     if (!status.installedRetained) {
       await _fetchInstalledRelease(source, status);
     }
     try {
-      await helperClient.update(
+      await updateHelperClient.update(
         version: releaseVersionOfTag(download.tag),
         source: source,
         pid: pid,
@@ -944,6 +968,22 @@ class CommonAction extends _$CommonAction {
       );
       return target == null ? null : kept!.tag;
     }
+    if (usesLinuxConcordHelperUpdate) {
+      final status = await updateHelperClient.updateStatus();
+      final installedVersion = status?.installed;
+      final previous = status?.previous;
+      if (installedVersion == null || previous == null) return null;
+      final tag = concordTagOfVersion(previous);
+      final target = rollbackTarget(
+        installed:
+            ReleaseVersion.tryParse(concordTagOfVersion(installedVersion)) ??
+            installedReleaseVersion(globalState.packageInfo.version),
+        retained: isConcordReleaseTag(tag)
+            ? ReleaseVersion.tryParse(tag)
+            : null,
+      );
+      return target == null ? null : tag;
+    }
     if (!system.isWindows) return null;
     if (appPath.isConcord) {
       final previous = await preferences.getPreviousRelease() ?? '';
@@ -955,7 +995,7 @@ class CommonAction extends _$CommonAction {
       );
       return target == null || selfUpdateAsset == null ? null : previous;
     }
-    final previous = (await helperClient.updateStatus())?.previous;
+    final previous = (await updateHelperClient.updateStatus())?.previous;
     final target = rollbackTarget(
       installed:
           ReleaseVersion.tryParse(releaseVersionOfTag(installed)) ??
@@ -973,7 +1013,7 @@ class CommonAction extends _$CommonAction {
     );
     if (confirmed != true) return;
     final leaving = installedVersionLabel(globalState.packageInfo.version);
-    if (!await _startRollback(tag, leaving)) {
+    if (!await startRollback(tag, leaving)) {
       dialogs.showBanner(
         currentAppLocalizations.rollbackFailed,
         level: BannerLevel.error,
@@ -984,7 +1024,8 @@ class CommonAction extends _$CommonAction {
     await ref.read(systemActionProvider.notifier).exitForUpdate();
   }
 
-  Future<bool> _startRollback(String tag, String leaving) async {
+  @visibleForTesting
+  Future<bool> startRollback(String tag, String leaving) async {
     try {
       if (macosAppUpdate case final macos?) {
         final retain = await macosPreviousAppPath;
@@ -998,8 +1039,13 @@ class CommonAction extends _$CommonAction {
           installed: leaving,
         );
       }
-      if (appPath.isConcord) return await _reinstallConcord(tag);
-      await helperClient.update(version: releaseVersionOfTag(tag), pid: pid);
+      if (appPath.isConcord && !usesLinuxConcordHelperUpdate) {
+        return await _reinstallConcord(tag);
+      }
+      await updateHelperClient.update(
+        version: releaseVersionOfTag(tag),
+        pid: pid,
+      );
       return true;
     } catch (error) {
       commonPrint.log(

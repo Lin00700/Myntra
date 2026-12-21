@@ -40,12 +40,35 @@ final class UpdateReady extends UpdateDownload {
 }
 
 @visibleForTesting
-SelfUpdateAsset? Function() resolveSelfUpdateAsset = () => selfUpdateAssetFor(
-  Abi.current(),
-  replaceable: system.isWindows
-      ? isInstalledWindowsBuild
-      : macosAppUpdate?.canReplace ?? false,
-);
+SelfUpdateAsset? defaultSelfUpdateAsset({
+  required Abi abi,
+  required bool isConcord,
+  required bool isWindows,
+  required bool isLinux,
+  required bool hasConcordHelper,
+  required bool isInstalledWindows,
+  required bool canReplaceMacos,
+}) {
+  if (isConcord && isLinux && hasConcordHelper) {
+    return concordReleaseAssetFor(abi);
+  }
+  return selfUpdateAssetFor(
+    abi,
+    replaceable: isWindows ? isInstalledWindows : canReplaceMacos,
+  );
+}
+
+@visibleForTesting
+SelfUpdateAsset? Function() resolveSelfUpdateAsset = () =>
+    defaultSelfUpdateAsset(
+      abi: Abi.current(),
+      isConcord: appPath.isConcord,
+      isWindows: system.isWindows,
+      isLinux: system.isLinux,
+      hasConcordHelper: system.hasConcordHelper,
+      isInstalledWindows: isInstalledWindowsBuild,
+      canReplaceMacos: macosAppUpdate?.canReplace ?? false,
+    );
 
 final MacosAppUpdate? macosAppUpdate = switch (system.isMacOS
     ? appBundleOf(Platform.resolvedExecutable)

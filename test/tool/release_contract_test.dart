@@ -85,44 +85,51 @@ void main() {
       );
       addTearDown(() => directory.delete(recursive: true));
       final entries = <ManifestEntry>[];
-      for (final arch in [ReleaseArch.amd64, ReleaseArch.arm64]) {
-        for (final os in [ReleaseOs.windows, ReleaseOs.macos]) {
-          final context = PackageContext(
-            root: Directory.current.path,
-            os: os,
-            arch: arch,
-            line: ReleaseLine.concord,
-            version: _version,
-            channel: 'stable',
-            commit: 'c' * 40,
-            pubspecVersion: '$_version+1',
-            description: '',
-            outputDirectory: directory.path,
-          );
-          for (final target in package.defaultTargets[os]!) {
-            final artifact = package
-                .planTarget(context, target, androidArches: [])
-                .artifacts
-                .single;
-            final file = File(context.outputPath(artifact.name));
-            if (target == 'zip') {
-              file.writeAsBytesSync(
-                ZipEncoder().encode(
-                  Archive()
-                    ..addFile(ArchiveFile('Myntra Concord.exe', 1, [0]))
-                    ..addFile(ArchiveFile('concord.exe', 1, [0]))
-                    ..addFile(ArchiveFile('MyntraConcordHelper.exe', 1, [0]))
-                    ..addFile(ArchiveFile('geodata/cn_domain.mrs', 1, [0]))
-                    ..addFile(ArchiveFile('geodata/cn_ip.mrs', 1, [0])),
-                ),
-              );
-            } else {
-              file.writeAsStringSync(artifact.name);
-            }
-            entries.add(await describeArtifact(context, artifact));
+      final targets = [
+        for (final arch in [ReleaseArch.amd64, ReleaseArch.arm64])
+          for (final os in [ReleaseOs.windows, ReleaseOs.macos]) (os, arch),
+        (ReleaseOs.linux, ReleaseArch.amd64),
+      ];
+      for (final (os, arch) in targets) {
+        final context = PackageContext(
+          root: Directory.current.path,
+          os: os,
+          arch: arch,
+          line: ReleaseLine.concord,
+          version: _version,
+          channel: 'stable',
+          commit: 'c' * 40,
+          pubspecVersion: '$_version+1',
+          description: '',
+          outputDirectory: directory.path,
+        );
+        for (final target in package.defaultTargetsFor(os, concord: true)) {
+          final artifact = package
+              .planTarget(context, target, androidArches: [])
+              .artifacts
+              .single;
+          final file = File(context.outputPath(artifact.name));
+          if (target == 'zip') {
+            file.writeAsBytesSync(
+              ZipEncoder().encode(
+                Archive()
+                  ..addFile(ArchiveFile('Myntra Concord.exe', 1, [0]))
+                  ..addFile(ArchiveFile('concord.exe', 1, [0]))
+                  ..addFile(ArchiveFile('MyntraConcordHelper.exe', 1, [0]))
+                  ..addFile(ArchiveFile('geodata/cn_domain.mrs', 1, [0]))
+                  ..addFile(ArchiveFile('geodata/cn_ip.mrs', 1, [0])),
+              ),
+            );
+          } else {
+            file.writeAsStringSync(artifact.name);
           }
+          entries.add(await describeArtifact(context, artifact));
         }
       }
+      expect(
+        entries.map((entry) => entry.name),
+        contains('Myntra-Concord-$_version-linux-amd64.rpm'),
+      );
       expect(
         writeManifest(directory.path, entries),
         'Myntra-Concord-$_version-SHA256SUMS',
@@ -142,6 +149,18 @@ void main() {
         publicKey: key.publicKey,
       );
       expect(await check(), isEmpty);
+      final rpm = File(
+        p.join(directory.path, 'Myntra-Concord-$_version-linux-amd64.rpm'),
+      );
+      final rpmContent = rpm.readAsBytesSync();
+      rpm.deleteSync();
+      expect(
+        await check(),
+        contains(
+          'Concord release looks for Myntra-Concord-$_version-linux-amd64.rpm, which is missing',
+        ),
+      );
+      rpm.writeAsBytesSync(rpmContent);
       final zip = entries.firstWhere((entry) => entry.name.endsWith('.zip'));
       File(p.join(directory.path, zip.name)).writeAsBytesSync(
         ZipEncoder().encode(

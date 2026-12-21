@@ -5,15 +5,14 @@ import 'dart:ui' show Brightness, Color;
 import 'package:fl_clash/common/app_ports.dart';
 import 'package:fl_clash/common/app_update.dart';
 import 'package:fl_clash/common/preferences.dart';
+import 'package:fl_clash/common/provider_reader.dart';
 import 'package:fl_clash/common/system.dart';
 import 'package:fl_clash/common/wsl.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/common.dart';
-import 'package:fl_clash/models/config.dart';
-import 'package:fl_clash/models/core.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/actions/system_exit.dart';
 import 'package:fl_clash/providers/app.dart';
@@ -184,6 +183,8 @@ class _PersistenceSystemAction extends SystemAction {
 class _GeometryWindowPort implements WindowPort {
   final WindowProps geometry;
   final Error? error;
+  int hidden = 0;
+  int minimized = 0;
 
   _GeometryWindowPort(this.geometry, {this.error});
 
@@ -213,13 +214,35 @@ class _GeometryWindowPort implements WindowPort {
   void forceExit() {}
 
   @override
-  Future<void> hide() async {}
+  Future<void> hide() async => hidden++;
+
+  @override
+  Future<void> minimize() async => minimized++;
 
   @override
   Future<void> toggle() async {}
 
   @override
   Future<void> show() async {}
+}
+
+class _FakeTrayPort implements TrayPort {
+  _FakeTrayPort({required this.hostAvailable});
+
+  bool hostAvailable;
+
+  @override
+  Future<bool> hasHost() async => hostAvailable;
+
+  @override
+  Future<void> shutdown() async {}
+
+  @override
+  Future<void> update({
+    required TrayState trayState,
+    required Traffic traffic,
+    required ProviderReader read,
+  }) async {}
 }
 
 void main() {
@@ -878,5 +901,100 @@ void main() {
 
       expect(container.read(appSettingProvider).autoLaunch, !before);
     });
+  });
+
+  group('Linux Concord protection and GNOME close recovery', () {
+    test(
+      'enables strict mode and quit confirmation for guarded Linux Concord',
+      () {
+        expect(
+          isStrictModeSupported(
+            isWindows: false,
+            isMacOS: false,
+            isLinux: true,
+            safeMode: false,
+            isConcord: true,
+            guardsTraffic: true,
+          ),
+          isTrue,
+        );
+        expect(
+          isStrictModeSupported(
+            isWindows: false,
+            isMacOS: false,
+            isLinux: true,
+            safeMode: false,
+            isConcord: true,
+            guardsTraffic: false,
+          ),
+          isFalse,
+        );
+        expect(
+          isStrictModeSupported(
+            isWindows: false,
+            isMacOS: false,
+            isLinux: true,
+            safeMode: true,
+            isConcord: true,
+            guardsTraffic: true,
+          ),
+          isFalse,
+        );
+        expect(
+          isStrictModeSupported(
+            isWindows: false,
+            isMacOS: false,
+            isLinux: true,
+            safeMode: false,
+            isConcord: false,
+            guardsTraffic: true,
+          ),
+          isFalse,
+        );
+        expect(
+          SystemAction.platformQuitOpensTheBlock(
+            isWindows: false,
+            isMacOS: false,
+            isConcord: true,
+          ),
+          isTrue,
+        );
+        expect(
+          SystemAction.platformQuitOpensTheBlock(
+            isWindows: false,
+            isMacOS: false,
+            isConcord: false,
+          ),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'handleClose minimizes instead of hiding when no tray host is present',
+      () async {
+        await mockPreferences();
+        final port = _GeometryWindowPort(const WindowProps());
+        final tray = _FakeTrayPort(hostAvailable: false);
+        windowPort = port;
+        trayPort = tray;
+        final container = ProviderContainer();
+        globalState.container = container;
+        addTearDown(() {
+          windowPort = null;
+          trayPort = null;
+          container.dispose();
+        });
+
+        await container.read(systemActionProvider.notifier).handleClose();
+        expect(port.minimized, 1);
+        expect(port.hidden, 0);
+
+        tray.hostAvailable = true;
+        await container.read(systemActionProvider.notifier).handleClose();
+        expect(port.minimized, 1);
+        expect(port.hidden, 1);
+      },
+    );
   });
 }

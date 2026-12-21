@@ -9,7 +9,7 @@ import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/path.dart';
 import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:rust_api/rust_api.dart' as rust_api;
 
@@ -101,12 +101,25 @@ final class HelperClient {
 
   static bool get _isMacOSConcord => Platform.isMacOS && appPath.isConcord;
 
+  @visibleForTesting
+  static String? socketPathFor({
+    required bool isMacOS,
+    required bool isLinux,
+    required bool isConcord,
+  }) {
+    if (isMacOS && isConcord) return macOSConcordHelperSocket;
+    if (isLinux) {
+      return isConcord ? linuxConcordHelperSocket : helperSocketPath;
+    }
+    return null;
+  }
+
   /// Linux and macOS carry the protocol over a socket only root can place.
-  static String? get _socketPath => _isMacOSConcord
-      ? macOSConcordHelperSocket
-      : Platform.isLinux
-      ? helperSocketPath
-      : null;
+  static String? get _socketPath => socketPathFor(
+    isMacOS: Platform.isMacOS,
+    isLinux: Platform.isLinux,
+    isConcord: appPath.isConcord,
+  );
 
   // The Helper protocol never leaves the machine; never route it through a
   // proxy. Over a Unix socket the authority in the URL is a placeholder the
