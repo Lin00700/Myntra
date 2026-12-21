@@ -6,13 +6,16 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/app_update.dart';
 import 'package:fl_clash/common/concord_update.dart';
+import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/exception.dart';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:fl_clash/common/release_signature.dart';
 import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/common/request.dart';
+import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 const SelfUpdateAsset _installer = (
   os: ReleaseOs.windows,
@@ -66,6 +69,61 @@ class _ReleaseFeedAdapter implements HttpClientAdapter {
         Headers.contentTypeHeader: [Headers.jsonContentType],
       },
     );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _LinuxHelperAdapter implements HttpClientAdapter {
+  _LinuxHelperAdapter({required this.status});
+
+  static const helperPath = '/usr/libexec/myntra-concord/MyntraConcordHelper';
+
+  Map<String, Object?>? status;
+  int postStatus = HttpStatus.ok;
+  Map<String, Object?> postBody = const {'version': '3.2.0', 'kind': 'upgrade'};
+  final posts = <Map<String, Object?>>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (options.path.endsWith('/ping')) {
+      return ResponseBody.fromString(
+        helperPath,
+        HttpStatus.ok,
+        headers: {
+          helperProtocolVersionHeader: [helperProtocolVersion],
+        },
+      );
+    }
+    if (options.path.endsWith('/update') && options.method == 'GET') {
+      final current = status;
+      if (current == null) {
+        return ResponseBody.fromString('', HttpStatus.notFound);
+      }
+      return ResponseBody.fromString(
+        jsonEncode(current),
+        HttpStatus.ok,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    if (options.path.endsWith('/update') && options.method == 'POST') {
+      posts.add(Map<String, Object?>.from(options.data as Map));
+      return ResponseBody.fromString(
+        jsonEncode(postBody),
+        postStatus,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    return ResponseBody.fromString('', HttpStatus.notFound);
   }
 
   @override
@@ -259,6 +317,113 @@ void main() {
         updates.download('concord-v3.2.0'),
         throwsFormatException,
       );
+    },
+  );
+
+  test(
+    'Linux Concord downloads signed RPMs and installs or rolls back through Helper',
+    () async {
+      final bindingOverrides = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = bindingOverrides);
+
+      const tag = 'concord-v3.2.0';
+      final rpmName = updateAssetName(tag, _linuxRpm);
+      final support = await Directory.systemTemp.createTemp(
+        'concord-linux-helper-',
+      );
+      addTearDown(() => support.delete(recursive: true));
+      final payload = await File(
+        p.join(support.path, 'rpm-fixture'),
+      ).writeAsString('signed-rpm');
+      final sumsBytes = utf8.encode(
+        '${await fileSha256(payload.path)}  $rpmName\n',
+      );
+      final key = await newReleaseSigningKey();
+      final signature = await signReleaseChecksums(
+        sumsBytes,
+        key.privateKeySeed,
+      );
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        final file = request.uri.pathSegments.last;
+        if (file == rpmName) {
+          request.response.write('signed-rpm');
+        } else if (file == updateChecksumsName(tag)) {
+          request.response.add(sumsBytes);
+        } else if (file == updateSignatureName(tag)) {
+          request.response.write(signature);
+        } else {
+          request.response.statusCode = HttpStatus.notFound;
+        }
+        await request.response.close();
+      });
+
+      final helperAdapter = _LinuxHelperAdapter(
+        status: {
+          'installed': '3.1.0',
+          'previous': '3.0.0',
+          'installedRetained': true,
+        },
+      );
+      final helper = HelperClient(
+        dio: Dio()..httpClientAdapter = helperAdapter,
+        baseUrl: 'http://MyntraConcordHelper',
+        expectedHelperPath: () => _LinuxHelperAdapter.helperPath,
+        readCoreSha256: () async => '0' * 64,
+      );
+      final updates = ConcordUpdates(
+        'concord-v3.1.0',
+        client: Request(updatePublicKey: key.publicKey),
+        testFeed: Uri.http('127.0.0.1:${server.port}'),
+        abi: Abi.linuxX64,
+        supportDirectory: () async => support,
+        helper: helper,
+      );
+
+      expect(await updates.rollbackTag(), 'concord-v3.0.0');
+      expect(updates.canInstall, isTrue);
+      expect(updates.canInstallUnattended, isTrue);
+
+      final ready = await updates.download(tag);
+      final stageDir = p.dirname(ready.path);
+      expect(File(p.join(stageDir, rpmName)).existsSync(), isTrue);
+      expect(
+        File(p.join(stageDir, updateChecksumsName(tag))).existsSync(),
+        isTrue,
+      );
+      expect(
+        File(p.join(stageDir, updateSignatureName(tag))).existsSync(),
+        isTrue,
+      );
+
+      expect(await updates.install(ready), isTrue);
+      expect(helperAdapter.posts.last, {
+        'version': '3.2.0',
+        'pid': pid,
+        'source': stageDir,
+        'relaunch': true,
+      });
+
+      helperAdapter.postBody = const {'version': '3.0.0', 'kind': 'rollback'};
+      final rollbackReady = await updates.rollback('concord-v3.0.0');
+      expect(rollbackReady.path, isEmpty);
+      expect(await updates.install(rollbackReady), isTrue);
+      expect(helperAdapter.posts.last, {
+        'version': '3.0.0',
+        'pid': pid,
+        'relaunch': true,
+      });
+
+      helperAdapter
+        ..postStatus = HttpStatus.conflict
+        ..postBody = const {
+          'code': 'updateUnavailable',
+          'message': 'dnf missing',
+        };
+      expect(await updates.install(ready), isFalse);
+      expect(updates.canInstall, isFalse);
     },
   );
 }

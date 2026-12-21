@@ -5,11 +5,13 @@ import 'package:dio/dio.dart';
 import 'package:fl_clash/common/app_update.dart';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/macos_update.dart';
+import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/common/release_asset.dart';
 import 'package:fl_clash/common/release_signature.dart';
 import 'package:fl_clash/common/release_version.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/common/system.dart';
+import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
@@ -64,10 +66,14 @@ class ConcordUpdates {
     Uri? testFeed,
     @visibleForTesting Abi? abi,
     @visibleForTesting Future<Directory> Function()? supportDirectory,
+    @visibleForTesting HelperClient? helper,
   }) : _request = client ?? Request(),
        _testFeedUri = testFeed,
        _abi = abi ?? Abi.current(),
-       _supportDirectory = supportDirectory ?? getApplicationSupportDirectory;
+       _supportDirectory = supportDirectory ?? getApplicationSupportDirectory,
+       _linuxHelper =
+           helper ??
+           (Platform.isLinux && system.hasConcordHelper ? helperClient : null);
 
   static ConcordUpdates? forBuild() {
     final tag = builtReleaseTag;
@@ -97,20 +103,36 @@ class ConcordUpdates {
   final Uri? _testFeedUri;
   final Abi _abi;
   final Future<Directory> Function() _supportDirectory;
+  final HelperClient? _linuxHelper;
+  bool _linuxHelperReady = false;
   final _macos = switch (macosAppUpdate) {
     final app? => MacosAppUpdate(app.bundle, expectedBundleId: concordBundleId),
     null => null,
   };
 
-  SelfUpdateAsset? get _asset => selfUpdateAssetFor(
-    _abi,
-    replaceable: Platform.isWindows
-        ? isInstalledWindowsBuild
-        : _macos?.canReplace ?? false,
-  );
+  bool get _usesLinuxHelper =>
+      _linuxHelper != null && _abi == Abi.linuxX64 && _linuxHelperReady;
+
+  SelfUpdateAsset? get _asset => _usesLinuxHelper
+      ? concordReleaseAssetFor(_abi)
+      : selfUpdateAssetFor(
+          _abi,
+          replaceable: Platform.isWindows
+              ? isInstalledWindowsBuild
+              : _macos?.canReplace ?? false,
+        );
 
   bool get canInstall => _asset != null;
-  bool get canInstallUnattended => canInstall && (_macos?.canReplace ?? false);
+  bool get canInstallUnattended =>
+      canInstall && (_usesLinuxHelper || (_macos?.canReplace ?? false));
+
+  Future<HelperUpdateStatus?> _linuxHelperStatus() async {
+    final helper = _linuxHelper;
+    if (helper == null || _abi != Abi.linuxX64) return null;
+    final status = await helper.updateStatus();
+    _linuxHelperReady = status != null && status.installed != null;
+    return _linuxHelperReady ? status : null;
+  }
 
   Future<Directory> get _root async {
     final data = await _supportDirectory();
@@ -153,6 +175,7 @@ class ConcordUpdates {
   }) async {
     final asset = concordReleaseAssetFor(_abi);
     if (asset == null) return null;
+    await _linuxHelperStatus();
     final installed = ReleaseVersion.tryParse(installedTag)!;
     final skipped = automatic
         ? ReleaseVersion.tryParse(await _read('skipped') ?? '')
@@ -199,6 +222,7 @@ class ConcordUpdates {
       directory: stage.path,
       timeout: const Duration(minutes: 10),
       assetUri: _assetUri,
+      keepSignedChecksums: _usesLinuxHelper,
     );
     final macos = _macos;
     return UpdateReady(
@@ -207,7 +231,43 @@ class ConcordUpdates {
     );
   }
 
+  Future<void> _fetchInstalledRelease(
+    String source,
+    HelperUpdateStatus status,
+  ) async {
+    final asset = _asset;
+    if (asset == null ||
+        releaseVersionOfTag(installedTag) != status.installed) {
+      return;
+    }
+    try {
+      await _request.downloadVerifiedRelease(
+        tag: installedTag,
+        name: updateAssetName(installedTag, asset),
+        directory: source,
+        timeout: installedReleaseTimeout,
+        assetUri: _assetUri,
+        keepSignedChecksums: true,
+      );
+    } catch (error) {
+      commonPrint.log(
+        'Keeping the installed release failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+    }
+  }
+
   Future<String?> rollbackTag() async {
+    if (_linuxHelper != null && _abi == Abi.linuxX64) {
+      final previous = (await _linuxHelperStatus())?.previous;
+      if (previous == null) return null;
+      final tag = concordTagOfVersion(previous);
+      if (!isConcordReleaseTag(tag)) return null;
+      final version = ReleaseVersion.tryParse(tag);
+      return version != null && version < ReleaseVersion.tryParse(installedTag)!
+          ? tag
+          : null;
+    }
     if (!canInstall) return null;
     final macos = _macos;
     final tag = macos == null
@@ -219,6 +279,9 @@ class ConcordUpdates {
   }
 
   Future<UpdateReady> rollback(String tag) async {
+    if (_usesLinuxHelper) {
+      return UpdateReady(tag, '');
+    }
     final macos = _macos;
     if (macos == null) return download(tag);
     final kept = await retainedMacosApp(await _retain, macos.bundle);
@@ -233,6 +296,27 @@ class ConcordUpdates {
     if (ReleaseVersion.tryParse(update.tag)! <
         ReleaseVersion.tryParse(installedTag)!) {
       await _write('skipped', installedTag);
+    }
+    if (_linuxHelper case final helper? when _usesLinuxHelper) {
+      final status = await _linuxHelperStatus();
+      if (status == null) return false;
+      final source = update.path.isEmpty ? null : p.dirname(update.path);
+      if (source != null && !status.installedRetained) {
+        await _fetchInstalledRelease(source, status);
+      }
+      try {
+        await helper.update(
+          version: releaseVersionOfTag(update.tag),
+          source: source,
+          pid: pid,
+        );
+        return true;
+      } on HelperException catch (error) {
+        if (error.code == 'notFound' || error.code == 'updateUnavailable') {
+          _linuxHelperReady = false;
+        }
+        return false;
+      }
     }
     final macos = _macos;
     if (macos != null) {

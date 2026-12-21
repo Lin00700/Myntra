@@ -42,6 +42,17 @@ String releaseVersionOfTag(String tag) {
   return version.replaceAll('+', '.');
 }
 
+final _concordRebuildVersion = RegExp(r'^(\d+\.\d+\.\d+-pre\.\d+)\.(\d+)$');
+
+/// Inverse of [releaseVersionOfTag] for Concord versions reported by the Helper.
+String concordTagOfVersion(String version) {
+  final rebuild = _concordRebuildVersion.firstMatch(version);
+  if (rebuild != null) {
+    return 'concord-v${rebuild[1]}+${rebuild[2]}';
+  }
+  return 'concord-v$version';
+}
+
 /// File names carry no line, so an rs version says so in its first
 /// prerelease identifier, as an rs tag such as `v0.9.4-rs.1` does.
 bool isRsReleaseVersion(String version) {

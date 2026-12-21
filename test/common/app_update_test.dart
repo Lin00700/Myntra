@@ -52,6 +52,55 @@ void main() {
     });
   });
 
+  group('defaultSelfUpdateAsset', () {
+    test('uses the Linux RPM asset only for Concord with the Helper', () {
+      final asset = defaultSelfUpdateAsset(
+        abi: Abi.linuxX64,
+        isConcord: true,
+        isWindows: false,
+        isLinux: true,
+        hasConcordHelper: true,
+        isInstalledWindows: false,
+        canReplaceMacos: false,
+      );
+      expect(asset, isNotNull);
+      expect(
+        updateAssetName('concord-v0.9.5-pre.1', asset!),
+        'Myntra-Concord-0.9.5-pre.1-linux-amd64.rpm',
+      );
+      for (final (abi, isConcord, hasHelper) in [
+        (Abi.linuxX64, true, false),
+        (Abi.linuxX64, false, true),
+        (Abi.linuxArm64, true, true),
+      ]) {
+        expect(
+          defaultSelfUpdateAsset(
+            abi: abi,
+            isConcord: isConcord,
+            isWindows: false,
+            isLinux: true,
+            hasConcordHelper: hasHelper,
+            isInstalledWindows: false,
+            canReplaceMacos: false,
+          ),
+          isNull,
+        );
+      }
+    });
+  });
+
+  test('concordTagOfVersion round-trips stable, pre, and rebuild versions', () {
+    for (final (version, tag) in [
+      ('0.9.5', 'concord-v0.9.5'),
+      ('0.9.5-pre.1', 'concord-v0.9.5-pre.1'),
+      ('0.9.5-pre.1.2', 'concord-v0.9.5-pre.1+2'),
+    ]) {
+      expect(concordTagOfVersion(version), tag);
+      expect(isConcordReleaseTag(tag), isTrue);
+      expect(releaseVersionOfTag(tag), version);
+    }
+  });
+
   test('asks for the files a rebuild tag published', () {
     final asset = selfUpdateAssetFor(Abi.windowsX64, replaceable: true)!;
 
