@@ -225,17 +225,23 @@ jobs:
           dpkg-deb --fsys-tarfile "${debs[0]}" | tar -xO ./usr/share/keyrings/myntra-concord.asc \
             | cmp - linux/packaging/rpm/myntra-concord-rpm.asc
           ! grep -Ei '(MyntraCore|FlClashCore|MyntraHelperService)' <<< "$payload"
-      - name: Install the DEB from a signed apt repository on Debian 13 and Ubuntu 26.04
+      - name: Install, update offline and purge the DEB on Debian 13 and Ubuntu 26.04
         run: |
           repo="$RUNNER_TEMP/test-apt-repo"
           rm -rf "$repo"
           mkdir -p "$repo"
           cp dist/*.deb "$repo/"
           tool/concord_apt_repo.sh "$repo" pre "$MYNTRA_RPM_GPG_NAME"
+          unpacked="$RUNNER_TEMP/test-deb-upgrade"
+          upgrade="$RUNNER_TEMP/test-upgrade.deb"
+          rm -rf "$unpacked"
+          dpkg-deb --raw-extract dist/*.deb "$unpacked"
+          sed -i 's/^Version: .*/Version: 0.0.1~pre.2/' "$unpacked/DEBIAN/control"
+          dpkg-deb --build --root-owner-group -Zxz "$unpacked" "$upgrade"
           for image in debian:13 ubuntu:26.04; do
-            tool/concord_deb_check.sh "$image" "$repo" "$MYNTRA_RPM_GPG_PUBKEY" pre '0.0.1~pre.1'
+            tool/concord_deb_check.sh "$image" "$repo" "$MYNTRA_RPM_GPG_PUBKEY" pre '0.0.1~pre.1' "$upgrade"
           done
-          rm -rf "$repo"
+          rm -rf "$repo" "$unpacked" "$upgrade"
       - name: Delete ephemeral GPG keyring
         if: always() && env.GNUPGHOME != ''
         run: |

@@ -3,13 +3,16 @@
 # fresh <image> container, the way a user's apt would, then checks what the
 # package put on the system, that every binary it ships loads with that
 # release's libraries and that its own sources entry parses, and finally
-# purges it and checks nothing is left behind.
+# purges it and checks nothing is left behind. Given [upgrade.deb], a higher
+# version of the same package, it first cuts the container off the network and
+# upgrades to it and rolls back with the apt-get the Helper's in-app updates
+# run, `apt_get_arguments` in services/helper/src/service/linux_updater.rs.
 #
-# Usage: tool/concord_deb_check.sh <image> <repo-dir> <public-key.asc> <channel> <version>
+# Usage: tool/concord_deb_check.sh <image> <repo-dir> <public-key.asc> <channel> <version> [upgrade.deb]
 set -euo pipefail
 
-if [[ $# -ne 5 ]]; then
-  echo "usage: $0 <image> <repo-dir> <public-key.asc> <channel> <version>" >&2
+if [[ $# -ne 5 && $# -ne 6 ]]; then
+  echo "usage: $0 <image> <repo-dir> <public-key.asc> <channel> <version> [upgrade.deb]" >&2
   exit 64
 fi
 image=$1
@@ -17,6 +20,10 @@ repo=$(realpath "$2")
 key=$(realpath "$3")
 channel=$4
 version=$5
+upgrade=()
+if [[ $# -eq 6 ]]; then
+  upgrade=(-v "$(realpath "$6"):/upgrade.deb:ro")
+fi
 case "$channel" in
   stable | pre) ;;
   *)
@@ -90,6 +97,31 @@ while IFS= read -r -d '' file; do
 done < <(find "$root" -type f -print0)
 test "$unloadable" = 0
 
+if [ -f /upgrade.deb ]; then
+  store=/var/lib/myntra-concord-test-updates
+  install -d -m 0700 "$store"
+  cp /upgrade.deb "$store/upgrade.deb"
+  for deb in /repo/*.deb; do
+    if [ "$(dpkg-deb --field "$deb" Version)" = "$VERSION" ]; then
+      cp "$deb" "$store/current.deb"
+    fi
+  done
+  upgrade_version=$(dpkg-deb --field "$store/upgrade.deb" Version)
+  rm -f /etc/resolv.conf
+  : > /etc/resolv.conf
+  offline=(install -y --no-install-recommends --no-remove
+    -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/dev/null
+    -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache=
+    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold
+    -o DPkg::Lock::Timeout=60)
+  NEEDRESTART_SUSPEND=1 apt-get "${offline[@]}" "$store/upgrade.deb"
+  test "$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}' myntra-concord)" = "ii  $upgrade_version"
+  NEEDRESTART_SUSPEND=1 apt-get "${offline[@]}" --allow-downgrades "$store/current.deb"
+  test "$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}' myntra-concord)" = "ii  $VERSION"
+  test -f /etc/apt/sources.list.d/myntra-concord.sources
+  echo "upgraded to $upgrade_version and rolled back to $VERSION offline"
+fi
+
 uris=$(apt-get update --print-uris)
 echo "$uris"
 grep -Fq "$pages/stable/" <<< "$uris"
@@ -118,6 +150,7 @@ docker run --rm --privileged \
   -v "$repo:/repo:ro" \
   -v "$key:/keys/test.asc:ro" \
   -v "$check:/check.sh:ro" \
+  "${upgrade[@]}" \
   -e DEBIAN_FRONTEND=noninteractive \
   -e CHANNEL="$channel" \
   -e VERSION="$version" \
