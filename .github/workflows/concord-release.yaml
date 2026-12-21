@@ -43,6 +43,7 @@ jobs:
           - {platform: windows, arch: arm64, os: windows-11-arm, flutter: master}
           - {platform: macos, arch: amd64, os: macos-15-intel, flutter: stable}
           - {platform: macos, arch: arm64, os: macos-latest, flutter: stable}
+          - {platform: linux, arch: amd64, os: ubuntu-latest, flutter: stable}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -68,6 +69,11 @@ jobs:
           Invoke-WebRequest -Uri https://win.rustup.rs/aarch64 -OutFile rustup-init.exe
           .\rustup-init.exe -y --default-toolchain stable
           Add-Content $env:GITHUB_PATH "$env:USERPROFILE\.cargo\bin"
+      - name: Install Linux build and RPM tools
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev liblzma-dev rpm patchelf
       - name: Install pinned Concord toolchain
         run: rustup toolchain install 1.100.0 --profile minimal
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
@@ -134,6 +140,27 @@ jobs:
         run: |
           setup=(dist/*-setup.exe)
           dart tool/package.dart verify-concord-installer "${setup[0]}"
+      - name: Inspect the Linux RPM artifact
+        if: matrix.platform == 'linux'
+        run: |
+          rpms=(dist/*.rpm)
+          test "${#rpms[@]}" -eq 1 && test -f "${rpms[0]}"
+          rpm -qpi "${rpms[0]}"
+          rpm -qp --requires "${rpms[0]}"
+          rpm -qp --scripts "${rpms[0]}"
+          payload="$(rpm -qpl "${rpms[0]}")"
+          printf '%s\n' "$payload"
+          for required in \
+            /usr/libexec/myntra-concord/myntra-concord \
+            /usr/libexec/myntra-concord/concord \
+            /usr/libexec/myntra-concord/MyntraConcordHelper \
+            /usr/libexec/myntra-concord/geodata/cn_domain.mrs \
+            /usr/libexec/myntra-concord/geodata/cn_ip.mrs \
+            /usr/bin/myntra-concord \
+            /usr/share/applications/io.github.link2theworld.myntra.concord.desktop; do
+            grep -Fxq "$required" <<< "$payload"
+          done
+          ! grep -Ei '(MyntraCore|FlClashCore|MyntraHelperService)' <<< "$payload"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: concord-${{ matrix.platform }}-${{ matrix.arch }}
@@ -160,6 +187,10 @@ jobs:
         with:
           pattern: concord-*
           path: artifacts
+      - name: Install RPM verification tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm
       - run: dart tool/package.dart merge artifacts/* --out dist
       - name: Sign Concord update checksums
         env:
