@@ -253,10 +253,18 @@ Get the latest build from [GitHub Releases](https://github.com/Link2theWorld/Myn
 
 | Platform | File |
 | --- | --- |
-| Windows 10 and later, x64 or ARM64 | `Myntra-<version>-windows-<arch>-setup.exe`, or the `-portable.zip` |
-| macOS 12 and later, Apple silicon or Intel | `Myntra-<version>-macos-arm64.dmg` or `-macos-amd64.dmg` |
-| Linux (Fedora, x86_64 — Myntra Concord) | `Myntra-Concord-<version>-linux-amd64.rpm` |
-| Linux (Debian 13 or Ubuntu 26.04, x86_64 — Myntra Concord) | `Myntra-Concord-<version>-linux-amd64.deb` |
+| Windows 10 and later, x64 | `Myntra-<version>-windows-amd64-setup.exe`, or the `-portable.zip` |
+| macOS 12 and later, Apple silicon | `Myntra-<version>-macos-arm64.dmg` |
+
+The platforms below stay on Myntra Concord 3.5.0 and get no later releases; download them from the
+[3.5.0 release page](https://github.com/Link2theWorld/Myntra/releases/tag/concord-v3.5.0). Their in-app updates and the Linux package repositories stay on 3.5.0 too.
+
+| Platform | File |
+| --- | --- |
+| Windows 10 and later, ARM64 | `Myntra-Concord-3.5.0-windows-arm64-setup.exe`, or the `-portable.zip` |
+| macOS 12 and later, Intel | `Myntra-Concord-3.5.0-macos-amd64.dmg` |
+| Linux (Fedora, x86_64) | `Myntra-Concord-3.5.0-linux-amd64.rpm` |
+| Linux (Debian 13 or Ubuntu 26.04, x86_64) | `Myntra-Concord-3.5.0-linux-amd64.deb` |
 
 Prefer the Windows installer: [Limitations](#limitations) explains what the portable zip gives up. Every release
 carries a `SHA256SUMS` file and its signature.

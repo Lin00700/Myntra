@@ -26,7 +26,8 @@ be checked against the new SDK with a plain `diff` of that file between the two 
   `plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist` before `tool/package.dart`, so only the Intel
   DMG renders with Skia. The checked-in `Info.plist` does not set the key, so local builds and the arm64 DMG keep
   Impeller. The macOS embedder reads the key at launch in `FlutterDartProject.mm` (`enableImpeller`), release builds
-  included.
+  included. Concord stopped building the Intel DMG after `concord-v3.5.0`, whose release workflow sets the key in
+  `macos/Runner/ConcordInfo.plist`; restore that step with the Intel job if it comes back.
 - **Side effect:** Skia on Intel renders blur, shadows and text slightly differently, and Liquid Glass frosts from its
   capture without refraction; judge Intel-only visual reports against Skia, not Impeller.
 - **Remove when:** an Intel DMG built without the step passes both checks on real hardware. It reaches its window on a
