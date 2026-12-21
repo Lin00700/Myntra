@@ -34,6 +34,8 @@ final _stage = Platform.environment['CONCORD_E2E_VM'];
 
 final _wsl = Platform.environment['CONCORD_E2E_WSL'];
 
+InternetAddress? _sshServer;
+
 final _clock = Stopwatch()..start();
 late final IOSink _log;
 var _failures = 0;
@@ -157,6 +159,13 @@ Future<void> _run() async {
       'UDP to $_timeServer ${probes.asksTime ? 'answers' : 'is closed'} here',
     );
     if (!_isDirect(before)) return;
+    if (Platform.isMacOS) {
+      _sshServer = (await InternetAddress.lookup('github.com')).first;
+      _check(
+        'the runner reaches SSH directly',
+        await _reaches(_sshServer!, 22),
+      );
+    }
     if (_wsl != null) {
       final answer = await _curl(_target, wsl: _wsl);
       _check('WSL reaches the network directly', _isDirect(answer), answer);
@@ -476,9 +485,38 @@ Future<void> _strict(_App app, _Probes probes) async {
   );
   await app.service.stopListener();
   await _expectAnswer((answer) => answer == null, 'strict mode blocks a stop');
+  if (_sshServer case final server?) await _allowedDirect(app, probes, server);
   await _admin(_helperPath, ['--strict-off']);
   await app.service.startListener();
+  probes.guarded = true;
   await _expectAnswer((answer) => answer == 'via-A', 'a run after strict mode');
+}
+
+/// Direct access opens the machine, but SSH would show the server its address.
+Future<void> _allowedDirect(
+  _App app,
+  _Probes probes,
+  InternetAddress sshServer,
+) async {
+  probes.guarded = false;
+  await _admin(_helperPath, ['--allow-direct']);
+  await app.service.invokeMethod(method: CoreMethod.coreGuardAllowDirect);
+  await _expectAnswer(_isDirect, 'an allowed direct access opens the network');
+  _check('direct access still holds SSH', !await _reaches(sshServer, 22));
+}
+
+Future<bool> _reaches(InternetAddress host, int port) async {
+  try {
+    final socket = await Socket.connect(
+      host,
+      port,
+      timeout: const Duration(seconds: 4),
+    );
+    socket.destroy();
+    return true;
+  } on SocketException {
+    return false;
+  }
 }
 
 Future<void> _load(_Node node) async {

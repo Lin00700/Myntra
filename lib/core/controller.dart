@@ -54,6 +54,12 @@ extension type CoreController._(CoreHandlerInterface _interface)
     if (_interface case final ConcordService concord) await concord.failRun();
   }
 
+  Future<void> setSshPorts(List<int> ports) async {
+    if (_interface case final ConcordService concord) {
+      await concord.setSshPorts(ports);
+    }
+  }
+
   CoreCapabilities? get concordCapabilities => switch (_interface) {
     ConcordService(:final capabilities) => capabilities?.core,
     _ => null,

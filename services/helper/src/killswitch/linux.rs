@@ -930,6 +930,7 @@ mod platform {
         lan: Vec<IpNet>,
         strict: bool,
         core: &Path,
+        _ssh: &[u16],
     ) -> io::Result<GuardStatus> {
         if !tun_up(interface) {
             return Err(io::Error::new(

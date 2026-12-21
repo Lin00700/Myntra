@@ -80,10 +80,12 @@ final class ConcordGuardClient {
     required String tunInterface,
     required List<String> lan,
     required bool strict,
+    List<int>? sshPorts,
   }) => _request('engage', {
     'tun_interface': tunInterface,
     'lan': lan,
     'strict': strict,
+    'ssh_ports': ?sshPorts,
   });
 
   Future<ConcordGuardStatus> hold(List<String> lan) =>

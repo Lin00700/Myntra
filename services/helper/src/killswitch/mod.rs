@@ -38,7 +38,13 @@ mod platform {
         ))
     }
 
-    pub(super) fn engage(_: &str, _: Vec<IpNet>, _: bool, _: &Path) -> io::Result<GuardStatus> {
+    pub(super) fn engage(
+        _: &str,
+        _: Vec<IpNet>,
+        _: bool,
+        _: &Path,
+        _: &[u16],
+    ) -> io::Result<GuardStatus> {
         unsupported()
     }
     pub(super) fn hold(_: Option<Vec<IpNet>>, _: &Path) -> io::Result<GuardStatus> {
@@ -80,6 +86,8 @@ mod platform {
 }
 
 const ALLOWANCE_LIFETIME: u64 = 60;
+const DEFAULT_SSH_PORTS: [u16; 1] = [22];
+const MAX_SSH_PORTS: usize = 32;
 const ALLOWANCE_SKEW: u64 = 5;
 
 static GUARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -96,11 +104,13 @@ pub fn engage(
     lan: &[String],
     strict: bool,
     core: &Path,
+    ssh_ports: Option<&[u32]>,
 ) -> io::Result<GuardStatus> {
     let lan = requested_lan(lan)?;
+    let ssh = ssh_ports.map_or_else(|| DEFAULT_SSH_PORTS.to_vec(), guarded_ssh_ports);
     dispatch(|| {
         let (lan, refused) = within_strict(lan, platform::strict_lan()?.as_deref());
-        let status = platform::engage(interface, lan, strict, core)?;
+        let status = platform::engage(interface, lan, strict, core, &ssh)?;
         Ok(GuardStatus { refused, ..status })
     })
 }
@@ -278,6 +288,19 @@ const LOCAL_PREFIXES: [&str; 9] = [
     "fc00::/7",
     "ff00::/8",
 ];
+
+/// The Core reaches its nodes and names as root through these, so they stay open.
+pub(crate) fn guarded_ssh_ports(ports: &[u32]) -> Vec<u16> {
+    let mut ports: Vec<u16> = ports
+        .iter()
+        .filter_map(|&port| u16::try_from(port).ok())
+        .filter(|port| !matches!(port, 0 | 53 | 80 | 443))
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    ports.truncate(MAX_SSH_PORTS);
+    ports
+}
 
 pub fn parse_lan_prefixes(entries: &[String]) -> Result<Vec<IpNet>, String> {
     let local: Vec<IpNet> = LOCAL_PREFIXES
@@ -461,6 +484,17 @@ mod tests {
             serde_json::to_value(settings).unwrap(),
             serde_json::json!({"lan": ["192.168.1.0/24"]})
         );
+    }
+
+    #[test]
+    fn ssh_ports_from_the_app_keep_the_cores_own_ports_open() {
+        assert_eq!(
+            guarded_ssh_ports(&[7608, 22, 443, 0, 53, 80, 22, 70_000]),
+            [22, 7608]
+        );
+        assert!(guarded_ssh_ports(&[]).is_empty());
+        let many: Vec<u32> = (1000..1100).collect();
+        assert_eq!(guarded_ssh_ports(&many).len(), MAX_SSH_PORTS);
     }
 
     #[test]

@@ -9,6 +9,7 @@ final class FakeConcordHelper {
   String state = 'off';
   String? interface;
   List<Object?> lan = const [];
+  List<Object?>? sshPorts;
   List<Object?>? strictLan;
   bool allowance = false;
   bool paused = false;
@@ -82,6 +83,7 @@ final class FakeConcordHelper {
         if (engageError case final error?) return _refuse(500, error);
         take(body!['lan'] as List);
         interface = body['tun_interface'] as String;
+        sshPorts = body['ssh_ports'] as List?;
         state = 'protected';
       case 'hold':
         take(body!['lan'] as List);
