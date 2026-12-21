@@ -159,7 +159,7 @@ Future<void> _run() async {
       'UDP to $_timeServer ${probes.asksTime ? 'answers' : 'is closed'} here',
     );
     if (!_isDirect(before)) return;
-    if (Platform.isMacOS) {
+    if (Platform.isMacOS || Platform.isLinux) {
       _sshServer = (await InternetAddress.lookup('github.com')).first;
       _check(
         'the runner reaches SSH directly',
