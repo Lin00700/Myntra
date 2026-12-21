@@ -569,7 +569,7 @@ baseurl=https://link2theworld.github.io/Myntra/rpm/stable/
 enabled=1
 gpgcheck=1
 repo_gpgcheck=1
-gpgkey=https://link2theworld.github.io/Myntra/rpm/myntra-concord-rpm.asc
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-myntra-concord
 
 [myntra-concord-pre]
 name=Myntra Concord (Prerelease)
@@ -577,7 +577,7 @@ baseurl=https://link2theworld.github.io/Myntra/rpm/pre/
 enabled=0
 gpgcheck=1
 repo_gpgcheck=1
-gpgkey=https://link2theworld.github.io/Myntra/rpm/myntra-concord-rpm.asc
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-myntra-concord
 ''');
 
       final preRepo = concordRpmRepoFile(
