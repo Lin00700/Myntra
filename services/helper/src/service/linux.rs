@@ -15,12 +15,18 @@ use crate::killswitch::linux::{
 };
 #[cfg(concord_edition)]
 use crate::killswitch::{revert_dns_all, stop_watchdog, write_root, AdminAction};
-#[cfg(concord_edition)]
-use crate::service::hub::serve_guard;
 use crate::service::hub::{
     ensure_core_sha256_configured, release_managed_core_on_shutdown, routes,
 };
+#[cfg(concord_edition)]
+use crate::service::hub::{register_update_host, serve_guard};
+#[cfg(concord_edition)]
+use crate::service::linux_updater::{
+    apply_update, parse_update_kind, LinuxUpdateHost, UPDATE_STORE_DIR,
+};
 use crate::service::unix::AuthorizedIncoming;
+#[cfg(concord_edition)]
+use crate::service::update::{ReleaseVersion, UpdateKind};
 
 use anyhow::{bail, Context, Result};
 #[cfg(concord_edition)]
@@ -54,6 +60,12 @@ enum ServiceCommand {
     Administer(AdminAction),
     #[cfg(concord_edition)]
     Repair,
+    #[cfg(concord_edition)]
+    ApplyUpdate {
+        version: ReleaseVersion,
+        kind: UpdateKind,
+        wait_pid: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +88,12 @@ pub fn main() -> Result<()> {
         ServiceCommand::Administer(action) => Ok(action.run()?),
         #[cfg(concord_edition)]
         ServiceCommand::Repair => repair_service(),
+        #[cfg(concord_edition)]
+        ServiceCommand::ApplyUpdate {
+            version,
+            kind,
+            wait_pid,
+        } => apply_update(version, kind, wait_pid),
     }
 }
 
@@ -101,6 +119,27 @@ fn service_command(args: impl IntoIterator<Item = OsString>) -> Result<ServiceCo
             })
         }
         [command] if *command == OsStr::new("uninstall") => Ok(ServiceCommand::Uninstall),
+        #[cfg(concord_edition)]
+        [command, version, kind, wait_pid] if *command == OsStr::new("apply-update") => {
+            let version = version
+                .to_str()
+                .and_then(ReleaseVersion::parse)
+                .context("apply-update requires a valid release version")?;
+            let kind = kind
+                .to_str()
+                .and_then(parse_update_kind)
+                .context("apply-update kind must be upgrade or rollback")?;
+            let wait_pid = wait_pid
+                .to_str()
+                .and_then(|value| value.parse::<u32>().ok())
+                .filter(|pid| *pid != 0)
+                .context("apply-update requires a non-zero process ID")?;
+            Ok(ServiceCommand::ApplyUpdate {
+                version,
+                kind,
+                wait_pid,
+            })
+        }
         #[cfg(concord_edition)]
         [flag] if *flag == OsStr::new("--repair") => Ok(ServiceCommand::Repair),
         #[cfg(concord_edition)]
@@ -393,6 +432,7 @@ fn uninstall_service() -> Result<()> {
     let removed = {
         let removed_boot = remove_if_present(BOOT_GUARD_UNIT)?;
         let _ = remove_if_present(SOCKET_PATH);
+        let _ = fs::remove_dir_all(UPDATE_STORE_DIR);
         removed || removed_boot
     };
     if !removed {
@@ -449,7 +489,7 @@ fn from_the_app(stream: &UnixStream) -> bool {
 }
 
 #[cfg(concord_edition)]
-fn is_app_program(program: &Path, dir: &Path) -> bool {
+pub(super) fn is_app_program(program: &Path, dir: &Path) -> bool {
     APP_EXECUTABLES
         .iter()
         .map(|name| dir.join(name))
@@ -478,6 +518,11 @@ fn run_service() -> Result<()> {
         let helper = std::env::current_exe().context("resolve helper executable path")?;
         if let Some(dir) = helper.parent() {
             let _ = APP_DIR.set(dir.to_owned());
+            register_update_host(Box::new(LinuxUpdateHost::new(
+                owner.uid,
+                owner.gid,
+                dir.to_owned(),
+            )));
         }
         if let Some(socket_dir) = Path::new(SOCKET_PATH).parent() {
             if !socket_dir.exists() {
@@ -569,6 +614,48 @@ mod tests {
             service_command([OsString::from("--repair")]).unwrap(),
             ServiceCommand::Repair
         );
+        assert_eq!(
+            service_command([
+                OsString::from("apply-update"),
+                OsString::from("0.9.5-pre.1"),
+                OsString::from("upgrade"),
+                OsString::from("4242"),
+            ])
+            .unwrap(),
+            ServiceCommand::ApplyUpdate {
+                version: ReleaseVersion::parse("0.9.5-pre.1").unwrap(),
+                kind: UpdateKind::Upgrade,
+                wait_pid: 4242,
+            }
+        );
+        assert_eq!(
+            service_command([
+                OsString::from("apply-update"),
+                OsString::from("0.9.4"),
+                OsString::from("rollback"),
+                OsString::from("99"),
+            ])
+            .unwrap(),
+            ServiceCommand::ApplyUpdate {
+                version: ReleaseVersion::parse("0.9.4").unwrap(),
+                kind: UpdateKind::Rollback,
+                wait_pid: 99,
+            }
+        );
+        assert!(service_command([
+            OsString::from("apply-update"),
+            OsString::from("0.9.5"),
+            OsString::from("downgrade"),
+            OsString::from("4242"),
+        ])
+        .is_err());
+        assert!(service_command([
+            OsString::from("apply-update"),
+            OsString::from("0.9.5"),
+            OsString::from("upgrade"),
+            OsString::from("0"),
+        ])
+        .is_err());
     }
 
     #[test]

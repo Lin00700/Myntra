@@ -691,10 +691,13 @@ fn stop_core(stop_params: StopParams) -> warp::reply::Response {
     }
 }
 
-/// Only the Windows service updates; elsewhere `/update` answers as an
-/// endpoint this Helper does not have.
+/// Only the Windows standard service and Linux Concord service update;
+/// elsewhere `/update` answers as an endpoint this Helper does not have.
 #[cfg_attr(
-    any(not(feature = "windows-service"), concord_edition),
+    not(any(
+        all(feature = "windows-service", not(concord_edition)),
+        all(target_os = "linux", concord_edition)
+    )),
     allow(dead_code)
 )]
 pub(super) fn register_update_host(host: Box<dyn UpdateHost>) {

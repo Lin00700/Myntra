@@ -17,7 +17,10 @@ use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
 /// `updateSigningPublicKey` in lib/common/release_signature.dart; a test below
 /// keeps the two equal.
 pub const UPDATE_SIGNING_PUBLIC_KEY: &str = "dfpGI7tdP1xuhdwyzHCH70IoSmcky1XgCYMoQ79Ggu0=";
+#[cfg(not(concord_edition))]
 const RELEASE_FILE_PREFIX: &str = "Myntra";
+#[cfg(concord_edition)]
+const RELEASE_FILE_PREFIX: &str = "Myntra-Concord";
 /// Written by windows/packaging/exe/inno_setup.iss, where only administrators
 /// can write, so a caller cannot claim an older install to get a downgrade.
 pub const RELEASE_VERSION_KEY: &str = r"SOFTWARE\Link2theWorld\Myntra";
@@ -39,6 +42,7 @@ pub const RELAUNCH_WINDOW: Duration = Duration::from_secs(30 * 60);
 /// pause, and the WFP permit limited to SYSTEM and administrators. The app
 /// holds it as `rollbackFloor` in lib/common/auto_update.dart; a test below
 /// keeps the two equal.
+#[cfg(any(not(concord_edition), test))]
 const ROLLBACK_FLOOR: &str = "0.9.9";
 
 /// A release file version: a tag without its `v`, with a rebuild's `+M`
@@ -147,8 +151,12 @@ pub struct ReleaseFiles {
 impl ReleaseFiles {
     pub fn of(version: &ReleaseVersion) -> Self {
         let checksums = format!("{RELEASE_FILE_PREFIX}-{version}-SHA256SUMS");
+        #[cfg(all(concord_edition, target_os = "linux"))]
+        let installer = format!("{RELEASE_FILE_PREFIX}-{version}-linux-{RELEASE_ARCH}.rpm");
+        #[cfg(not(all(concord_edition, target_os = "linux")))]
+        let installer = format!("{RELEASE_FILE_PREFIX}-{version}-windows-{RELEASE_ARCH}-setup.exe");
         Self {
-            installer: format!("{RELEASE_FILE_PREFIX}-{version}-windows-{RELEASE_ARCH}-setup.exe"),
+            installer,
             signature: format!("{checksums}.sig"),
             checksums,
         }
@@ -237,8 +245,14 @@ fn failed(context: &str) -> impl Fn(io::Error) -> UpdateError + '_ {
     move |error| UpdateError::Failed(format!("{context}: {error}"))
 }
 
+#[cfg(not(concord_edition))]
 fn may_roll_back_to(version: &ReleaseVersion) -> bool {
     ReleaseVersion::parse(ROLLBACK_FLOOR).is_some_and(|floor| *version >= floor)
+}
+
+#[cfg(concord_edition)]
+fn may_roll_back_to(_version: &ReleaseVersion) -> bool {
+    true
 }
 
 /// Only a newer release, or the kept one at or above [ROLLBACK_FLOOR], may run:
@@ -253,8 +267,13 @@ pub fn decide(
     }
     if target != installed && previous == Some(target) {
         if !may_roll_back_to(target) {
+            #[cfg(not(concord_edition))]
             return Err(UpdateError::VersionRejected(format!(
                 "{target} is older than {ROLLBACK_FLOOR}, the oldest release to roll back to"
+            )));
+            #[cfg(concord_edition)]
+            return Err(UpdateError::VersionRejected(format!(
+                "{target} is not an allowed rollback release"
             )));
         }
         return Ok(UpdateKind::Rollback);
@@ -443,6 +462,11 @@ impl UpdateStore {
         self.root.join(version.to_string())
     }
 
+    #[cfg_attr(not(all(target_os = "linux", concord_edition)), allow(dead_code))]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn install_log(&self) -> PathBuf {
         self.root.join(INSTALL_LOG_FILE)
     }
@@ -485,13 +509,14 @@ impl UpdateStore {
         source: &Path,
         version: &ReleaseVersion,
         open: &dyn Fn(&Path) -> io::Result<File>,
+        verify: &dyn Fn(&VerifiedInstaller) -> Result<(), UpdateError>,
     ) -> Result<(), UpdateError> {
         let incoming = self.root.join(INCOMING_DIRECTORY);
         if incoming.exists() {
             fs::remove_dir_all(&incoming).map_err(failed("clear the incoming update"))?;
         }
         fs::create_dir(&incoming).map_err(failed("create the incoming update"))?;
-        let result = self.ingest_into(&incoming, source, version, open);
+        let result = self.ingest_into(&incoming, source, version, open, verify);
         if result.is_err() {
             let _ = fs::remove_dir_all(&incoming);
         }
@@ -504,6 +529,7 @@ impl UpdateStore {
         source: &Path,
         version: &ReleaseVersion,
         open: &dyn Fn(&Path) -> io::Result<File>,
+        verify: &dyn Fn(&VerifiedInstaller) -> Result<(), UpdateError>,
     ) -> Result<(), UpdateError> {
         for (name, limit) in ReleaseFiles::of(version).names() {
             let mut file = open(&source.join(name)).map_err(|error| {
@@ -511,7 +537,9 @@ impl UpdateStore {
             })?;
             copy_limited(&mut file, &incoming.join(name), limit)?;
         }
-        drop(verify_release(incoming, version, &self.public_key)?);
+        let verified = verify_release(incoming, version, &self.public_key)?;
+        verify(&verified)?;
+        drop(verified);
         let target = self.version_directory(version);
         if target.exists() {
             fs::remove_dir_all(&target).map_err(failed("replace the kept release"))?;
@@ -586,10 +614,20 @@ pub struct UpdateStatus {
     pub installed_retained: bool,
 }
 
-/// What the update flow needs from Windows, so the flow itself runs and is
+#[cfg_attr(not(all(target_os = "linux", concord_edition)), allow(dead_code))]
+pub struct UpdateLaunch<'a> {
+    pub version: &'a ReleaseVersion,
+    pub kind: UpdateKind,
+    pub installer: &'a VerifiedInstaller,
+    pub arguments: &'a [String],
+    pub app_pid: u32,
+    pub relaunch: bool,
+    pub store: &'a UpdateStore,
+}
+
+/// What the update flow needs from the host OS, so the flow itself runs and is
 /// tested on any host.
 pub trait UpdateHost: Send + Sync {
-    /// What the installer recorded under HKLM, not what any caller claims.
     fn installed_version(&self) -> Option<ReleaseVersion>;
 
     fn store(&self) -> io::Result<UpdateStore>;
@@ -602,7 +640,19 @@ pub trait UpdateHost: Send + Sync {
     /// Opens [path] with the access of [pid], never with the Helper's own.
     fn open_as(&self, pid: u32, path: &Path) -> io::Result<File>;
 
+    fn verify_installer(
+        &self,
+        _installer: &VerifiedInstaller,
+        _version: &ReleaseVersion,
+    ) -> Result<(), UpdateError> {
+        Ok(())
+    }
+
     fn launch(&self, installer: &VerifiedInstaller, arguments: &[String]) -> io::Result<u32>;
+
+    fn launch_update(&self, request: &UpdateLaunch<'_>) -> io::Result<u32> {
+        self.launch(request.installer, request.arguments)
+    }
 
     fn log(&self, message: String);
 }
@@ -655,9 +705,13 @@ pub fn run_update(
     let open = |path: &Path| host.open_as(params.pid, path);
     match (&source, kind) {
         (Some(source), UpdateKind::Upgrade) => {
-            store.ingest(source, &target, &open)?;
+            store.ingest(source, &target, &open, &|installer| {
+                host.verify_installer(installer, &target)
+            })?;
             if may_roll_back_to(&installed) && !store.holds(&installed) {
-                if let Err(error) = store.ingest(source, &installed, &open) {
+                if let Err(error) = store.ingest(source, &installed, &open, &|installer| {
+                    host.verify_installer(installer, &installed)
+                }) {
                     host.log(format!(
                         "Helper keeps no release to roll back to: {}",
                         error.message()
@@ -674,9 +728,19 @@ pub fn run_update(
     }
     store.prune(&[&installed, &target]);
     let installer = store.verified_installer(&target)?;
+    host.verify_installer(&installer, &target)?;
     let arguments = installer_arguments(params.pid, &store.install_log());
+    let launch_request = UpdateLaunch {
+        version: &target,
+        kind,
+        installer: &installer,
+        arguments: &arguments,
+        app_pid: params.pid,
+        relaunch: params.relaunch,
+        store: &store,
+    };
     let installer_pid = host
-        .launch(&installer, &arguments)
+        .launch_update(&launch_request)
         .map_err(failed("start the installer"))?;
     if !params.relaunch {
         store.take_relaunch();
@@ -776,6 +840,7 @@ mod tests {
         launched: Mutex<Vec<(PathBuf, Vec<u8>, Vec<String>)>>,
         logs: Mutex<Vec<String>>,
         owner_pid: u32,
+        reject_installer: bool,
     }
 
     impl FakeHost {
@@ -786,6 +851,7 @@ mod tests {
                 launched: Mutex::new(Vec::new()),
                 logs: Mutex::new(Vec::new()),
                 owner_pid: 4242,
+                reject_installer: false,
             }
         }
 
@@ -820,6 +886,20 @@ mod tests {
 
         fn open_as(&self, _pid: u32, path: &Path) -> io::Result<File> {
             File::open(path)
+        }
+
+        fn verify_installer(
+            &self,
+            _installer: &VerifiedInstaller,
+            _version: &ReleaseVersion,
+        ) -> Result<(), UpdateError> {
+            if self.reject_installer {
+                Err(UpdateError::NotVerified(
+                    "installer signature rejected by host".to_string(),
+                ))
+            } else {
+                Ok(())
+            }
         }
 
         fn launch(&self, installer: &VerifiedInstaller, arguments: &[String]) -> io::Result<u32> {
@@ -924,12 +1004,39 @@ mod tests {
     fn names_the_files_the_release_publishes() {
         let files = ReleaseFiles::of(&version("0.9.9-pre.1.2"));
 
-        assert_eq!(
-            files.installer,
-            format!("Myntra-0.9.9-pre.1.2-windows-{RELEASE_ARCH}-setup.exe")
-        );
-        assert_eq!(files.checksums, "Myntra-0.9.9-pre.1.2-SHA256SUMS");
-        assert_eq!(files.signature, "Myntra-0.9.9-pre.1.2-SHA256SUMS.sig");
+        #[cfg(not(concord_edition))]
+        {
+            assert_eq!(
+                files.installer,
+                format!("Myntra-0.9.9-pre.1.2-windows-{RELEASE_ARCH}-setup.exe")
+            );
+            assert_eq!(files.checksums, "Myntra-0.9.9-pre.1.2-SHA256SUMS");
+            assert_eq!(files.signature, "Myntra-0.9.9-pre.1.2-SHA256SUMS.sig");
+        }
+        #[cfg(all(concord_edition, target_os = "linux"))]
+        {
+            assert_eq!(
+                files.installer,
+                format!("Myntra-Concord-0.9.9-pre.1.2-linux-{RELEASE_ARCH}.rpm")
+            );
+            assert_eq!(files.checksums, "Myntra-Concord-0.9.9-pre.1.2-SHA256SUMS");
+            assert_eq!(
+                files.signature,
+                "Myntra-Concord-0.9.9-pre.1.2-SHA256SUMS.sig"
+            );
+        }
+        #[cfg(all(concord_edition, not(target_os = "linux")))]
+        {
+            assert_eq!(
+                files.installer,
+                format!("Myntra-Concord-0.9.9-pre.1.2-windows-{RELEASE_ARCH}-setup.exe")
+            );
+            assert_eq!(files.checksums, "Myntra-Concord-0.9.9-pre.1.2-SHA256SUMS");
+            assert_eq!(
+                files.signature,
+                "Myntra-Concord-0.9.9-pre.1.2-SHA256SUMS.sig"
+            );
+        }
     }
 
     #[test]
@@ -1007,6 +1114,7 @@ mod tests {
         assert!(decide(&kept, &installed, None).is_err());
     }
 
+    #[cfg(not(concord_edition))]
     #[test]
     fn rolls_back_to_no_release_older_than_the_floor() {
         let installed = version("1.0.0");
@@ -1033,6 +1141,22 @@ mod tests {
             decide(&version("0.9.8"), &version("0.9.7"), None),
             Ok(UpdateKind::Upgrade)
         );
+    }
+
+    #[cfg(concord_edition)]
+    #[test]
+    fn concord_allows_rollback_to_any_kept_previous_release() {
+        let installed = version("0.9.5");
+        let kept = version("0.9.4-pre.1");
+
+        assert_eq!(
+            decide(&kept, &installed, Some(&kept)),
+            Ok(UpdateKind::Rollback)
+        );
+        assert!(matches!(
+            decide(&version("0.9.3"), &installed, Some(&kept)),
+            Err(UpdateError::VersionRejected(_))
+        ));
     }
 
     #[test]
@@ -1195,6 +1319,7 @@ mod tests {
         assert_eq!(update_status(&host).previous.as_deref(), Some("1.0.0"));
     }
 
+    #[cfg(not(concord_edition))]
     #[test]
     fn neither_offers_nor_runs_a_kept_release_older_than_the_floor() {
         let temp = TempDir::new("below-floor");
@@ -1252,6 +1377,7 @@ mod tests {
         assert!(update_status(&host).previous.is_none());
     }
 
+    #[cfg(not(concord_edition))]
     #[test]
     fn upgrades_from_a_release_older_than_the_floor_without_keeping_it() {
         let temp = TempDir::new("from-below-floor");
@@ -1338,5 +1464,41 @@ mod tests {
 
         assert!(relaunch.is_fresh(SystemTime::now()));
         assert!(!relaunch.is_fresh(SystemTime::now() + RELAUNCH_WINDOW + Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn refuses_upgrade_when_host_installer_verification_fails() {
+        let temp = TempDir::new("host-verify-upgrade");
+        let source = temp.0.join("source");
+        let store = temp.0.join("store");
+        let new = version("1.0.1");
+        write_release(&source, &new, &release(&new, b"new installer"));
+        let mut host = FakeHost::new(&store, Some("1.0.0"));
+        host.reject_installer = true;
+
+        let error = run_update(&host, params("1.0.1", Some(&source))).unwrap_err();
+
+        assert!(matches!(error, UpdateError::NotVerified(_)), "{error:?}");
+        assert!(host.launched().is_empty());
+        assert!(!store.join("1.0.1").exists());
+    }
+
+    #[test]
+    fn refuses_rollback_when_host_installer_verification_fails() {
+        let temp = TempDir::new("host-verify-rollback");
+        let store_root = temp.0.join("store");
+        let old = version("1.0.0");
+        write_release(
+            &store_root.join("1.0.0"),
+            &old,
+            &release(&old, b"old installer"),
+        );
+        let mut host = FakeHost::new(&store_root, Some("1.0.1"));
+        host.reject_installer = true;
+
+        let error = run_update(&host, params("1.0.0", None)).unwrap_err();
+
+        assert!(matches!(error, UpdateError::NotVerified(_)), "{error:?}");
+        assert!(host.launched().is_empty());
     }
 }
