@@ -13,7 +13,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/Link2theWorld/Myntra?style=flat-square&color=7C6AF6)](https://github.com/Link2theWorld/Myntra/releases/latest)
 [![License](https://img.shields.io/github/license/Link2theWorld/Myntra?style=flat-square)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-555?style=flat-square)](#download)
-[![Core](https://img.shields.io/badge/core-mihomo-555?style=flat-square)](https://github.com/MetaCubeX/mihomo)
+[![Core](https://img.shields.io/badge/core-Concord-555?style=flat-square)](https://github.com/concord-net/concord)
 [![GitHub Stars](https://img.shields.io/github/stars/Link2theWorld/Myntra?style=flat-square&color=E55A8E)](https://github.com/Link2theWorld/Myntra/stargazers)
 
 **English** · [简体中文](README_zh_CN.md)
@@ -417,8 +417,9 @@ how to build the iOS app and sign it with your own Apple developer account.
 
 ## Acknowledgements
 
-Thanks to the [FlClash](https://github.com/chen08209/FlClash) contributors for the original GPL-3.0 code and to
-[mihomo](https://github.com/MetaCubeX/mihomo) for the proxy core.
+Thanks to the [FlClash](https://github.com/chen08209/FlClash) contributors for the original GPL-3.0 code, to
+[Concord](https://github.com/concord-net/concord) for the proxy core, and to [mihomo](https://github.com/MetaCubeX/mihomo)
+for the core of earlier versions.
 NaiveProxy support comes from [NaiveProxy](https://github.com/klzgrad/naiveproxy) and
 [cronet-go](https://github.com/SagerNet/cronet-go).
 
