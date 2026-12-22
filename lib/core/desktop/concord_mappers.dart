@@ -54,6 +54,7 @@ Map<String, Object?> concordNodeFacts(Map<Object?, Object?> definition) {
         _asString(reality['public-key']).isNotEmpty,
     'server': normalizeServerHost(_asString(definition['server'])),
     'warning': _asString(definition['myntra-warning']).trim(),
+    'dialer': _asString(definition['dialer-proxy']),
   };
 }
 

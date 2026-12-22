@@ -294,7 +294,10 @@ class SetupAction extends _$SetupAction {
     _latestRunRequest = request;
     _resumeOnRestart = false;
     if (!running || !_core.isConcord) _setLocalRunning(running);
-    final task = running ? _start(request) : _stop(request);
+    final starting = ref.read(runStartingProvider.notifier)..value = running;
+    final task = (running ? _start(request) : _stop(request)).whenComplete(() {
+      if (ref.mounted && _isCurrent(request)) starting.value = false;
+    });
     if (initialize || _initialRun != null && !ref.read(initProvider)) {
       // The caller reports the outcome. Bootstrap waits for the transition to settle.
       _initialRun = task.then<void>((_) {}, onError: (Object _) {});

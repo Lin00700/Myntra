@@ -368,10 +368,12 @@ void main() {
         addTearDown(scoped.dispose);
         scoped.read(initProvider.notifier).value = true;
 
-        expect(
-          await scoped.read(setupActionProvider.notifier).setRunning(true),
-          isFalse,
-        );
+        final start = scoped
+            .read(setupActionProvider.notifier)
+            .setRunning(true);
+        expect(scoped.read(runStartingProvider), isTrue);
+        expect(await start, isFalse);
+        expect(scoped.read(runStartingProvider), isFalse);
         expect(concordAction.applyProfileCalls, 1);
         expect(concordAction.coreRunningCalls, isNot(contains(true)));
         expect(scoped.read(isStartProvider), isFalse);

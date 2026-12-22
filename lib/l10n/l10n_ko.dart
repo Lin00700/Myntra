@@ -4215,9 +4215,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get routingChinaDirect => '중국 직결';
 
   @override
-  String get serverNode => '서버';
-
-  @override
   String get noServers => '아직 서버가 없습니다.';
 
   @override
@@ -4313,7 +4310,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get coreNotAuthorized =>
-      'Myntra 코어에 관리자 권한이 없습니다. \'다시 승인\'을 누르고 시스템 안내를 따르세요.';
+      'Myntra 코어에 관리자 권한이 없습니다. 렌치를 누르고 시스템 안내에 따라 다시 승인하세요.';
 
   @override
   String get coreNeedsAdminAccount =>
@@ -4475,10 +4472,10 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get udpBlocked => 'UDP 차단됨: 이 서버에는 hy2가 없습니다';
+  String get udpBlocked => 'UDP 차단됨';
 
   @override
-  String get udpPairHint => 'hy2 노드는 naive와 같은 서버 주소를 써야 합니다.';
+  String get udpPairHint => '이 서버에는 naive와 같은 주소의 hy2 노드가 없습니다.';
 
   @override
   String get addServer => '서버 추가';
@@ -4504,9 +4501,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String unreadableLinesCount(int count) {
     return '$count줄을 인식할 수 없습니다';
   }
-
-  @override
-  String get protocolAll => '전체';
 
   @override
   String nodeUsed(String size) {
@@ -8653,4 +8647,7 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       '언어 목록에 중국어가 있으며 ‘한 번에 맞추기’로도 지워지지 않습니다. 시스템 설정에서 삭제하세요.';
+
+  @override
+  String get youAreHere => '현재 위치';
 }

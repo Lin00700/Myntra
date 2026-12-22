@@ -4087,9 +4087,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get routingChinaDirect => '国内直连';
 
   @override
-  String get serverNode => '服务器';
-
-  @override
   String get noServers => '还没有服务器。';
 
   @override
@@ -4180,7 +4177,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reauthorizeCore => '重新授权';
 
   @override
-  String get coreNotAuthorized => 'Myntra 核心没有管理员权限。点「重新授权」，按系统提示完成授权。';
+  String get coreNotAuthorized => 'Myntra 核心没有管理员权限。点扳手，按系统提示重新授权。';
 
   @override
   String get coreNeedsAdminAccount =>
@@ -4338,10 +4335,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get udpBlocked => 'UDP 已拦截：这台服务器没有 hy2';
+  String get udpBlocked => 'UDP 已拦截';
 
   @override
-  String get udpPairHint => 'hy2 节点需和 naive 用同一个服务器地址。';
+  String get udpPairHint => '这台服务器没有和 naive 同地址的 hy2 节点。';
 
   @override
   String get addServer => '添加服务器';
@@ -4367,9 +4364,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String unreadableLinesCount(int count) {
     return '$count 行无法识别';
   }
-
-  @override
-  String get protocolAll => '全部';
 
   @override
   String nodeUsed(String size) {
@@ -8413,4 +8407,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fingerprintChineseLanguageTip => '语言列表里有中文，一键匹配不会删掉它，要在系统设置里自己删。';
+
+  @override
+  String get youAreHere => '你在这里';
 }

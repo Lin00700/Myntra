@@ -7620,12 +7620,6 @@ abstract class AppLocalizations {
   /// **'China direct'**
   String get routingChinaDirect;
 
-  /// No description provided for @serverNode.
-  ///
-  /// In en, this message translates to:
-  /// **'Servers'**
-  String get serverNode;
-
   /// No description provided for @noServers.
   ///
   /// In en, this message translates to:
@@ -7791,7 +7785,7 @@ abstract class AppLocalizations {
   /// No description provided for @coreNotAuthorized.
   ///
   /// In en, this message translates to:
-  /// **'Myntra\'s core doesn\'t have administrator rights. Choose Authorize again and follow the system prompt.'**
+  /// **'Myntra\'s core doesn\'t have administrator rights. Press the wrench and follow the system prompt to authorize it again.'**
   String get coreNotAuthorized;
 
   /// No description provided for @coreNeedsAdminAccount.
@@ -8067,13 +8061,13 @@ abstract class AppLocalizations {
   /// No description provided for @udpBlocked.
   ///
   /// In en, this message translates to:
-  /// **'UDP blocked: this server has no hy2'**
+  /// **'UDP blocked'**
   String get udpBlocked;
 
   /// No description provided for @udpPairHint.
   ///
   /// In en, this message translates to:
-  /// **'The hy2 node must use the same server address as naive.'**
+  /// **'This server has no hy2 node at the address naive uses.'**
   String get udpPairHint;
 
   /// No description provided for @addServer.
@@ -8111,12 +8105,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 line isn\'t a link} other{{count} lines aren\'t links}}'**
   String unreadableLinesCount(int count);
-
-  /// No description provided for @protocolAll.
-  ///
-  /// In en, this message translates to:
-  /// **'All'**
-  String get protocolAll;
 
   /// No description provided for @nodeUsed.
   ///
@@ -15274,6 +15262,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Chinese is in the language list, and “Match everything” leaves it there. Remove it in the system settings.'**
   String get fingerprintChineseLanguageTip;
+
+  /// No description provided for @youAreHere.
+  ///
+  /// In en, this message translates to:
+  /// **'You are here'**
+  String get youAreHere;
 }
 
 class _AppLocalizationsDelegate

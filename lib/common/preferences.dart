@@ -77,6 +77,27 @@ class Preferences {
     await preferences?.setString(nodeUsageKey, json.encode(usage));
   }
 
+  Future<Map<String, NodeExit>> getNodeExits() async {
+    try {
+      final preferences = await _store.value;
+      final exits = preferences?.getString(nodeExitsKey);
+      if (exits == null) return const {};
+      return {
+        for (final MapEntry(:key, :value)
+            in (json.decode(exits) as Map<String, dynamic>).entries)
+          key: NodeExit.fromJson(value as Map<String, Object?>),
+      };
+    } catch (e) {
+      commonPrint.log('getNodeExits error $e', logLevel: LogLevel.warning);
+      return const {};
+    }
+  }
+
+  Future<void> saveNodeExits(Map<String, NodeExit> exits) async {
+    final preferences = await _store.value;
+    await preferences?.setString(nodeExitsKey, json.encode(exits));
+  }
+
   Future<Map<String, ServerQuota>> getServerQuotas() async {
     try {
       final preferences = await _store.value;

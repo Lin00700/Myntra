@@ -13,6 +13,8 @@ String? attackRegionName(String code, String localeName) {
   return names[code];
 }
 
+Iterable<String> get attackRegionCodes => _en.keys;
+
 const _en = <String, String>{
   'AC': 'Ascension Island',
   'AD': 'Andorra',

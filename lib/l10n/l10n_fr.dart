@@ -4393,9 +4393,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get routingChinaDirect => 'Chine en direct';
 
   @override
-  String get serverNode => 'Serveurs';
-
-  @override
   String get noServers => 'Aucun serveur pour l’instant.';
 
   @override
@@ -4497,7 +4494,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get coreNotAuthorized =>
-      'Le cœur de Myntra n’a pas les droits d’administrateur. Choisissez « Autoriser à nouveau » et suivez les indications du système.';
+      'Le cœur de Myntra n’a pas les droits d’administrateur. Appuyez sur la clé et suivez les indications du système pour l’autoriser à nouveau.';
 
   @override
   String get coreNeedsAdminAccount =>
@@ -4669,11 +4666,11 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get udpBlocked => 'UDP bloqué : ce serveur n’a pas de hy2';
+  String get udpBlocked => 'UDP bloqué';
 
   @override
   String get udpPairHint =>
-      'Le nœud hy2 doit utiliser la même adresse de serveur que naive.';
+      'Ce serveur n’a pas de nœud hy2 à l’adresse qu’utilise naive.';
 
   @override
   String get addServer => 'Ajouter un serveur';
@@ -4717,9 +4714,6 @@ class AppLocalizationsFr extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String get protocolAll => 'Tous';
 
   @override
   String nodeUsed(String size) {
@@ -9156,4 +9150,7 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       'Le chinois figure dans la liste des langues et « Tout aligner » l’y laisse. Retirez-le dans les réglages du système.';
+
+  @override
+  String get youAreHere => 'Vous êtes ici';
 }

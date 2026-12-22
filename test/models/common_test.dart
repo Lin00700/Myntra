@@ -219,6 +219,63 @@ void main() {
       );
     });
 
+    test('keep the place a source names, however it writes it', () {
+      const place = IpInfo(
+        ip: '203.0.113.9',
+        countryCode: 'US',
+        latitude: 34.05,
+        longitude: -118.24,
+      );
+      expect(
+        IpInfo.fromIpInfoIoJson({
+          'ip': '203.0.113.9',
+          'country': 'US',
+          'loc': '34.05,-118.24',
+        }),
+        place,
+      );
+      expect(
+        IpInfo.fromGeoJsJson({
+          'ip': '203.0.113.9',
+          'country_code': 'US',
+          'latitude': '34.05',
+          'longitude': '-118.24',
+        }),
+        place,
+      );
+      expect(
+        IpInfo.fromIpWhoIsJson({
+          'ip': '203.0.113.9',
+          'country_code': 'US',
+          'latitude': 34.05,
+          'longitude': -118.24,
+        }),
+        place,
+      );
+      expect(
+        IpInfo.fromIpQueryJson({
+          'ip': '203.0.113.9',
+          'location': {
+            'country_code': 'US',
+            'latitude': 34.05,
+            'longitude': -118.24,
+          },
+        }),
+        place,
+      );
+      for (final loc in ['nil', '34.05', '134.05,-118.24', '']) {
+        expect(
+          IpInfo.fromIpInfoIoJson({
+            'ip': '203.0.113.9',
+            'country': 'US',
+            'loc': loc,
+          }).latitude,
+          isNull,
+          reason: loc,
+        );
+      }
+    });
+
     test('parse the ipquery.io country from its location object', () {
       expect(
         IpInfo.fromIpQueryJson({

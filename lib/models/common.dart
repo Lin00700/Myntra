@@ -745,39 +745,62 @@ extension GroupExt on Group {
 
 @freezed
 abstract class IpInfo with _$IpInfo {
-  const factory IpInfo({required String ip, required String countryCode}) =
-      _IpInfo;
+  /// The place in degrees is what the source adds of its own, if anything.
+  const factory IpInfo({
+    required String ip,
+    required String countryCode,
+    double? latitude,
+    double? longitude,
+  }) = _IpInfo;
+
+  const IpInfo._();
+
+  IpInfo _at(Object? latitude, Object? longitude) {
+    final (north, east) = (_degrees(latitude, 90), _degrees(longitude, 180));
+    return north == null || east == null
+        ? this
+        : copyWith(latitude: north, longitude: east);
+  }
+
+  static double? _degrees(Object? value, double limit) {
+    final degrees = switch (value) {
+      final num number => number.toDouble(),
+      final String text => double.tryParse(text.trim()),
+      _ => null,
+    };
+    return degrees != null && degrees.abs() <= limit ? degrees : null;
+  }
 
   static IpInfo fromIpInfoIoJson(Map<String, dynamic> json) {
+    final (latitude, longitude) = switch ('${json['loc']}'.split(',')) {
+      [final north, final east] => (north, east),
+      _ => (null, null),
+    };
     return switch (json) {
       {'ip': final String ip, 'country': final String country} => IpInfo(
         ip: ip,
         countryCode: country,
-      ),
+      )._at(latitude, longitude),
       _ => throw const FormatException('invalid json'),
     };
   }
 
-  static IpInfo fromGeoJsJson(Map<String, dynamic> json) {
-    return switch (json) {
-      {'ip': final String ip, 'country_code': final String countryCode} =>
-        IpInfo(ip: ip, countryCode: countryCode),
-      _ => throw const FormatException('invalid json'),
-    };
-  }
+  static IpInfo fromGeoJsJson(Map<String, dynamic> json) =>
+      _fromCountryCodeJson(json);
 
-  static IpInfo fromIpSbJson(Map<String, dynamic> json) {
-    return switch (json) {
-      {'ip': final String ip, 'country_code': final String countryCode} =>
-        IpInfo(ip: ip, countryCode: countryCode),
-      _ => throw const FormatException('invalid json'),
-    };
-  }
+  static IpInfo fromIpSbJson(Map<String, dynamic> json) =>
+      _fromCountryCodeJson(json);
 
-  static IpInfo fromIpWhoIsJson(Map<String, dynamic> json) {
+  static IpInfo fromIpWhoIsJson(Map<String, dynamic> json) =>
+      _fromCountryCodeJson(json);
+
+  static IpInfo _fromCountryCodeJson(Map<String, dynamic> json) {
     return switch (json) {
       {'ip': final String ip, 'country_code': final String countryCode} =>
-        IpInfo(ip: ip, countryCode: countryCode),
+        IpInfo(
+          ip: ip,
+          countryCode: countryCode,
+        )._at(json['latitude'], json['longitude']),
       _ => throw const FormatException('invalid json'),
     };
   }
@@ -797,7 +820,7 @@ abstract class IpInfo with _$IpInfo {
       {'ip': final String ip, 'cc': final String countryCode} => IpInfo(
         ip: ip,
         countryCode: countryCode,
-      ),
+      )._at(json['latitude'], json['longitude']),
       _ => throw const FormatException('invalid json'),
     };
   }
@@ -808,7 +831,10 @@ abstract class IpInfo with _$IpInfo {
         'ip': final String ip,
         'location': {'country_code': final String countryCode},
       } =>
-        IpInfo(ip: ip, countryCode: countryCode),
+        IpInfo(ip: ip, countryCode: countryCode)._at(
+          (json['location'] as Map)['latitude'],
+          (json['location'] as Map)['longitude'],
+        ),
       _ => throw const FormatException('invalid json'),
     };
   }
@@ -829,6 +855,23 @@ abstract class IpInfo with _$IpInfo {
       _ => throw const FormatException('invalid trace'),
     };
   }
+}
+
+/// Where a node was last seen leaving from.
+@freezed
+abstract class NodeExit with _$NodeExit {
+  const factory NodeExit({
+    required String country,
+    double? latitude,
+    double? longitude,
+
+    /// Whether it left from another address than its server's, so the server
+    /// handed the traffic on.
+    @Default(false) bool relayed,
+  }) = _NodeExit;
+
+  factory NodeExit.fromJson(Map<String, Object?> json) =>
+      _$NodeExitFromJson(json);
 }
 
 @freezed

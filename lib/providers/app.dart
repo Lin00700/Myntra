@@ -311,12 +311,13 @@ class TotalTraffic extends _$TotalTraffic with AutoDisposeNotifierMixin {
   }
 }
 
+/// A run asked for whose start has not settled: Concord only counts as running
+/// once its Core listens.
 @Riverpod(keepAlive: true)
-class ServerProtocolFilter extends _$ServerProtocolFilter
-    with AutoDisposeNotifierMixin {
+class RunStarting extends _$RunStarting with AutoDisposeNotifierMixin {
   @override
-  ServerProtocol? build() {
-    return null;
+  bool build() {
+    return false;
   }
 }
 
