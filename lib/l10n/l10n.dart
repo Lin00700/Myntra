@@ -15262,6 +15262,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not what a normal computer shows. An extension or a privacy setting may have changed it.'**
   String get fingerprintAlteredTip;
+
+  /// No description provided for @fingerprintBrowserLanguageTip.
+  ///
+  /// In en, this message translates to:
+  /// **'“Match everything” changes the system only. If the browser does not follow, change its language in its own settings.'**
+  String get fingerprintBrowserLanguageTip;
+
+  /// No description provided for @fingerprintChineseLanguageTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Chinese is in the language list, and “Match everything” leaves it there. Remove it in the system settings.'**
+  String get fingerprintChineseLanguageTip;
 }
 
 class _AppLocalizationsDelegate

@@ -8555,4 +8555,12 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get fingerprintAlteredTip =>
       '通常のコンピューターとは違います。拡張機能やプライバシー設定で変えられた可能性があります。';
+
+  @override
+  String get fingerprintBrowserLanguageTip =>
+      '「ワンタップで合わせる」で変わるのはシステムだけです。ブラウザに反映されないときは、ブラウザの設定で変えてください。';
+
+  @override
+  String get fingerprintChineseLanguageTip =>
+      '言語リストに中国語があり、「ワンタップで合わせる」でも残ります。システム設定で削除してください。';
 }

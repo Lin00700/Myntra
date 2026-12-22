@@ -8645,4 +8645,12 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get fingerprintAlteredTip =>
       '일반 컴퓨터와 다릅니다. 확장 프로그램이나 개인정보 설정이 바꿨을 수 있습니다.';
+
+  @override
+  String get fingerprintBrowserLanguageTip =>
+      '‘한 번에 맞추기’는 시스템만 바꿉니다. 브라우저에 반영되지 않으면 브라우저 설정에서 바꾸세요.';
+
+  @override
+  String get fingerprintChineseLanguageTip =>
+      '언어 목록에 중국어가 있으며 ‘한 번에 맞추기’로도 지워지지 않습니다. 시스템 설정에서 삭제하세요.';
 }

@@ -8406,4 +8406,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fingerprintAlteredTip => '不像正常电脑的样子，可能被插件或隐私设置改过。';
+
+  @override
+  String get fingerprintBrowserLanguageTip =>
+      '一键匹配只改系统。浏览器没跟着变的话，要在浏览器自己的设置里改。';
+
+  @override
+  String get fingerprintChineseLanguageTip => '语言列表里有中文，一键匹配不会删掉它，要在系统设置里自己删。';
 }

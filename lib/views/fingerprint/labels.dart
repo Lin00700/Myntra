@@ -302,11 +302,15 @@ class FingerprintWording {
             FingerprintCheck.salesCountry => l.fingerprintChineseModelTip,
             FingerprintCheck.browser ||
             FingerprintCheck.userAgent => l.fingerprintChineseBrowserTip,
+            FingerprintCheck.language => l.fingerprintChineseLanguageTip,
             _ => l.fingerprintChinaTip,
           },
           FingerprintMark.outdated => l.fingerprintOutdatedTip,
           FingerprintMark.altered => l.fingerprintAlteredTip,
         },
+      if (item.check == FingerprintCheck.browserLanguage &&
+          item.verdict == CheckVerdict.notice)
+        l.fingerprintBrowserLanguageTip,
     ];
     return tips.isEmpty ? null : tips.join('\n');
   }

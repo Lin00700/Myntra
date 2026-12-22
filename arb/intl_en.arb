@@ -3900,5 +3900,7 @@
   "fingerprintChineseBrowserTip": "This is a Chinese browser.",
   "fingerprintChinaTip": "This points to China.",
   "fingerprintOutdatedTip": "This version is too old. Update it.",
-  "fingerprintAlteredTip": "Not what a normal computer shows. An extension or a privacy setting may have changed it."
+  "fingerprintAlteredTip": "Not what a normal computer shows. An extension or a privacy setting may have changed it.",
+  "fingerprintBrowserLanguageTip": "“Match everything” changes the system only. If the browser does not follow, change its language in its own settings.",
+  "fingerprintChineseLanguageTip": "Chinese is in the language list, and “Match everything” leaves it there. Remove it in the system settings."
 }

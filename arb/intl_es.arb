@@ -2530,5 +2530,7 @@
   "fingerprintChineseBrowserTip": "Es un navegador chino.",
   "fingerprintChinaTip": "Esto delata un vínculo con China.",
   "fingerprintOutdatedTip": "Esta versión es demasiado antigua. Actualízala.",
-  "fingerprintAlteredTip": "No es lo que muestra un equipo normal. Puede haberlo cambiado una extensión o un ajuste de privacidad."
+  "fingerprintAlteredTip": "No es lo que muestra un equipo normal. Puede haberlo cambiado una extensión o un ajuste de privacidad.",
+  "fingerprintBrowserLanguageTip": "«Igualar todo» solo cambia el sistema. Si el navegador no lo sigue, cambia su idioma en sus propios ajustes.",
+  "fingerprintChineseLanguageTip": "El chino está en la lista de idiomas y «Igualar todo» no lo quita. Elimínalo en los ajustes del sistema."
 }

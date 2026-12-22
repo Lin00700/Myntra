@@ -214,12 +214,14 @@ String describeUserAgent(String userAgent) {
 }
 
 /// `Apple M5` out of
-/// `ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)`.
+/// `ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)`, which
+/// Firefox cuts to `ANGLE (Apple, ANGLE Metal Renderer: Apple M1), or similar`.
 String describeGpu(String gpu) {
+  final plain = gpu.replaceFirst(RegExp(r', or similar$'), '');
   final renderer = RegExp(
-    r'^ANGLE \([^,]+, (.+), [^,]+\)$',
-  ).firstMatch(gpu)?[1];
-  return (renderer ?? gpu)
+    r'^ANGLE \([^,]+, (.+?)(?:, [^,]+)?\)$',
+  ).firstMatch(plain)?[1];
+  return (renderer ?? plain)
       .replaceFirst(RegExp(r'^ANGLE Metal Renderer: '), '')
       .replaceFirst(RegExp(r' (\(0x|Direct3D).*$'), '');
 }
@@ -467,7 +469,8 @@ class FingerprintReport {
   }
 
   static final _virtualGpu = RegExp(
-    'swiftshader|llvmpipe|basic render|vmware|virtualbox|parallels|virtio',
+    'swiftshader|llvmpipe|basic render|vmware|virtualbox|parallels|virtio|'
+    'paravirtual',
     caseSensitive: false,
   );
 
