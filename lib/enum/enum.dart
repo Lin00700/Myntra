@@ -569,6 +569,7 @@ enum PageLabel {
   dashboard,
   proxies,
   profiles,
+  fingerprint,
   tools,
   logs,
   requests,
@@ -874,6 +875,32 @@ enum RestoreStrategy { compatible, override }
 enum TabAnimation { slide, fade }
 
 enum UpdateChannel { stable, pre }
+
+/// Someone this computer can be set up to look like: where they are, and what
+/// they read.
+enum FingerprintPersona {
+  usEast('US', 'America/New_York', 'en-US'),
+  usWest('US', 'America/Los_Angeles', 'en-US'),
+  usDesigner('US', 'America/Los_Angeles', 'en-US'),
+  tokyo('JP', 'Asia/Tokyo', 'ja-JP'),
+  seoul('KR', 'Asia/Seoul', 'ko-KR'),
+  singapore('SG', 'Asia/Singapore', 'en-SG'),
+  beijing('CN', 'Asia/Shanghai', 'zh-Hans-CN', isHidden: true);
+
+  const FingerprintPersona(
+    this.countryCode,
+    this.timeZone,
+    this.language, {
+    this.isHidden = false,
+  });
+
+  final String countryCode;
+  final String timeZone;
+  final String language;
+
+  /// Joins the others only once it is found.
+  final bool isHidden;
+}
 
 enum LiquidGlassMode { none, standard, ultra }
 

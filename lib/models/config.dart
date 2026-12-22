@@ -309,6 +309,10 @@ abstract class AppSettingProps with _$AppSettingProps {
     @Default([]) List<String> serviceOrder,
     @Default([]) List<String> disabledServices,
     @Default({}) Map<String, Map<String, double>> tableColumnWidths,
+
+    /// Null compares with the exit instead.
+    @JsonKey(unknownEnumValue: JsonKey.nullForUndefinedEnumValue)
+    FingerprintPersona? fingerprintPersona,
   }) = _AppSettingProps;
 
   factory AppSettingProps.fromJson(Map<String, Object?> json) =>

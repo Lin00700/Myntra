@@ -1,3 +1,4 @@
+import 'package:fl_clash/common/system.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/views/navigation.dart';
 import 'package:flutter/widgets.dart';
@@ -36,7 +37,7 @@ void main() {
       if (item.modes.contains(mode)) item.label,
   ];
 
-  test('the sidebar and the mobile bar hold home, profiles and tools', () {
+  test('the sidebar and the mobile bar hold the main pages', () {
     for (final mode in [
       NavigationItemMode.desktop,
       NavigationItemMode.mobile,
@@ -45,6 +46,7 @@ void main() {
         expect(labelsFor(mode, capturing: capturing), [
           PageLabel.dashboard,
           PageLabel.profiles,
+          if (system.isMacOS || system.isWindows) PageLabel.fingerprint,
           PageLabel.tools,
         ]);
       }

@@ -8742,4 +8742,307 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mintyxErrorUnknown => 'Deployment failed.';
+
+  @override
+  String get fingerprint => 'My fingerprint';
+
+  @override
+  String fingerprintRisk(Object count) {
+    return '$count give you away';
+  }
+
+  @override
+  String fingerprintNotice(Object count) {
+    return '$count to look into';
+  }
+
+  @override
+  String get fingerprintGood => 'Everything matches';
+
+  @override
+  String get fingerprintOffline => 'Connect or pick a persona';
+
+  @override
+  String get fingerprintMatch => 'Match everything';
+
+  @override
+  String fingerprintMatchMessage(Object changes) {
+    return 'This changes the settings of the whole computer:\n\n$changes\n\nLog out and back in for every app to use the new language.';
+  }
+
+  @override
+  String get fingerprintGroupExit => 'Exit';
+
+  @override
+  String get fingerprintGroupExposure => 'Leaks';
+
+  @override
+  String get fingerprintGroupSystem => 'This computer';
+
+  @override
+  String get fingerprintGroupBrowser => 'Browser';
+
+  @override
+  String get fingerprintRunCheck => 'Check';
+
+  @override
+  String get fingerprintCheckAgain => 'Check again';
+
+  @override
+  String get fingerprintChecking => 'Checking…';
+
+  @override
+  String get fingerprintExposureIntro =>
+      'Sees whether an app that ignores the system proxy shows your own address. It asks ipify.org and ip-api.com, partly without the proxy.';
+
+  @override
+  String get fingerprintBrowserIntro =>
+      'Opens a page from this computer in your default browser and reads what every site can. The result stays here. It asks ipify.org, ip-api.com and the call servers of Google and Cloudflare which address you show.';
+
+  @override
+  String get fingerprintBrowserReopen => 'Open again';
+
+  @override
+  String get fingerprintBrowserNoAnswer => 'The browser sent nothing back.';
+
+  @override
+  String get fingerprintAddress => 'Address';
+
+  @override
+  String get fingerprintCountry => 'Country or region';
+
+  @override
+  String get fingerprintOperator => 'Operator';
+
+  @override
+  String get fingerprintIpType => 'Address type';
+
+  @override
+  String get fingerprintReputation => 'Reputation';
+
+  @override
+  String get fingerprintReputationClean => 'Good reputation';
+
+  @override
+  String get fingerprintReputationProxy => 'Listed as a proxy or VPN';
+
+  @override
+  String get fingerprintReputationAbuse => 'Listed for abuse';
+
+  @override
+  String get fingerprintDirectV4 => 'Direct apps';
+
+  @override
+  String get fingerprintDirectV6 => 'IPv6';
+
+  @override
+  String get fingerprintResolver => 'DNS server';
+
+  @override
+  String get fingerprintTimeZone => 'Time zone';
+
+  @override
+  String get fingerprintRegion => 'Regional format';
+
+  @override
+  String get fingerprintDefaultBrowser => 'Default browser';
+
+  @override
+  String get fingerprintSystemVersion => 'System';
+
+  @override
+  String get fingerprintWebRtc => 'WebRTC';
+
+  @override
+  String get fingerprintUserAgent => 'Browser';
+
+  @override
+  String get fingerprintAutomation => 'Automation';
+
+  @override
+  String get fingerprintGpu => 'Graphics';
+
+  @override
+  String get fingerprintScreen => 'Screen';
+
+  @override
+  String get fingerprintHardware => 'Cores and memory';
+
+  @override
+  String get fingerprintCanvas => 'Canvas';
+
+  @override
+  String get fingerprintAudio => 'Audio';
+
+  @override
+  String get fingerprintFonts => 'Fonts';
+
+  @override
+  String get fingerprintUnknown => 'Unknown';
+
+  @override
+  String get fingerprintNotExposed => 'Not exposed';
+
+  @override
+  String get fingerprintNotFound => 'Not detected';
+
+  @override
+  String get fingerprintFound => 'Detected';
+
+  @override
+  String fingerprintTimeZoneTip(Object zone) {
+    return '$zone time is what fits.';
+  }
+
+  @override
+  String fingerprintLanguageTip(Object language) {
+    return '$language is what fits.';
+  }
+
+  @override
+  String get fingerprintRegionTip => 'Set to another country.';
+
+  @override
+  String get fingerprintHostingTip =>
+      'Sites can tell this address belongs to a data center.';
+
+  @override
+  String get fingerprintReputationTip =>
+      'Some sites ask for more proof from such an address.';
+
+  @override
+  String get fingerprintDirectTip =>
+      'An app that ignores the system proxy shows this address. Turn protection on to route it as well.';
+
+  @override
+  String get fingerprintResolverTip =>
+      'Names are looked up in another country than your exit.';
+
+  @override
+  String get fingerprintBrowserAddressTip =>
+      'The browser comes out somewhere else than your exit.';
+
+  @override
+  String get fingerprintWebRtcTip =>
+      'Any site can read this address, even with the proxy on.';
+
+  @override
+  String get fingerprintUserAgentTip =>
+      'Names another system than this computer runs.';
+
+  @override
+  String get fingerprintAutomationTip =>
+      'Sites see a browser that a program is driving.';
+
+  @override
+  String get fingerprintGpuTip => 'Looks like a virtual machine.';
+
+  @override
+  String get fingerprintSuggested => 'Fits';
+
+  @override
+  String get fingerprintCurrent => 'In use';
+
+  @override
+  String get fingerprintOthers => 'Others';
+
+  @override
+  String get fingerprintTimeZoneAdminPrompt =>
+      'Myntra needs an administrator password to change the time zone.';
+
+  @override
+  String get fingerprintTimeZoneAutomatic =>
+      'Changed, but Windows sets the time zone by location and may change it back.';
+
+  @override
+  String fingerprintLanguageMessage(Object language) {
+    return 'This sets the language and regional format of the whole computer to $language. Log out and back in for every app to use it.';
+  }
+
+  @override
+  String get fingerprintChanged => 'Changed';
+
+  @override
+  String get fingerprintUnchanged => 'Nothing was changed';
+
+  @override
+  String get fingerprintChangeFailed => 'The system did not accept the change';
+
+  @override
+  String get fingerprintBrowserHandedOver =>
+      'Pick it in the Windows settings that just opened';
+
+  @override
+  String get fingerprintPageTitle => 'Myntra browser check';
+
+  @override
+  String get fingerprintPageRunning => 'This takes a few seconds…';
+
+  @override
+  String get fingerprintPageDone =>
+      'Done. You can close this page and go back to Myntra.';
+
+  @override
+  String get fingerprintPageFailed =>
+      'The result did not reach Myntra. Start the check again there.';
+
+  @override
+  String get fingerprintMatched => 'Matched';
+
+  @override
+  String get fingerprintExitTip =>
+      'The exit is not where this persona lives. Switch to another node.';
+
+  @override
+  String get fingerprintPickNode => 'Switch node';
+
+  @override
+  String get fingerprintPersonas => 'Pick a persona';
+
+  @override
+  String get fingerprintPersonaFollow => 'Follow the exit';
+
+  @override
+  String get fingerprintPersonaUsEast => 'East Coast Uncle Sam';
+
+  @override
+  String get fingerprintPersonaUsWest => 'Silicon Valley guy';
+
+  @override
+  String get fingerprintPersonaUsDesigner => 'LA designer';
+
+  @override
+  String get fingerprintPersonaTokyo => 'Tokyo sakura girl';
+
+  @override
+  String get fingerprintPersonaSeoul => 'Seoul college girl';
+
+  @override
+  String get fingerprintPersonaSingapore => 'Singapore banker';
+
+  @override
+  String get fingerprintPersonaBeijing => 'Old Beijing mic hauler';
+
+  @override
+  String get fingerprintSalesCountry => 'Sold in';
+
+  @override
+  String get fingerprintChineseModel => 'China model';
+
+  @override
+  String get fingerprintChineseModelTip =>
+      'Made to be sold in mainland China. No site can read this, but every program installed here can.';
+
+  @override
+  String get fingerprintChineseBrowserTip => 'This is a Chinese browser.';
+
+  @override
+  String get fingerprintChinaTip => 'This points to China.';
+
+  @override
+  String get fingerprintOutdatedTip => 'This version is too old. Update it.';
+
+  @override
+  String get fingerprintAlteredTip =>
+      'Not what a normal computer shows. An extension or a privacy setting may have changed it.';
 }

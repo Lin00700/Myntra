@@ -92,6 +92,11 @@ _AppSettingProps _$AppSettingPropsFromJson(
         ),
       ) ??
       const {},
+  fingerprintPersona: $enumDecodeNullable(
+    _$FingerprintPersonaEnumMap,
+    json['fingerprintPersona'],
+    unknownValue: JsonKey.nullForUndefinedEnumValue,
+  ),
 );
 
 Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
@@ -131,6 +136,8 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'serviceOrder': instance.serviceOrder,
       'disabledServices': instance.disabledServices,
       'tableColumnWidths': instance.tableColumnWidths,
+      'fingerprintPersona':
+          _$FingerprintPersonaEnumMap[instance.fingerprintPersona],
     };
 
 const _$TabAnimationEnumMap = {
@@ -152,6 +159,16 @@ const _$EditorFontSizeEnumMap = {
   EditorFontSize.standard: 'standard',
   EditorFontSize.large: 'large',
   EditorFontSize.extraLarge: 'extraLarge',
+};
+
+const _$FingerprintPersonaEnumMap = {
+  FingerprintPersona.usEast: 'usEast',
+  FingerprintPersona.usWest: 'usWest',
+  FingerprintPersona.usDesigner: 'usDesigner',
+  FingerprintPersona.tokyo: 'tokyo',
+  FingerprintPersona.seoul: 'seoul',
+  FingerprintPersona.singapore: 'singapore',
+  FingerprintPersona.beijing: 'beijing',
 };
 
 const _$DashboardWidgetEnumMap = {

@@ -89,6 +89,7 @@ flutter:
     - assets/images/
     - assets/images/services/
     - assets/images/apps/
+    - assets/images/personas/
     - assets/wallpapers/
     - core/Clash.Meta/component/ca/ca-certificates.crt
     - path: assets/images/tray/unix/
