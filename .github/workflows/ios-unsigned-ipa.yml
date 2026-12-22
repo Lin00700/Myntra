@@ -1,0 +1,81 @@
+name: Build iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: 'Bundle ID (without spaces)'
+        required: false
+        default: 'com.lin.myntra'
+
+jobs:
+  build-ios:
+    name: Build Unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.1'
+          cache-dependency-path: core/go.sum
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: plugins/rust_api/rust
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Configure Signing.local.xcconfig
+        env:
+          BUNDLE_ID: ${{ github.event.inputs.bundle_id || 'com.lin.myntra' }}
+        run: |
+          cat > ios/Signing.local.xcconfig <<EOF
+          MYNTRA_BUNDLE_ID = ${BUNDLE_ID}
+          DEVELOPMENT_TEAM =
+          EOF
+          cat ios/Signing.local.xcconfig
+
+      - name: Build iOS Release (no codesign)
+        run: flutter build ios --release --no-codesign
+
+      - name: Package Unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="build/ios/iphoneos/Runner.app"
+          test -d "$APP"
+          echo "=== PlugIns ==="
+          ls -la "$APP/PlugIns" || true
+          test -d "$APP/PlugIns/PacketTunnel.appex"
+          rm -rf build/ipa Payload Myntra-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/Runner.app
+          zip -r -y Myntra-unsigned.ipa Payload
+          ls -lh Myntra-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Myntra-unsigned-ipa
+          path: Myntra-unsigned.ipa
+          retention-days: 14
