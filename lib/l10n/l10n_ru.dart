@@ -9040,4 +9040,7 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       'В списке языков есть китайский, и кнопка «Подстроить» его не убирает. Удалите его в настройках системы.';
+
+  @override
+  String get youAreHere => 'Вы здесь';
 }

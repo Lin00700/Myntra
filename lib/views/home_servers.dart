@@ -4,14 +4,14 @@ import 'dart:math' as math;
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/node_countries.dart';
+import 'package:fl_clash/providers/node_exits.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/server_places.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/add_server.dart';
+import 'package:fl_clash/views/home_route.dart';
 import 'package:fl_clash/views/home_tips.dart';
-import 'package:fl_clash/views/node_region.dart';
 import 'package:fl_clash/views/server_quota.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -38,13 +38,14 @@ class _ServerFlagsState extends ConsumerState<ServerFlags> {
   static const _inset = 14.0;
   static const _rowGap = 10.0;
 
-  late final NodeCountries _countries;
+  late final NodeExits _exits;
 
   @override
   void initState() {
     super.initState();
-    _countries = ref.read(nodeCountriesProvider.notifier);
+    _exits = ref.read(nodeExitsProvider.notifier);
     ref.listenManual(isStartProvider, (_, _) => _lookUp());
+    ref.listenManual(selectedPlaceProvider, (_, _) => _lookUp());
     ref.listenManual(
       serverPlacesProvider,
       (_, _) => _lookUp(),
@@ -54,16 +55,26 @@ class _ServerFlagsState extends ConsumerState<ServerFlags> {
 
   @override
   void dispose() {
-    _countries.lookUp(const []);
+    _exits.lookUp(const []);
     super.dispose();
   }
 
+  /// First the host in use, since only a node that leaves straight from it
+  /// tells where it is, then the places without a flag.
   void _lookUp() {
-    final known = ref.read(nodeCountriesProvider);
-    _countries.lookUp([
-      if (ref.read(isStartProvider))
-        for (final place in ref.read(serverPlacesProvider))
-          if (_countryOf(place, known) == null) place.nodes.first.name,
+    final exits = ref.read(nodeExitsProvider);
+    final places = ref.read(serverPlacesProvider);
+    final host = ref.read(selectedPlaceProvider)?.place.host;
+    _exits.lookUp([
+      if (ref.read(isStartProvider)) ...[
+        for (final place in places)
+          if (place.host == host &&
+              !place.nodes.any((node) => exits.containsKey(node.name)))
+            place.nodes.first.name,
+        for (final place in places)
+          if (place.host != host && placeCountry(place, exits) == null)
+            place.nodes.first.name,
+      ],
     ]);
   }
 
@@ -167,16 +178,6 @@ class _ServerFlagsState extends ConsumerState<ServerFlags> {
   }
 }
 
-String? _countryOf(ServerPlace place, Map<String, String> seen) {
-  for (final node in place.nodes) {
-    if (countryInName(node.name) case final country?) return country;
-  }
-  for (final node in place.nodes) {
-    if (seen[node.name] case final country?) return country;
-  }
-  return null;
-}
-
 /// A tap moves to the place and, where it has several protocols, offers them.
 class ServerFlag extends ConsumerWidget {
   const ServerFlag({super.key, required this.place});
@@ -195,7 +196,7 @@ class ServerFlag extends ConsumerWidget {
       ),
     );
     final country = ref.watch(
-      nodeCountriesProvider.select((seen) => _countryOf(place, seen)),
+      nodeExitsProvider.select((exits) => placeCountry(place, exits)),
     );
     final selected = node != null;
     final ring = !selected
@@ -230,16 +231,16 @@ class ServerFlag extends ConsumerWidget {
                     side: BorderSide(color: ring, width: _ringWidth),
                     look: PressLook.tint,
                     selected: selected,
-                    onPressed: () => _press(context, ref, selected: selected),
+                    onPressed: () => pressPlace(context, ref, place),
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
-                        _FlagDisc(country: country),
+                        FlagDisc(country: country, size: _flagSize),
                         if (node != null && place.nodes.length > 1)
                           PositionedDirectional(
                             end: 0,
                             bottom: 0,
-                            child: _CornerMark(
+                            child: CornerMark(
                               glyph: ProtocolGlyphs.of(node.type),
                               color: ring,
                             ),
@@ -248,7 +249,7 @@ class ServerFlag extends ConsumerWidget {
                           PositionedDirectional(
                             end: 0,
                             top: 0,
-                            child: _CornerMark(
+                            child: CornerMark(
                               glyph: AppGlyphs.warning,
                               color: colors.danger,
                             ),
@@ -277,55 +278,6 @@ class ServerFlag extends ConsumerWidget {
                   .copyWith(color: selected ? colors.ink : colors.inkMuted),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  void _press(BuildContext context, WidgetRef ref, {required bool selected}) {
-    HomeTipScope.maybeOf(context)?.targetTapped(HomeTip.servers);
-    if (!selected) {
-      _pick(ref, place.nodeLike(ref.read(selectedPlaceProvider)?.node));
-    }
-    if (place.nodes.length > 1) _openProtocols(context, ref);
-  }
-
-  void _pick(WidgetRef ref, Proxy node) => ref
-      .read(proxiesActionProvider.notifier)
-      .changeProxyDebounce(ref.read(serverGroupProvider), node.name);
-
-  void _openProtocols(BuildContext context, WidgetRef ref) {
-    final navigator = Navigator.of(context);
-    final navigatorBox = navigator.context.findRenderObject();
-    final box = context.findRenderObject();
-    if (navigatorBox is! RenderBox || box is! RenderBox) return;
-    final flag = MatrixUtils.transformRect(
-      box.getTransformTo(navigatorBox),
-      Offset.zero & box.size,
-    );
-    unawaited(
-      navigator.push(
-        AnchoredPopupRoute<void>(
-          barrierLabel: UiLocalizations.of(context).close,
-          placement: PopupPlacement.belowPoint,
-          anchorOf: () => flag.bottomLeft & Size.zero,
-          avoid: flag,
-          builder: (_) => Consumer(
-            builder: (context, ref, _) {
-              final selected = ref.watch(selectedPlaceProvider)?.node.name;
-              return PopupMenu(
-                items: [
-                  for (final node in place.nodes)
-                    PopupMenuItem(
-                      glyph: ProtocolGlyphs.of(node.type),
-                      label: place.protocolLabel(node),
-                      checked: node.name == selected,
-                      onPressed: () => _pick(ref, node),
-                    ),
-                ],
-              );
-            },
-          ),
         ),
       ),
     );
@@ -361,10 +313,78 @@ class ServerFlag extends ConsumerWidget {
   }
 }
 
-class _FlagDisc extends StatelessWidget {
-  const _FlagDisc({required this.country});
+void _pick(WidgetRef ref, Proxy node) => ref
+    .read(proxiesActionProvider.notifier)
+    .changeProxyDebounce(ref.read(serverGroupProvider), node.name);
+
+/// Moves to [place] unless it is in use, and offers its protocols beside what
+/// was pressed where it has several.
+void pressPlace(BuildContext context, WidgetRef ref, ServerPlace place) {
+  HomeTipScope.maybeOf(context)?.targetTapped(HomeTip.servers);
+  final selected = ref.read(selectedPlaceProvider);
+  if (selected?.place != place) _pick(ref, place.nodeLike(selected?.node));
+  if (place.nodes.length < 2) return;
+  _openMenu(context, (ref) {
+    final selected = ref.watch(selectedPlaceProvider)?.node.name;
+    return [
+      for (final node in place.nodes)
+        PopupMenuItem(
+          glyph: ProtocolGlyphs.of(node.type),
+          label: place.protocolLabel(node),
+          checked: node.name == selected,
+          onPressed: () => _pick(ref, node),
+        ),
+    ];
+  });
+}
+
+/// Offers [places] beside what was pressed.
+void openPlaces(BuildContext context, List<ServerPlace> places) {
+  HomeTipScope.maybeOf(context)?.targetTapped(HomeTip.servers);
+  _openMenu(context, (ref) {
+    final selected = ref.watch(selectedPlaceProvider);
+    return [
+      for (final place in places)
+        PopupMenuItem(
+          label: place.label,
+          checked: place == selected?.place,
+          onPressed: () => _pick(ref, place.nodeLike(selected?.node)),
+        ),
+    ];
+  });
+}
+
+void _openMenu(
+  BuildContext context,
+  List<PopupMenuItem> Function(WidgetRef ref) itemsOf,
+) {
+  final navigator = Navigator.of(context);
+  final navigatorBox = navigator.context.findRenderObject();
+  final box = context.findRenderObject();
+  if (navigatorBox is! RenderBox || box is! RenderBox) return;
+  final pressed = MatrixUtils.transformRect(
+    box.getTransformTo(navigatorBox),
+    Offset.zero & box.size,
+  );
+  unawaited(
+    navigator.push(
+      AnchoredPopupRoute<void>(
+        barrierLabel: UiLocalizations.of(context).close,
+        placement: PopupPlacement.belowPoint,
+        anchorOf: () => pressed.bottomLeft & Size.zero,
+        avoid: pressed,
+        builder: (_) =>
+            Consumer(builder: (_, ref, _) => PopupMenu(items: itemsOf(ref))),
+      ),
+    ),
+  );
+}
+
+class FlagDisc extends StatelessWidget {
+  const FlagDisc({super.key, required this.country, required this.size});
 
   final String? country;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -383,23 +403,23 @@ class _FlagDisc extends StatelessWidget {
         ],
       ),
       child: SizedBox.square(
-        dimension: _flagSize,
+        dimension: size,
         child: country == null
             ? Center(
                 child: GlyphIcon(
                   AppGlyphs.proxies,
-                  size: 28,
+                  size: size * 0.47,
                   color: colors.inkMuted,
                 ),
               )
-            : RoundFlag(country: country, size: _flagSize),
+            : RoundFlag(country: country, size: size),
       ),
     );
   }
 }
 
-class _CornerMark extends StatelessWidget {
-  const _CornerMark({required this.glyph, required this.color});
+class CornerMark extends StatelessWidget {
+  const CornerMark({super.key, required this.glyph, required this.color});
 
   final Glyph glyph;
   final Color color;

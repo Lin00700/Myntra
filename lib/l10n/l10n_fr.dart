@@ -9150,4 +9150,7 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       'Le chinois figure dans la liste des langues et « Tout aligner » l’y laisse. Retirez-le dans les réglages du système.';
+
+  @override
+  String get youAreHere => 'Vous êtes ici';
 }

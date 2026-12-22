@@ -11,7 +11,8 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
 import 'package:fl_clash/providers/server_places.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/views/home_hero.dart';
+import 'package:fl_clash/views/home_dock.dart';
+import 'package:fl_clash/views/home_map.dart';
 import 'package:fl_clash/views/home_protection.dart';
 import 'package:fl_clash/views/home_servers.dart';
 import 'package:fl_clash/views/home_tips.dart';
@@ -20,13 +21,16 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// One big button over the sky, the ways it can route under it, and a flag for
-/// every server.
+/// The way the traffic takes over a map of the world, the card that runs it,
+/// and a flag for every server.
 class HomeView extends ConsumerStatefulWidget {
   const HomeView({super.key});
 
-  static const maxWidth = 690.0;
+  static const maxWidth = 760.0;
   static const _gap = 18.0;
+
+  /// Narrower than this the card stacks what it holds.
+  static const _wide = 620.0;
   static const _skyDuration = Duration(milliseconds: 600);
 
   @override
@@ -35,6 +39,9 @@ class HomeView extends ConsumerStatefulWidget {
 
 class _HomeViewState extends ConsumerState<HomeView>
     with WidgetsBindingObserver, ActivePollingMixin<HomeView> {
+  /// How far the card reaches up over the map.
+  static const _overlap = 22.0;
+
   final _tips = HomeTipController();
   final _status = ValueNotifier<GuardStatus?>(null);
   late final OutboundIpProbe _probe;
@@ -106,10 +113,19 @@ class _HomeViewState extends ConsumerState<HomeView>
   }
 
   Widget _body() {
-    return WidthBuilder(
-      builder: (context, width) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
         final side = math.max(20.0, (width - HomeView.maxWidth) / 2);
         final column = width - side * 2;
+        final compact = column < HomeView._wide;
+        // Leaves the card whole and the first flags in sight.
+        final map = Size(
+          width,
+          compact
+              ? (constraints.maxHeight - 330).clamp(220.0, 460.0)
+              : (constraints.maxHeight - 246).clamp(230.0, 640.0),
+        );
         return NotificationListener<ScrollUpdateNotification>(
           onNotification: (_) {
             _tips.targetsMoved();
@@ -117,35 +133,51 @@ class _HomeViewState extends ConsumerState<HomeView>
           },
           child: CustomScrollView(
             slivers: [
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  side,
-                  context.contentTopPadding,
-                  side,
-                  HomeView._gap,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    spacing: HomeView._gap,
-                    children: [
-                      HomeTipTarget(
+              SliverToBoxAdapter(
+                child: Stack(
+                  children: [
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: map.height,
+                      child: HomeMap(
+                        status: _status,
+                        size: map,
+                        inset: EdgeInsets.only(
+                          top: context.contentTopPadding,
+                          bottom: _overlap,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        side,
+                        map.height - _overlap,
+                        side,
+                        HomeView._gap,
+                      ),
+                      child: HomeTipTarget(
                         tip: HomeTip.purpose,
-                        child: HomeHero(status: _status, width: column),
-                      ),
-                      const Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        alignment: WrapAlignment.center,
-                        children: [
-                          HomeTipTarget(
-                            tip: HomeTip.routing,
-                            child: RoutingSwitch(),
+                        child: HomeDock(
+                          status: _status,
+                          compact: compact,
+                          controls: const Wrap(
+                            spacing: 12,
+                            runSpacing: 12,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              HomeTipTarget(
+                                tip: HomeTip.routing,
+                                child: RoutingSwitch(),
+                              ),
+                              StrictModeSwitch(),
+                            ],
                           ),
-                          StrictModeSwitch(),
-                        ],
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
               SliverPadding(

@@ -8647,4 +8647,7 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       '언어 목록에 중국어가 있으며 ‘한 번에 맞추기’로도 지워지지 않습니다. 시스템 설정에서 삭제하세요.';
+
+  @override
+  String get youAreHere => '현재 위치';
 }

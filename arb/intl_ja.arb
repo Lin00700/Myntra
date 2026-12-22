@@ -2530,5 +2530,6 @@
   "fingerprintOutdatedTip": "バージョンが古すぎます。更新してください。",
   "fingerprintAlteredTip": "通常のコンピューターとは違います。拡張機能やプライバシー設定で変えられた可能性があります。",
   "fingerprintBrowserLanguageTip": "「ワンタップで合わせる」で変わるのはシステムだけです。ブラウザに反映されないときは、ブラウザの設定で変えてください。",
-  "fingerprintChineseLanguageTip": "言語リストに中国語があり、「ワンタップで合わせる」でも残ります。システム設定で削除してください。"
+  "fingerprintChineseLanguageTip": "言語リストに中国語があり、「ワンタップで合わせる」でも残ります。システム設定で削除してください。",
+  "youAreHere": "現在地"
 }

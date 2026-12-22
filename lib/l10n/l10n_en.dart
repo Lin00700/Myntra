@@ -9047,4 +9047,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       'Chinese is in the language list, and “Match everything” leaves it there. Remove it in the system settings.';
+
+  @override
+  String get youAreHere => 'You are here';
 }

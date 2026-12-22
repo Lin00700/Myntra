@@ -9142,4 +9142,7 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       'El chino está en la lista de idiomas y «Igualar todo» no lo quita. Elimínalo en los ajustes del sistema.';
+
+  @override
+  String get youAreHere => 'Estás aquí';
 }

@@ -4977,7 +4977,7 @@ as String,
 /// @nodoc
 mixin _$IpInfo {
 
- String get ip; String get countryCode;
+ String get ip; String get countryCode; double? get latitude; double? get longitude;
 /// Create a copy of IpInfo
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -4989,20 +4989,20 @@ $IpInfoCopyWith<IpInfo> get copyWith => _$IpInfoCopyWithImpl<IpInfo>(this as IpI
 @override
 bool operator ==(Object other) {
   final _this = this as IpInfo;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is IpInfo&&(identical(other.ip, _this.ip) || other.ip == _this.ip)&&(identical(other.countryCode, _this.countryCode) || other.countryCode == _this.countryCode));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is IpInfo&&(identical(other.ip, _this.ip) || other.ip == _this.ip)&&(identical(other.countryCode, _this.countryCode) || other.countryCode == _this.countryCode)&&(identical(other.latitude, _this.latitude) || other.latitude == _this.latitude)&&(identical(other.longitude, _this.longitude) || other.longitude == _this.longitude));
 }
 
 
 @override
 int get hashCode {
   final _this = this as IpInfo;
-  return Object.hash(runtimeType,_this.ip,_this.countryCode);
+  return Object.hash(runtimeType,_this.ip,_this.countryCode,_this.latitude,_this.longitude);
 }
 
 @override
 String toString() {
   final _this = this as IpInfo;
-  return 'IpInfo(ip: ${_this.ip}, countryCode: ${_this.countryCode})';
+  return 'IpInfo(ip: ${_this.ip}, countryCode: ${_this.countryCode}, latitude: ${_this.latitude}, longitude: ${_this.longitude})';
 }
 
 
@@ -5013,7 +5013,7 @@ abstract mixin class $IpInfoCopyWith<$Res>  {
   factory $IpInfoCopyWith(IpInfo value, $Res Function(IpInfo) _then) = _$IpInfoCopyWithImpl;
 @useResult
 $Res call({
- String ip, String countryCode
+ String ip, String countryCode, double? latitude, double? longitude
 });
 
 
@@ -5030,11 +5030,13 @@ class _$IpInfoCopyWithImpl<$Res>
 
 /// Create a copy of IpInfo
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? ip = null,Object? countryCode = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? ip = null,Object? countryCode = null,Object? latitude = freezed,Object? longitude = freezed,}) {
   return _then(IpInfo(
 ip: null == ip ? _self.ip : ip // ignore: cast_nullable_to_non_nullable
 as String,countryCode: null == countryCode ? _self.countryCode : countryCode // ignore: cast_nullable_to_non_nullable
-as String,
+as String,latitude: freezed == latitude ? _self.latitude : latitude // ignore: cast_nullable_to_non_nullable
+as double?,longitude: freezed == longitude ? _self.longitude : longitude // ignore: cast_nullable_to_non_nullable
+as double?,
   ));
 }
 
@@ -5119,10 +5121,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String ip,  String countryCode)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String ip,  String countryCode,  double? latitude,  double? longitude)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _IpInfo() when $default != null:
-return $default(_that.ip,_that.countryCode);case _:
+return $default(_that.ip,_that.countryCode,_that.latitude,_that.longitude);case _:
   return orElse();
 
 }
@@ -5140,10 +5142,10 @@ return $default(_that.ip,_that.countryCode);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String ip,  String countryCode)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String ip,  String countryCode,  double? latitude,  double? longitude)  $default,) {final _that = this;
 switch (_that) {
 case _IpInfo():
-return $default(_that.ip,_that.countryCode);case _:
+return $default(_that.ip,_that.countryCode,_that.latitude,_that.longitude);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -5160,10 +5162,10 @@ return $default(_that.ip,_that.countryCode);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String ip,  String countryCode)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String ip,  String countryCode,  double? latitude,  double? longitude)?  $default,) {final _that = this;
 switch (_that) {
 case _IpInfo() when $default != null:
-return $default(_that.ip,_that.countryCode);case _:
+return $default(_that.ip,_that.countryCode,_that.latitude,_that.longitude);case _:
   return null;
 
 }
@@ -5174,12 +5176,14 @@ return $default(_that.ip,_that.countryCode);case _:
 /// @nodoc
 
 
-class _IpInfo implements IpInfo {
-  const _IpInfo({required this.ip, required this.countryCode});
+class _IpInfo extends IpInfo {
+  const _IpInfo({required this.ip, required this.countryCode, this.latitude, this.longitude}): super._();
   
 
 @override final  String ip;
 @override final  String countryCode;
+@override final  double? latitude;
+@override final  double? longitude;
 
 /// Create a copy of IpInfo
 /// with the given fields replaced by the non-null parameter values.
@@ -5191,18 +5195,18 @@ _$IpInfoCopyWith<_IpInfo> get copyWith => __$IpInfoCopyWithImpl<_IpInfo>(this, _
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _IpInfo&&(identical(other.ip, ip) || other.ip == ip)&&(identical(other.countryCode, countryCode) || other.countryCode == countryCode));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _IpInfo&&(identical(other.ip, ip) || other.ip == ip)&&(identical(other.countryCode, countryCode) || other.countryCode == countryCode)&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,ip,countryCode);
+    return Object.hash(runtimeType,ip,countryCode,latitude,longitude);
 }
 
 @override
 String toString() {
-    return 'IpInfo(ip: $ip, countryCode: $countryCode)';
+    return 'IpInfo(ip: $ip, countryCode: $countryCode, latitude: $latitude, longitude: $longitude)';
 }
 
 
@@ -5213,7 +5217,7 @@ abstract mixin class _$IpInfoCopyWith<$Res> implements $IpInfoCopyWith<$Res> {
   factory _$IpInfoCopyWith(_IpInfo value, $Res Function(_IpInfo) _then) = __$IpInfoCopyWithImpl;
 @override @useResult
 $Res call({
- String ip, String countryCode
+ String ip, String countryCode, double? latitude, double? longitude
 });
 
 
@@ -5230,11 +5234,296 @@ class __$IpInfoCopyWithImpl<$Res>
 
 /// Create a copy of IpInfo
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? ip = null,Object? countryCode = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? ip = null,Object? countryCode = null,Object? latitude = freezed,Object? longitude = freezed,}) {
   return _then(_IpInfo(
 ip: null == ip ? _self.ip : ip // ignore: cast_nullable_to_non_nullable
 as String,countryCode: null == countryCode ? _self.countryCode : countryCode // ignore: cast_nullable_to_non_nullable
-as String,
+as String,latitude: freezed == latitude ? _self.latitude : latitude // ignore: cast_nullable_to_non_nullable
+as double?,longitude: freezed == longitude ? _self.longitude : longitude // ignore: cast_nullable_to_non_nullable
+as double?,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$NodeExit {
+
+ String get country; double? get latitude; double? get longitude;/// Whether it left from another address than its server's, so the server
+/// handed the traffic on.
+ bool get relayed;
+/// Create a copy of NodeExit
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$NodeExitCopyWith<NodeExit> get copyWith => _$NodeExitCopyWithImpl<NodeExit>(this as NodeExit, _$identity);
+
+  /// Serializes this NodeExit to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as NodeExit;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is NodeExit&&(identical(other.country, _this.country) || other.country == _this.country)&&(identical(other.latitude, _this.latitude) || other.latitude == _this.latitude)&&(identical(other.longitude, _this.longitude) || other.longitude == _this.longitude)&&(identical(other.relayed, _this.relayed) || other.relayed == _this.relayed));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as NodeExit;
+  return Object.hash(runtimeType,_this.country,_this.latitude,_this.longitude,_this.relayed);
+}
+
+@override
+String toString() {
+  final _this = this as NodeExit;
+  return 'NodeExit(country: ${_this.country}, latitude: ${_this.latitude}, longitude: ${_this.longitude}, relayed: ${_this.relayed})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $NodeExitCopyWith<$Res>  {
+  factory $NodeExitCopyWith(NodeExit value, $Res Function(NodeExit) _then) = _$NodeExitCopyWithImpl;
+@useResult
+$Res call({
+ String country, double? latitude, double? longitude, bool relayed
+});
+
+
+
+
+}
+/// @nodoc
+class _$NodeExitCopyWithImpl<$Res>
+    implements $NodeExitCopyWith<$Res> {
+  _$NodeExitCopyWithImpl(this._self, this._then);
+
+  final NodeExit _self;
+  final $Res Function(NodeExit) _then;
+
+/// Create a copy of NodeExit
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? country = null,Object? latitude = freezed,Object? longitude = freezed,Object? relayed = null,}) {
+  return _then(NodeExit(
+country: null == country ? _self.country : country // ignore: cast_nullable_to_non_nullable
+as String,latitude: freezed == latitude ? _self.latitude : latitude // ignore: cast_nullable_to_non_nullable
+as double?,longitude: freezed == longitude ? _self.longitude : longitude // ignore: cast_nullable_to_non_nullable
+as double?,relayed: null == relayed ? _self.relayed : relayed // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [NodeExit].
+extension NodeExitPatterns on NodeExit {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _NodeExit value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _NodeExit() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _NodeExit value)  $default,){
+final _that = this;
+switch (_that) {
+case _NodeExit():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _NodeExit value)?  $default,){
+final _that = this;
+switch (_that) {
+case _NodeExit() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String country,  double? latitude,  double? longitude,  bool relayed)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _NodeExit() when $default != null:
+return $default(_that.country,_that.latitude,_that.longitude,_that.relayed);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String country,  double? latitude,  double? longitude,  bool relayed)  $default,) {final _that = this;
+switch (_that) {
+case _NodeExit():
+return $default(_that.country,_that.latitude,_that.longitude,_that.relayed);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String country,  double? latitude,  double? longitude,  bool relayed)?  $default,) {final _that = this;
+switch (_that) {
+case _NodeExit() when $default != null:
+return $default(_that.country,_that.latitude,_that.longitude,_that.relayed);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _NodeExit implements NodeExit {
+  const _NodeExit({required this.country, this.latitude, this.longitude, this.relayed = false});
+  factory _NodeExit.fromJson(Map<String, dynamic> json) => _$NodeExitFromJson(json);
+
+@override final  String country;
+@override final  double? latitude;
+@override final  double? longitude;
+/// Whether it left from another address than its server's, so the server
+/// handed the traffic on.
+@override@JsonKey() final  bool relayed;
+
+/// Create a copy of NodeExit
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$NodeExitCopyWith<_NodeExit> get copyWith => __$NodeExitCopyWithImpl<_NodeExit>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$NodeExitToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _NodeExit&&(identical(other.country, country) || other.country == country)&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude)&&(identical(other.relayed, relayed) || other.relayed == relayed));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,country,latitude,longitude,relayed);
+}
+
+@override
+String toString() {
+    return 'NodeExit(country: $country, latitude: $latitude, longitude: $longitude, relayed: $relayed)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$NodeExitCopyWith<$Res> implements $NodeExitCopyWith<$Res> {
+  factory _$NodeExitCopyWith(_NodeExit value, $Res Function(_NodeExit) _then) = __$NodeExitCopyWithImpl;
+@override @useResult
+$Res call({
+ String country, double? latitude, double? longitude, bool relayed
+});
+
+
+
+
+}
+/// @nodoc
+class __$NodeExitCopyWithImpl<$Res>
+    implements _$NodeExitCopyWith<$Res> {
+  __$NodeExitCopyWithImpl(this._self, this._then);
+
+  final _NodeExit _self;
+  final $Res Function(_NodeExit) _then;
+
+/// Create a copy of NodeExit
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? country = null,Object? latitude = freezed,Object? longitude = freezed,Object? relayed = null,}) {
+  return _then(_NodeExit(
+country: null == country ? _self.country : country // ignore: cast_nullable_to_non_nullable
+as String,latitude: freezed == latitude ? _self.latitude : latitude // ignore: cast_nullable_to_non_nullable
+as double?,longitude: freezed == longitude ? _self.longitude : longitude // ignore: cast_nullable_to_non_nullable
+as double?,relayed: null == relayed ? _self.relayed : relayed // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

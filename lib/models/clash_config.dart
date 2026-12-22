@@ -222,6 +222,9 @@ abstract class Proxy with _$Proxy {
     @Default(false) bool reality,
     @Default('') String server,
     @Default('') String warning,
+
+    /// The node or group its connections are dialled through.
+    @Default('') String dialer,
   }) = _Proxy;
 
   factory Proxy.fromJson(Map<String, Object?> json) => _$ProxyFromJson(json);

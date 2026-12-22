@@ -8557,4 +8557,7 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get fingerprintChineseLanguageTip =>
       '言語リストに中国語があり、「ワンタップで合わせる」でも残ります。システム設定で削除してください。';
+
+  @override
+  String get youAreHere => '現在地';
 }

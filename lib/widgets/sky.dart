@@ -8,6 +8,7 @@ class SkyColors {
   const SkyColors._({
     required this.gradient,
     required this.clouds,
+    required this.land,
     required this.stars,
     required this.card,
     required this.cardEdge,
@@ -35,6 +36,7 @@ class SkyColors {
       Color(0xFFF3E9F0),
     ],
     clouds: [Color(0x99FFFFFF), Color(0x80F8FBFE), Color(0x8CFBE3EE)],
+    land: Color(0x8C7E9BC0),
     stars: [],
     card: Color(0xBFF8FBFE),
     cardEdge: Color(0x99FFFFFF),
@@ -59,6 +61,7 @@ class SkyColors {
       Color(0xFF1A1A28),
     ],
     clouds: [Color(0x3326344A), Color(0x2E3A4C66), Color(0x335B3350)],
+    land: Color(0xB33A4C66),
     stars: [Color(0xFF3A4C66), Color(0xFF5B3350)],
     card: Color(0xE618212E),
     cardEdge: Color(0xFF26344A),
@@ -77,6 +80,7 @@ class SkyColors {
 
   final List<Color> gradient;
   final List<Color> clouds;
+  final Color land;
   final List<Color> stars;
   final Color card;
   final Color cardEdge;

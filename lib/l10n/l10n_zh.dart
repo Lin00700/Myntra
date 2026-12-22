@@ -8407,4 +8407,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fingerprintChineseLanguageTip => '语言列表里有中文，一键匹配不会删掉它，要在系统设置里自己删。';
+
+  @override
+  String get youAreHere => '你在这里';
 }

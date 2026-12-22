@@ -15262,6 +15262,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Chinese is in the language list, and “Match everything” leaves it there. Remove it in the system settings.'**
   String get fingerprintChineseLanguageTip;
+
+  /// No description provided for @youAreHere.
+  ///
+  /// In en, this message translates to:
+  /// **'You are here'**
+  String get youAreHere;
 }
 
 class _AppLocalizationsDelegate

@@ -371,6 +371,20 @@ const _$GroupTypeEnumMap = {
   GroupType.Relay: 'relay',
 };
 
+_NodeExit _$NodeExitFromJson(Map<String, dynamic> json) => _NodeExit(
+  country: json['country'] as String,
+  latitude: (json['latitude'] as num?)?.toDouble(),
+  longitude: (json['longitude'] as num?)?.toDouble(),
+  relayed: json['relayed'] as bool? ?? false,
+);
+
+Map<String, dynamic> _$NodeExitToJson(_NodeExit instance) => <String, dynamic>{
+  'country': instance.country,
+  'latitude': instance.latitude,
+  'longitude': instance.longitude,
+  'relayed': instance.relayed,
+};
+
 _HotKeyAction _$HotKeyActionFromJson(Map<String, dynamic> json) =>
     _HotKeyAction(
       action: $enumDecode(_$HotActionEnumMap, json['action']),

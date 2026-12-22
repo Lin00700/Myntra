@@ -8,7 +8,7 @@ import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/node_countries.dart';
+import 'package:fl_clash/providers/node_exits.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/panel.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -16,11 +16,13 @@ import 'package:fl_clash/providers/routed_probe.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/add_server.dart';
 import 'package:fl_clash/views/home.dart';
-import 'package:fl_clash/views/home_hero.dart';
+import 'package:fl_clash/views/home_dock.dart';
+import 'package:fl_clash/views/home_map.dart';
 import 'package:fl_clash/views/home_servers.dart';
 import 'package:fl_clash/views/home_tips.dart';
 import 'package:fl_clash/views/server_quota.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -85,13 +87,13 @@ class _NoIp extends _Ips {
       RoutedProbeState({routedOutbound: ProbeEntry(phase: phase)});
 }
 
-class _Countries extends NodeCountries {
-  _Countries(this._seen);
+class _Exits extends NodeExits {
+  _Exits(this._seen);
 
-  final Map<String, String> _seen;
+  final Map<String, NodeExit> _seen;
 
   @override
-  Map<String, String> build() => _seen;
+  Map<String, NodeExit> build() => _seen;
 
   @override
   void lookUp(List<String> nodes) {}
@@ -149,7 +151,7 @@ Widget _app({
 /// The button that reads as [label], which only its tooltip spells out.
 Finder _button(String label) => find.bySemanticsLabel(label);
 
-/// The badge on the big button, by the state it opens with.
+/// The badge over the route, by the state it opens with.
 Finder _state(String title) => find.byWidgetPredicate(
   (widget) =>
       widget is Semantics &&
@@ -199,7 +201,24 @@ void main() {
 
   setUp(() {
     core = _MockCore();
+    final locate = locateDevice;
+    locateDevice = () => (latitude: 35, longitude: -119);
+    addTearDown(() => locateDevice = locate);
+    // The route flows for as long as it is connected, so nothing settles.
+    TestWidgetsFlutterBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
   });
+
+  tearDown(
+    TestWidgetsFlutterBinding
+        .instance
+        .platformDispatcher
+        .clearAccessibilityFeaturesTestValue,
+  );
 
   void guard(GuardStatus status) {
     when(() => core.getGuardStatus()).thenAnswer((_) async => status);
@@ -230,6 +249,161 @@ void main() {
     expect(find.text(l10n.udpPairHint), findsNothing);
   });
 
+  testWidgets('connected, the card shows the exit address, copied by a press, '
+      'and what the place carries over all its protocols', (tester) async {
+    _useTallView(tester);
+    guard(const GuardStatus(state: GuardState.protected));
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      _app(
+        core: core,
+        groups: [
+          _servers.copyWith(
+            all: const [
+              Proxy(name: 'Tokyo', type: 'Naive', server: 'tyo'),
+              Proxy(name: 'Tokyo hy2', type: 'Hysteria2', server: 'tyo'),
+              Proxy(name: 'Osaka', type: 'Naive', server: 'osa'),
+            ],
+          ),
+        ],
+        extra: [
+          nodeSpeedsProvider.overrideWithBuild(
+            (_, _) => const {
+              'Tokyo': Traffic(up: 1024, down: 1048576),
+              'Tokyo hy2': Traffic(up: 512, down: 1048576),
+              'Osaka': Traffic(down: 4096),
+            },
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('2 MB/s'), findsOneWidget);
+    expect(find.text('1.5 KB/s'), findsOneWidget);
+    await tester.tap(find.text('203.0.113.8'));
+    await tester.pumpAndSettle();
+    expect(copied, '203.0.113.8');
+  });
+
+  testWidgets('disconnected, the card shows neither exit nor speed', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    await tester.pumpWidget(_app(core: core, running: false));
+    await tester.pump();
+
+    expect(find.text('203.0.113.8'), findsNothing);
+    expect(find.textContaining('/s'), findsNothing);
+  });
+
+  group('the map', () {
+    const chained = Group(
+      name: myntraGroup,
+      type: GroupType.Selector,
+      now: 'BWH ATT66',
+      hidden: false,
+      all: [
+        Proxy(name: 'BWH ATT66', type: 'Naive', server: '192.0.2.1'),
+        Proxy(name: 'BWH Direct', type: 'Naive', server: '192.0.2.1'),
+        Proxy(name: 'Tokyo', type: 'Naive', server: '192.0.2.2'),
+        Proxy(name: 'Cabo A', type: 'Naive', server: '192.0.2.3'),
+        Proxy(name: 'Cabo B', type: 'Naive', server: '192.0.2.4'),
+      ],
+    );
+    final exits = nodeExitsProvider.overrideWith(
+      () => _Exits(const {
+        'BWH ATT66': NodeExit(country: 'JP', relayed: true),
+        'BWH Direct': NodeExit(country: 'US'),
+        'Cabo A': NodeExit(country: 'MX'),
+        'Cabo B': NodeExit(country: 'MX'),
+      }),
+    );
+
+    Finder onMap(Finder matching) =>
+        find.descendant(of: find.byType(HomeMap), matching: matching);
+
+    testWidgets('names every hop of a chain and flags the other countries', (
+      tester,
+    ) async {
+      _useTallView(tester);
+      guard(const GuardStatus(state: GuardState.protected));
+      final proxies = _RecordingProxiesAction();
+      await tester.pumpWidget(
+        _app(
+          core: core,
+          groups: const [chained],
+          extra: [exits, proxiesActionProvider.overrideWith(() => proxies)],
+        ),
+      );
+      await tester.pump();
+
+      final here = tester.getCenter(onMap(find.byGlyph(AppGlyphs.devices)));
+      final host = tester.getCenter(onMap(find.text('BWH')));
+      final exit = tester.getCenter(onMap(find.text('ATT66')));
+      expect((host - here).distance, greaterThan(100));
+      expect((exit - host).distance, greaterThan(100));
+      final flags = tester
+          .widgetList<RoundFlag>(onMap(find.byType(RoundFlag)))
+          .map((flag) => flag.country);
+      expect(flags, unorderedEquals(['US', 'JP', 'MX']));
+
+      await tester.tap(_button('Cabo A\nCabo B'));
+      await tester.pumpAndSettle();
+      final items = tester.widget<PopupMenu>(find.byType(PopupMenu)).items;
+      expect(items.map((item) => item.label), ['Cabo A', 'Cabo B']);
+      await tester.tap(find.text('Cabo B').last);
+      await tester.pumpAndSettle();
+      expect(proxies.picks, [(myntraGroup, 'Cabo B')]);
+    });
+
+    testWidgets('flows while connected and holds still otherwise', (
+      tester,
+    ) async {
+      _useTallView(tester);
+      guard(const GuardStatus(state: GuardState.protected));
+      for (final (running, still, flows) in [
+        (true, false, true),
+        (true, true, false),
+        (false, false, false),
+      ]) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(disableAnimations: still);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          _app(core: core, running: running, groups: const [chained]),
+        );
+        for (var frame = 0; frame < 10; frame++) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+        // Passes time without a frame, so what asks for one shows.
+        await tester.binding.delayed(const Duration(milliseconds: 40));
+        expect(
+          tester.binding.hasScheduledFrame,
+          flows,
+          reason: 'running $running, still $still',
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
   testWidgets('an exit address the lookup could not get says so', (
     tester,
   ) async {
@@ -258,7 +432,10 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    await _openDetails(tester);
+    // The spinner beside the address keeps turning.
+    await tester.tap(find.byGlyph(AppGlyphs.info));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     final l10n = currentAppLocalizations;
     expect(find.text(l10n.exitChecking), findsOneWidget);
     expect(find.text(l10n.exitUnavailable), findsNothing);
@@ -279,9 +456,7 @@ void main() {
     expect(find.text(l10n.udpPairHint), findsOneWidget);
   });
 
-  testWidgets('the saved pick is the place named under the button', (
-    tester,
-  ) async {
+  testWidgets('the saved pick is the place the card names', (tester) async {
     _useTallView(tester);
     guard(const GuardStatus(state: GuardState.protected, udp: 'Osaka hy2'));
     await tester.pumpWidget(
@@ -296,7 +471,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.descendant(of: find.byType(HomeHero), matching: find.text('Osaka')),
+      find.descendant(of: find.byType(HomeDock), matching: find.text('Osaka')),
       findsOneWidget,
     );
     await _openDetails(tester);
@@ -580,7 +755,7 @@ void main() {
       );
       expect(
         tester.widget<GlyphIcon>(find.byGlyph(AppGlyphs.lockOpen)).color,
-        SkyColors.of(tester.element(find.byType(HomeHero))).danger,
+        SkyColors.of(tester.element(find.byType(HomeDock))).danger,
       );
       expect(_button(l10n.reauthorizeCore), findsNothing);
       await tester.tap(_button(l10n.connect));
@@ -841,8 +1016,11 @@ void main() {
           ),
         ],
         extra: [
-          nodeCountriesProvider.overrideWith(
-            () => _Countries(const {'BWH': 'US', 'Tokyo': 'SG'}),
+          nodeExitsProvider.overrideWith(
+            () => _Exits(const {
+              'BWH': NodeExit(country: 'US'),
+              'Tokyo': NodeExit(country: 'SG'),
+            }),
           ),
         ],
       ),
