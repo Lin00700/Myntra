@@ -9038,4 +9038,12 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get fingerprintAlteredTip =>
       'Обычный компьютер показывает другое. Возможно, это изменило расширение или настройка приватности.';
+
+  @override
+  String get fingerprintBrowserLanguageTip =>
+      'Кнопка «Подстроить» меняет только систему. Если браузер не подхватил язык, смените его в настройках браузера.';
+
+  @override
+  String get fingerprintChineseLanguageTip =>
+      'В списке языков есть китайский, и кнопка «Подстроить» его не убирает. Удалите его в настройках системы.';
 }

@@ -9148,4 +9148,12 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get fingerprintAlteredTip =>
       'Un ordinateur normal n’affiche pas cela. Une extension ou un réglage de confidentialité l’a peut-être modifié.';
+
+  @override
+  String get fingerprintBrowserLanguageTip =>
+      '« Tout aligner » ne change que le système. Si le navigateur ne suit pas, changez sa langue dans ses propres réglages.';
+
+  @override
+  String get fingerprintChineseLanguageTip =>
+      'Le chinois figure dans la liste des langues et « Tout aligner » l’y laisse. Retirez-le dans les réglages du système.';
 }

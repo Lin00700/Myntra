@@ -476,6 +476,22 @@ void main() {
     expect(describeSystemVersion('Linux 6.12'), 'Linux 6.12');
   });
 
+  test('a graphics card only a virtual machine has is marked', () {
+    for (final (gpu, verdict) in [
+      ('ANGLE (Apple, ANGLE Metal Renderer: Apple M5)', CheckVerdict.good),
+      (
+        'ANGLE (Apple, ANGLE Metal Renderer: Apple Paravirtual device)',
+        CheckVerdict.notice,
+      ),
+    ]) {
+      final report = FingerprintReport.of(
+        browser: BrowserFingerprint(gpu: gpu),
+        isMacOS: true,
+      );
+      expect(report.verdictOf(FingerprintCheck.gpu), verdict, reason: gpu);
+    }
+  });
+
   test('a graphics card goes by its model', () {
     for (final (gpu, name) in [
       (
@@ -491,6 +507,12 @@ void main() {
         'ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, '
             'D3D11)',
         'Intel(R) UHD Graphics 630',
+      ),
+      ('ANGLE (Apple, ANGLE Metal Renderer: Apple M1), or similar', 'Apple M1'),
+      (
+        'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) '
+            'Direct3D11 vs_5_0 ps_5_0), or similar',
+        'Microsoft Basic Render Driver',
       ),
       ('Apple GPU', 'Apple GPU'),
     ]) {

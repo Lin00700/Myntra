@@ -9045,4 +9045,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get fingerprintAlteredTip =>
       'Not what a normal computer shows. An extension or a privacy setting may have changed it.';
+
+  @override
+  String get fingerprintBrowserLanguageTip =>
+      '“Match everything” changes the system only. If the browser does not follow, change its language in its own settings.';
+
+  @override
+  String get fingerprintChineseLanguageTip =>
+      'Chinese is in the language list, and “Match everything” leaves it there. Remove it in the system settings.';
 }

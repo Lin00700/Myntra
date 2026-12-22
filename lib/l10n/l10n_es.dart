@@ -9140,4 +9140,12 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get fingerprintAlteredTip =>
       'No es lo que muestra un equipo normal. Puede haberlo cambiado una extensión o un ajuste de privacidad.';
+
+  @override
+  String get fingerprintBrowserLanguageTip =>
+      '«Igualar todo» solo cambia el sistema. Si el navegador no lo sigue, cambia su idioma en sus propios ajustes.';
+
+  @override
+  String get fingerprintChineseLanguageTip =>
+      'El chino está en la lista de idiomas y «Igualar todo» no lo quita. Elimínalo en los ajustes del sistema.';
 }
