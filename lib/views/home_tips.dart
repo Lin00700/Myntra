@@ -254,7 +254,7 @@ class _HomeTipsLayerState extends ConsumerState<HomeTipsLayer> {
     );
     final placement = _Placement(
       above: above,
-      width: math.min(rect.width, _maxWidth),
+      width: math.min(layer.size.width - _margin * 2, _maxWidth),
       dy: (above ? -_gap : _gap) + clamped - top,
       measured: laidOut != null,
     );
@@ -291,11 +291,11 @@ class _HomeTipsLayerState extends ConsumerState<HomeTipsLayer> {
               link: widget.controller.linkOf(tip),
               showWhenUnlinked: false,
               targetAnchor: placement.above
-                  ? Alignment.topLeft
-                  : Alignment.bottomLeft,
+                  ? Alignment.topCenter
+                  : Alignment.bottomCenter,
               followerAnchor: placement.above
-                  ? Alignment.bottomLeft
-                  : Alignment.topLeft,
+                  ? Alignment.bottomCenter
+                  : Alignment.topCenter,
               offset: Offset(0, placement.dy),
               // Laid out unseen once, so it shows where its real height fits.
               child: Opacity(
@@ -372,7 +372,6 @@ class HomeTipBubble extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onSkip;
 
-  static const _arrowInset = 28.0;
   static const _arrowSize = Size(16, 8);
 
   @override
@@ -380,19 +379,15 @@ class HomeTipBubble extends StatelessWidget {
     final appLocalizations = context.appLocalizations;
     final colors = SkyColors.of(context);
     final isLast = index == count - 1;
-    final arrow = Padding(
-      padding: const EdgeInsetsDirectional.only(start: _arrowInset),
-      child: CustomPaint(
-        size: _arrowSize,
-        painter: _ArrowPainter(color: colors.primary, up: pointsUp),
-      ),
+    final arrow = CustomPaint(
+      size: _arrowSize,
+      painter: _ArrowPainter(color: colors.primary, up: pointsUp),
     );
     return Semantics(
       container: true,
       liveRegion: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (pointsUp) arrow,
           DecoratedBox(

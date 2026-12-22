@@ -4341,9 +4341,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get routingChinaDirect => 'China direct';
 
   @override
-  String get serverNode => 'Servers';
-
-  @override
   String get noServers => 'No servers yet.';
 
   @override
@@ -4444,7 +4441,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get coreNotAuthorized =>
-      'Myntra\'s core doesn\'t have administrator rights. Choose Authorize again and follow the system prompt.';
+      'Myntra\'s core doesn\'t have administrator rights. Press the wrench and follow the system prompt to authorize it again.';
 
   @override
   String get coreNeedsAdminAccount =>
@@ -4613,11 +4610,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get udpBlocked => 'UDP blocked: this server has no hy2';
+  String get udpBlocked => 'UDP blocked';
 
   @override
   String get udpPairHint =>
-      'The hy2 node must use the same server address as naive.';
+      'This server has no hy2 node at the address naive uses.';
 
   @override
   String get addServer => 'Add server';
@@ -4661,9 +4658,6 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String get protocolAll => 'All';
 
   @override
   String nodeUsed(String size) {

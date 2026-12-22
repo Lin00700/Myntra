@@ -1169,52 +1169,60 @@ abstract class _$TotalTraffic extends $Notifier<Traffic> {
   }
 }
 
-@ProviderFor(ServerProtocolFilter)
-final serverProtocolFilterProvider = ServerProtocolFilterProvider._();
+/// A run asked for whose start has not settled: Concord only counts as running
+/// once its Core listens.
 
-final class ServerProtocolFilterProvider
-    extends $NotifierProvider<ServerProtocolFilter, ServerProtocol?> {
-  ServerProtocolFilterProvider._()
+@ProviderFor(RunStarting)
+final runStartingProvider = RunStartingProvider._();
+
+/// A run asked for whose start has not settled: Concord only counts as running
+/// once its Core listens.
+final class RunStartingProvider extends $NotifierProvider<RunStarting, bool> {
+  /// A run asked for whose start has not settled: Concord only counts as running
+  /// once its Core listens.
+  RunStartingProvider._()
     : super(
         from: null,
         argument: null,
         retry: null,
-        name: r'serverProtocolFilterProvider',
+        name: r'runStartingProvider',
         isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
 
   @override
-  String debugGetCreateSourceHash() => _$serverProtocolFilterHash();
+  String debugGetCreateSourceHash() => _$runStartingHash();
 
   @$internal
   @override
-  ServerProtocolFilter create() => ServerProtocolFilter();
+  RunStarting create() => RunStarting();
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(ServerProtocol? value) {
+  Override overrideWithValue(bool value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<ServerProtocol?>(value),
+      providerOverride: $SyncValueProvider<bool>(value),
     );
   }
 }
 
-String _$serverProtocolFilterHash() =>
-    r'7d6af59345fdb66deea69b77dc76ad27cbb1e8ac';
+String _$runStartingHash() => r'e74d667abd81da3dcf7f1c0aa75eeaed8261d15d';
 
-abstract class _$ServerProtocolFilter extends $Notifier<ServerProtocol?> {
-  ServerProtocol? build();
+/// A run asked for whose start has not settled: Concord only counts as running
+/// once its Core listens.
+
+abstract class _$RunStarting extends $Notifier<bool> {
+  bool build();
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
-    final ref = this.ref as $Ref<ServerProtocol?, ServerProtocol?>;
+    final ref = this.ref as $Ref<bool, bool>;
     final element =
         ref.element
             as $ClassProviderElement<
-              AnyNotifier<ServerProtocol?, ServerProtocol?>,
-              ServerProtocol?,
+              AnyNotifier<bool, bool>,
+              bool,
               Object?,
               Object?
             >;

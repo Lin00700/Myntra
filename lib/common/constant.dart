@@ -189,6 +189,7 @@ const previousReleaseKey = 'previous_release';
 const installedReleaseKey = 'installed_release';
 const concordBundleId = 'io.github.link2theworld.myntra.concord';
 const nodeUsageKey = 'node_usage';
+const nodeCountriesKey = 'node_countries';
 const serverQuotasKey = 'server_quotas';
 const panelServersKey = 'panel_servers';
 const panelLineRegionKey = 'panel_line_region';

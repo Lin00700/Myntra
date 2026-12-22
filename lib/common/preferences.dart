@@ -77,6 +77,24 @@ class Preferences {
     await preferences?.setString(nodeUsageKey, json.encode(usage));
   }
 
+  Future<Map<String, String>> getNodeCountries() async {
+    try {
+      final preferences = await _store.value;
+      final countries = preferences?.getString(nodeCountriesKey);
+      if (countries == null) return const {};
+      return (json.decode(countries) as Map<String, dynamic>)
+          .cast<String, String>();
+    } catch (e) {
+      commonPrint.log('getNodeCountries error $e', logLevel: LogLevel.warning);
+      return const {};
+    }
+  }
+
+  Future<void> saveNodeCountries(Map<String, String> countries) async {
+    final preferences = await _store.value;
+    await preferences?.setString(nodeCountriesKey, json.encode(countries));
+  }
+
   Future<Map<String, ServerQuota>> getServerQuotas() async {
     try {
       final preferences = await _store.value;

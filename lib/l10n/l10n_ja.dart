@@ -4137,9 +4137,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get routingChinaDirect => '中国直結';
 
   @override
-  String get serverNode => 'サーバー';
-
-  @override
   String get noServers => 'サーバーはまだありません。';
 
   @override
@@ -4235,7 +4232,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get coreNotAuthorized =>
-      'Myntra コアに管理者権限がありません。「もう一度承認」を選び、システムの指示に従ってください。';
+      'Myntra コアに管理者権限がありません。レンチを押し、システムの指示に従ってもう一度承認してください。';
 
   @override
   String get coreNeedsAdminAccount =>
@@ -4398,10 +4395,10 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get udpBlocked => 'UDP を遮断中：このサーバーには hy2 がありません';
+  String get udpBlocked => 'UDP を遮断中';
 
   @override
-  String get udpPairHint => 'hy2 ノードは naive と同じサーバーアドレスにしてください。';
+  String get udpPairHint => 'このサーバーには naive と同じアドレスの hy2 ノードがありません。';
 
   @override
   String get addServer => 'サーバーを追加';
@@ -4427,9 +4424,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String unreadableLinesCount(int count) {
     return '$count 行を認識できません';
   }
-
-  @override
-  String get protocolAll => 'すべて';
 
   @override
   String nodeUsed(String size) {

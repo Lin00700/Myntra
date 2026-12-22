@@ -1,4 +1,5 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -153,6 +154,12 @@ class _ServerQuotaDialogState extends ConsumerState<ServerQuotaDialog> {
                   ? appLocalizations.quotaLimitInvalid
                   : null,
             ),
+            Text(
+              appLocalizations.quotaLocalOnlyDesc,
+              style: AppTextStyle.footnote
+                  .of(context)
+                  .copyWith(color: context.colorScheme.onSurfaceVariant),
+            ),
           ],
         ),
       ),
@@ -160,19 +167,29 @@ class _ServerQuotaDialogState extends ConsumerState<ServerQuotaDialog> {
   }
 }
 
-/// The share of the period's allowance used, as a bar under one line of text;
-/// sized to a server row so the list keeps one extent.
-class ServerQuotaRow extends ConsumerWidget {
-  const ServerQuotaRow({super.key, required this.host, this.now});
+Color quotaColor(ColorScheme colorScheme, Color danger, double share) {
+  if (share >= 0.9) return danger;
+  if (share >= 0.7) return colorScheme.warning;
+  return colorScheme.success;
+}
+
+String quotaUsedText(
+  AppLocalizations appLocalizations,
+  ServerQuota quota,
+  DateTime at,
+) => appLocalizations.quotaUsed(
+  formatGb(quota.usedGbAt(at)),
+  editableGb(quota.limitGb),
+);
+
+/// The share of the period's allowance used at [host], as a bar; nothing for a
+/// host with no quota.
+class ServerQuotaBar extends ConsumerWidget {
+  const ServerQuotaBar({super.key, required this.host});
+
+  static const height = 4.0;
 
   final String host;
-  final DateTime? now;
-
-  static Color colorOf(ColorScheme colorScheme, Color danger, double share) {
-    if (share >= 0.9) return danger;
-    if (share >= 0.7) return colorScheme.warning;
-    return colorScheme.success;
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -180,70 +197,20 @@ class ServerQuotaRow extends ConsumerWidget {
       serverQuotasProvider.select((quotas) => quotas[host]),
     );
     if (quota == null) return const SizedBox.shrink();
-    final appLocalizations = context.appLocalizations;
     final colors = SkyColors.of(context);
-    final at = now ?? DateTime.now();
-    final share = quota.shareAt(at);
-    final style = AppTextStyle.caption1
-        .of(context)
-        .copyWith(
-          color: colors.inkMuted,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        );
-    final color = colorOf(context.colorScheme, colors.danger, share);
-    return Semantics(
-      container: true,
-      label: host,
-      value: '${(share * 100).round()}%',
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 6,
-          children: [
-            Row(
-              spacing: 8,
-              children: [
-                Expanded(
-                  child: Text(
-                    [
-                      appLocalizations.quotaUsed(
-                        formatGb(quota.usedGbAt(at)),
-                        editableGb(quota.limitGb),
-                      ),
-                      appLocalizations.quotaResetsIn(quota.daysToReset(at)),
-                    ].join('  ·  '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: style,
-                  ),
-                ),
-                Tooltip(
-                  message: appLocalizations.quotaLocalOnlyDesc,
-                  child: Text(appLocalizations.quotaLocalOnly, style: style),
-                ),
-              ],
-            ),
-            Container(
-              height: 4,
-              alignment: AlignmentDirectional.centerStart,
-              decoration: ShapeDecoration(
-                color: colors.well,
-                shape: AppShape.full,
-              ),
-              child: FractionallySizedBox(
-                widthFactor: share,
-                heightFactor: 1,
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: color,
-                    shape: AppShape.full,
-                  ),
-                ),
-              ),
-            ),
-          ],
+    final share = quota.shareAt(DateTime.now());
+    return Container(
+      height: height,
+      alignment: AlignmentDirectional.centerStart,
+      decoration: ShapeDecoration(color: colors.well, shape: AppShape.full),
+      child: FractionallySizedBox(
+        widthFactor: share,
+        heightFactor: 1,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: quotaColor(context.colorScheme, colors.danger, share),
+            shape: AppShape.full,
+          ),
         ),
       ),
     );

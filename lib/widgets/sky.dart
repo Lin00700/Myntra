@@ -1,3 +1,4 @@
+import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:flutter/widgets.dart';
 
@@ -93,19 +94,35 @@ class SkyColors {
 
   /// A page fill that lets the sky through; a bar's scrim takes its hue, so
   /// it fades into the sky instead of into black.
-  Color get clear => gradient.first.withValues(alpha: 0);
+  Color get clear => clearAt(1);
+
+  /// [clear] under a [SkyBackdrop] of this saturation.
+  Color clearAt(double saturation) =>
+      _washed(gradient.first, saturation).withValues(alpha: 0);
+
+  /// What is left of the colors in an overcast sky; the night has less to lose
+  /// before it reads as plain black.
+  double get overcast => stars.isEmpty ? 0.35 : 0.7;
+}
+
+Color _washed(Color color, double saturation) {
+  if (saturation == 1) return color;
+  final hsl = HSLColor.fromColor(color);
+  return hsl.withSaturation(hsl.saturation * saturation).toColor();
 }
 
 /// The still sky behind a page, painted once: no backdrop blur, so the cards
-/// over it cost nothing per frame.
+/// over it cost nothing per frame. Less [saturation] clouds it over.
 class SkyBackdrop extends StatelessWidget {
-  const SkyBackdrop({super.key});
+  const SkyBackdrop({super.key, this.saturation = 1});
+
+  final double saturation;
 
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: CustomPaint(
-        painter: _SkyPainter(SkyColors.of(context)),
+        painter: _SkyPainter(SkyColors.of(context), saturation),
         child: const SizedBox.expand(),
       ),
     );
@@ -113,9 +130,10 @@ class SkyBackdrop extends StatelessWidget {
 }
 
 class _SkyPainter extends CustomPainter {
-  const _SkyPainter(this.colors);
+  const _SkyPainter(this.colors, this.saturation);
 
   final SkyColors colors;
+  final double saturation;
 
   static const _clouds = [
     (Rect.fromLTWH(-0.15, 0.08, 0.75, 0.14), 0),
@@ -134,7 +152,9 @@ class _SkyPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: colors.gradient,
+          colors: [
+            for (final color in colors.gradient) _washed(color, saturation),
+          ],
           stops: const [0, 0.3, 0.62, 1],
         ).createShader(bounds),
     );
@@ -148,13 +168,13 @@ class _SkyPainter extends CustomPainter {
           rect.width * size.width,
           rect.height * size.height,
         ),
-        blur..color = colors.clouds[tone],
+        blur..color = _washed(colors.clouds[tone], saturation),
       );
     }
     for (final (index, color) in colors.stars.indexed) {
       final step = index == 0 ? 46.0 : 78.0;
       final shift = index == 0 ? Offset.zero : const Offset(23, 31);
-      final dot = Paint()..color = color;
+      final dot = Paint()..color = _washed(color, saturation);
       for (var y = shift.dy; y < size.height; y += step) {
         for (var x = shift.dx; x < size.width; x += step) {
           canvas.drawCircle(Offset(x, y), index == 0 ? 1 : 1.4, dot);
@@ -164,7 +184,8 @@ class _SkyPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SkyPainter oldDelegate) => oldDelegate.colors != colors;
+  bool shouldRepaint(_SkyPainter oldDelegate) =>
+      oldDelegate.colors != colors || oldDelegate.saturation != saturation;
 }
 
 /// A sheet of frosted paper over the sky.
@@ -259,6 +280,130 @@ class SkyButton extends StatelessWidget {
   }
 }
 
+/// A frosted round button for an action beside the screen's main one.
+class SkyIconButton extends StatelessWidget {
+  const SkyIconButton({
+    super.key,
+    required this.glyph,
+    required this.label,
+    required this.onPressed,
+  });
+
+  static const _size = 46.0;
+
+  final Glyph glyph;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SkyColors.of(context);
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        enabled: onPressed != null,
+        label: label,
+        excludeSemantics: true,
+        child: SizedBox.square(
+          dimension: _size,
+          child: PressSurface(
+            fill: colors.card,
+            shape: AppShape.circle,
+            side: BorderSide(color: colors.cardEdge),
+            look: PressLook.tint,
+            onPressed: onPressed,
+            child: Center(child: GlyphIcon(glyph, size: 22, color: colors.ink)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A capsule switch whose thumb carries what it turns on.
+class SkySwitch extends StatelessWidget {
+  const SkySwitch({
+    super.key,
+    required this.value,
+    required this.glyph,
+    required this.label,
+    required this.hint,
+    required this.onChanged,
+  });
+
+  static const _size = Size(88, 48);
+  static const _slide = Duration(milliseconds: 280);
+
+  final bool value;
+  final Glyph glyph;
+  final String label;
+  final String hint;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = SkyColors.of(context);
+    final onChanged = this.onChanged;
+    return Tooltip(
+      message: '$label\n$hint',
+      excludeFromSemantics: true,
+      child: Semantics(
+        toggled: value,
+        enabled: onChanged != null,
+        label: label,
+        hint: hint,
+        excludeSemantics: true,
+        child: SizedBox.fromSize(
+          size: _size,
+          child: PressSurface(
+            fill: value ? colors.accent : colors.card,
+            shape: AppShape.full,
+            side: BorderSide(color: value ? colors.accent : colors.cardEdge),
+            look: PressLook.tint,
+            padding: const EdgeInsets.all(4),
+            onPressed: onChanged == null ? null : () => onChanged(!value),
+            child: AnimatedAlign(
+              duration: context.motionDuration(_slide),
+              curve: Curves.easeOutCubic,
+              alignment: value
+                  ? AlignmentDirectional.centerEnd
+                  : AlignmentDirectional.centerStart,
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: colors.paper,
+                    shape: AppShape.circle,
+                    shadows: [
+                      BoxShadow(
+                        color: colors.shadow.withValues(
+                          alpha: colors.shadow.a * 2,
+                        ),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: GlyphIcon(
+                      glyph,
+                      size: 24,
+                      fill: value ? 1 : 0,
+                      color: value ? colors.accent : colors.inkMuted,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Two or three choices on a frosted track; the chosen one takes the
 /// blossom pill.
 class SkySegmented<T> extends StatelessWidget {
@@ -267,13 +412,36 @@ class SkySegmented<T> extends StatelessWidget {
     required this.values,
     required this.selected,
     required this.labelOf,
+    this.glyphOf,
     required this.onChanged,
   });
 
   final List<T> values;
   final T selected;
   final String Function(T value) labelOf;
+
+  /// Shown in place of the label, which then answers a hover.
+  final Glyph Function(T value)? glyphOf;
   final ValueChanged<T> onChanged;
+
+  Widget _face(T value, Color color, TextStyle style) {
+    final glyph = glyphOf?.call(value);
+    if (glyph == null) {
+      return Center(
+        child: Text(
+          labelOf(value),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style.copyWith(color: color),
+        ),
+      );
+    }
+    return Tooltip(
+      message: labelOf(value),
+      excludeFromSemantics: true,
+      child: Center(child: GlyphIcon(glyph, size: 24, color: color)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -308,17 +476,12 @@ class SkySegmented<T> extends StatelessWidget {
                       onPressed: value == selected
                           ? null
                           : () => onChanged(value),
-                      child: Center(
-                        child: Text(
-                          labelOf(value),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: style.copyWith(
-                            color: value == selected
-                                ? colors.onAccentSoft
-                                : colors.inkMuted,
-                          ),
-                        ),
+                      child: _face(
+                        value,
+                        value == selected
+                            ? colors.onAccentSoft
+                            : colors.inkMuted,
+                        style,
                       ),
                     ),
                   ),

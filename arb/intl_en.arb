@@ -1437,7 +1437,6 @@
   "routing": "Routing",
   "routingGlobal": "Global",
   "routingChinaDirect": "China direct",
-  "serverNode": "Servers",
   "noServers": "No servers yet.",
   "mintyxDeploy": "Deploy with Mintyx",
   "mintyxDeployHint": "No server yet? Mintyx deploys one on your own VPS in one click and adds it here when it's done. Keep Myntra open while it deploys, as the deployer adds the server on this computer directly.",
@@ -1465,7 +1464,7 @@
   "strictModeOffAdminPrompt": "Myntra needs an administrator password to turn strict mode off.",
   "coreAuthorizePrompt": "Myntra needs an administrator password so its kill switch can protect this Mac.",
   "reauthorizeCore": "Authorize again",
-  "coreNotAuthorized": "Myntra's core doesn't have administrator rights. Choose Authorize again and follow the system prompt.",
+  "coreNotAuthorized": "Myntra's core doesn't have administrator rights. Press the wrench and follow the system prompt to authorize it again.",
   "coreNeedsAdminAccount": "Protection needs an administrator account. Make this account an administrator or log in as one, then exit Myntra and open it again.",
   "coreNeedsApplicationsFolder": "Exit Myntra, move it to the Applications folder, then open it from there so it can protect this Mac.",
   "allowDirectAdminPrompt": "Myntra needs an administrator password to let this computer go online without Myntra until Myntra connects or starts again, or the computer restarts.",
@@ -1549,8 +1548,8 @@
       }
     }
   },
-  "udpBlocked": "UDP blocked: this server has no hy2",
-  "udpPairHint": "The hy2 node must use the same server address as naive.",
+  "udpBlocked": "UDP blocked",
+  "udpPairHint": "This server has no hy2 node at the address naive uses.",
   "addServer": "Add server",
   "addServerHint": "Paste share links (naive+https://, naive+quic://, hysteria2://) or subscription URLs, one per line",
   "addServerEmpty": "Paste a link first",
@@ -1578,7 +1577,6 @@
       }
     }
   },
-  "protocolAll": "All",
   "nodeUsed": "Used {size}",
   "@nodeUsed": {
     "placeholders": {

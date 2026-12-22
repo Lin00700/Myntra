@@ -967,6 +967,28 @@ abstract final class AppGlyphs {
     GlyphCircle(15.5, 18.5, 2.5),
   ]);
 
+  static const power = Glyph([
+    GlyphPolyline([
+      GlyphVertex(12, 3.4),
+      GlyphVertex(12, 11.6),
+    ], role: GlyphRole.line),
+    GlyphPath('M7.1 6.8A7.8 7.8 0 1 0 16.9 6.8', role: GlyphRole.line),
+  ]);
+
+  static const stop = Glyph([GlyphBox(7.2, 7.2, 16.8, 16.8, 2.5)]);
+
+  /// Local apps, a chat among them, on the network at home.
+  static const homeNetwork = Glyph([
+    GlyphPolyline([
+      GlyphVertex(3.4, 10.6, 1),
+      GlyphVertex(12, 3.2, 1.5),
+      GlyphVertex(20.6, 10.6, 1),
+      GlyphVertex(20.6, 20.6, 2.5),
+      GlyphVertex(3.4, 20.6, 2.5),
+    ], closed: true),
+    GlyphPath('M8 11.4H16V16.2H12L9.8 18.2V16.2H8Z', role: GlyphRole.detail),
+  ]);
+
   static const wrench = Glyph([
     GlyphPath(
       'M3.58 17.59L10.1 11.07A1.2 1.2 0 0 0 10.41 9.89'

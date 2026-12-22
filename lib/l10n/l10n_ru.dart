@@ -4339,9 +4339,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get routingChinaDirect => 'Китай напрямую';
 
   @override
-  String get serverNode => 'Серверы';
-
-  @override
   String get noServers => 'Серверов пока нет.';
 
   @override
@@ -4442,7 +4439,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get coreNotAuthorized =>
-      'У ядра Myntra нет прав администратора. Нажмите «Разрешить снова» и следуйте подсказке системы.';
+      'У ядра Myntra нет прав администратора. Нажмите на гаечный ключ и следуйте подсказке системы, чтобы разрешить снова.';
 
   @override
   String get coreNeedsAdminAccount =>
@@ -4611,11 +4608,11 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get udpBlocked => 'UDP заблокирован: у этого сервера нет hy2';
+  String get udpBlocked => 'UDP заблокирован';
 
   @override
   String get udpPairHint =>
-      'Узел hy2 должен использовать тот же адрес сервера, что и naive.';
+      'У этого сервера нет узла hy2 с тем же адресом, что у naive.';
 
   @override
   String get addServer => 'Добавить сервер';
@@ -4662,9 +4659,6 @@ class AppLocalizationsRu extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String get protocolAll => 'Все';
 
   @override
   String nodeUsed(String size) {
