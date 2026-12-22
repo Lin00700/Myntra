@@ -44,6 +44,21 @@ abstract final class AppGlyphs {
     ], role: GlyphRole.detail),
   ]);
 
+  static const fingerprint = Glyph([
+    GlyphPath(
+      'M4.6 9.4C5.3 5.6 8.3 3.2 12 3.2C16.2 3.2 19.4 6.3 19.4 10.6'
+      'C19.4 12.6 19.3 14.6 18.9 16.4',
+      role: GlyphRole.line,
+    ),
+    GlyphPath('M4.5 13.2C4.5 14.6 4.3 15.8 3.9 17', role: GlyphRole.line),
+    GlyphPath(
+      'M7.2 19.4C8 16.9 8.2 14 8.2 10.9C8.2 8.6 9.8 6.9 12 6.9'
+      'C14.2 6.9 15.8 8.6 15.8 10.9C15.8 14.3 15.4 17.6 14.4 20.8',
+      role: GlyphRole.line,
+    ),
+    GlyphPath('M12 10.7C12 14.5 11.7 17.9 10.8 20.9', role: GlyphRole.line),
+  ]);
+
   static const requests = Glyph([
     GlyphBox(3.5, 3.5, 20.5, 20.5, 5),
     GlyphPolyline([

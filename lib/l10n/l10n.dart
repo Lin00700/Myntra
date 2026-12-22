@@ -14716,6 +14716,552 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Deployment failed.'**
   String get mintyxErrorUnknown;
+
+  /// No description provided for @fingerprint.
+  ///
+  /// In en, this message translates to:
+  /// **'My fingerprint'**
+  String get fingerprint;
+
+  /// No description provided for @fingerprintRisk.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} give you away'**
+  String fingerprintRisk(Object count);
+
+  /// No description provided for @fingerprintNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} to look into'**
+  String fingerprintNotice(Object count);
+
+  /// No description provided for @fingerprintGood.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything matches'**
+  String get fingerprintGood;
+
+  /// No description provided for @fingerprintOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect or pick a persona'**
+  String get fingerprintOffline;
+
+  /// No description provided for @fingerprintMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Match everything'**
+  String get fingerprintMatch;
+
+  /// No description provided for @fingerprintMatchMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This changes the settings of the whole computer:\n\n{changes}\n\nLog out and back in for every app to use the new language.'**
+  String fingerprintMatchMessage(Object changes);
+
+  /// No description provided for @fingerprintGroupExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get fingerprintGroupExit;
+
+  /// No description provided for @fingerprintGroupExposure.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaks'**
+  String get fingerprintGroupExposure;
+
+  /// No description provided for @fingerprintGroupSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'This computer'**
+  String get fingerprintGroupSystem;
+
+  /// No description provided for @fingerprintGroupBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser'**
+  String get fingerprintGroupBrowser;
+
+  /// No description provided for @fingerprintRunCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check'**
+  String get fingerprintRunCheck;
+
+  /// No description provided for @fingerprintCheckAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get fingerprintCheckAgain;
+
+  /// No description provided for @fingerprintChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get fingerprintChecking;
+
+  /// No description provided for @fingerprintExposureIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Sees whether an app that ignores the system proxy shows your own address. It asks ipify.org and ip-api.com, partly without the proxy.'**
+  String get fingerprintExposureIntro;
+
+  /// No description provided for @fingerprintBrowserIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens a page from this computer in your default browser and reads what every site can. The result stays here. It asks ipify.org, ip-api.com and the call servers of Google and Cloudflare which address you show.'**
+  String get fingerprintBrowserIntro;
+
+  /// No description provided for @fingerprintBrowserReopen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open again'**
+  String get fingerprintBrowserReopen;
+
+  /// No description provided for @fingerprintBrowserNoAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'The browser sent nothing back.'**
+  String get fingerprintBrowserNoAnswer;
+
+  /// No description provided for @fingerprintAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get fingerprintAddress;
+
+  /// No description provided for @fingerprintCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Country or region'**
+  String get fingerprintCountry;
+
+  /// No description provided for @fingerprintOperator.
+  ///
+  /// In en, this message translates to:
+  /// **'Operator'**
+  String get fingerprintOperator;
+
+  /// No description provided for @fingerprintIpType.
+  ///
+  /// In en, this message translates to:
+  /// **'Address type'**
+  String get fingerprintIpType;
+
+  /// No description provided for @fingerprintReputation.
+  ///
+  /// In en, this message translates to:
+  /// **'Reputation'**
+  String get fingerprintReputation;
+
+  /// No description provided for @fingerprintReputationClean.
+  ///
+  /// In en, this message translates to:
+  /// **'Good reputation'**
+  String get fingerprintReputationClean;
+
+  /// No description provided for @fingerprintReputationProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Listed as a proxy or VPN'**
+  String get fingerprintReputationProxy;
+
+  /// No description provided for @fingerprintReputationAbuse.
+  ///
+  /// In en, this message translates to:
+  /// **'Listed for abuse'**
+  String get fingerprintReputationAbuse;
+
+  /// No description provided for @fingerprintDirectV4.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct apps'**
+  String get fingerprintDirectV4;
+
+  /// No description provided for @fingerprintDirectV6.
+  ///
+  /// In en, this message translates to:
+  /// **'IPv6'**
+  String get fingerprintDirectV6;
+
+  /// No description provided for @fingerprintResolver.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS server'**
+  String get fingerprintResolver;
+
+  /// No description provided for @fingerprintTimeZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Time zone'**
+  String get fingerprintTimeZone;
+
+  /// No description provided for @fingerprintRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Regional format'**
+  String get fingerprintRegion;
+
+  /// No description provided for @fingerprintDefaultBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Default browser'**
+  String get fingerprintDefaultBrowser;
+
+  /// No description provided for @fingerprintSystemVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get fingerprintSystemVersion;
+
+  /// No description provided for @fingerprintWebRtc.
+  ///
+  /// In en, this message translates to:
+  /// **'WebRTC'**
+  String get fingerprintWebRtc;
+
+  /// No description provided for @fingerprintUserAgent.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser'**
+  String get fingerprintUserAgent;
+
+  /// No description provided for @fingerprintAutomation.
+  ///
+  /// In en, this message translates to:
+  /// **'Automation'**
+  String get fingerprintAutomation;
+
+  /// No description provided for @fingerprintGpu.
+  ///
+  /// In en, this message translates to:
+  /// **'Graphics'**
+  String get fingerprintGpu;
+
+  /// No description provided for @fingerprintScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen'**
+  String get fingerprintScreen;
+
+  /// No description provided for @fingerprintHardware.
+  ///
+  /// In en, this message translates to:
+  /// **'Cores and memory'**
+  String get fingerprintHardware;
+
+  /// No description provided for @fingerprintCanvas.
+  ///
+  /// In en, this message translates to:
+  /// **'Canvas'**
+  String get fingerprintCanvas;
+
+  /// No description provided for @fingerprintAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio'**
+  String get fingerprintAudio;
+
+  /// No description provided for @fingerprintFonts.
+  ///
+  /// In en, this message translates to:
+  /// **'Fonts'**
+  String get fingerprintFonts;
+
+  /// No description provided for @fingerprintUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get fingerprintUnknown;
+
+  /// No description provided for @fingerprintNotExposed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not exposed'**
+  String get fingerprintNotExposed;
+
+  /// No description provided for @fingerprintNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Not detected'**
+  String get fingerprintNotFound;
+
+  /// No description provided for @fingerprintFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Detected'**
+  String get fingerprintFound;
+
+  /// No description provided for @fingerprintTimeZoneTip.
+  ///
+  /// In en, this message translates to:
+  /// **'{zone} time is what fits.'**
+  String fingerprintTimeZoneTip(Object zone);
+
+  /// No description provided for @fingerprintLanguageTip.
+  ///
+  /// In en, this message translates to:
+  /// **'{language} is what fits.'**
+  String fingerprintLanguageTip(Object language);
+
+  /// No description provided for @fingerprintRegionTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Set to another country.'**
+  String get fingerprintRegionTip;
+
+  /// No description provided for @fingerprintHostingTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Sites can tell this address belongs to a data center.'**
+  String get fingerprintHostingTip;
+
+  /// No description provided for @fingerprintReputationTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Some sites ask for more proof from such an address.'**
+  String get fingerprintReputationTip;
+
+  /// No description provided for @fingerprintDirectTip.
+  ///
+  /// In en, this message translates to:
+  /// **'An app that ignores the system proxy shows this address. Turn protection on to route it as well.'**
+  String get fingerprintDirectTip;
+
+  /// No description provided for @fingerprintResolverTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Names are looked up in another country than your exit.'**
+  String get fingerprintResolverTip;
+
+  /// No description provided for @fingerprintBrowserAddressTip.
+  ///
+  /// In en, this message translates to:
+  /// **'The browser comes out somewhere else than your exit.'**
+  String get fingerprintBrowserAddressTip;
+
+  /// No description provided for @fingerprintWebRtcTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Any site can read this address, even with the proxy on.'**
+  String get fingerprintWebRtcTip;
+
+  /// No description provided for @fingerprintUserAgentTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Names another system than this computer runs.'**
+  String get fingerprintUserAgentTip;
+
+  /// No description provided for @fingerprintAutomationTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Sites see a browser that a program is driving.'**
+  String get fingerprintAutomationTip;
+
+  /// No description provided for @fingerprintGpuTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Looks like a virtual machine.'**
+  String get fingerprintGpuTip;
+
+  /// No description provided for @fingerprintSuggested.
+  ///
+  /// In en, this message translates to:
+  /// **'Fits'**
+  String get fingerprintSuggested;
+
+  /// No description provided for @fingerprintCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'In use'**
+  String get fingerprintCurrent;
+
+  /// No description provided for @fingerprintOthers.
+  ///
+  /// In en, this message translates to:
+  /// **'Others'**
+  String get fingerprintOthers;
+
+  /// No description provided for @fingerprintTimeZoneAdminPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Myntra needs an administrator password to change the time zone.'**
+  String get fingerprintTimeZoneAdminPrompt;
+
+  /// No description provided for @fingerprintTimeZoneAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed, but Windows sets the time zone by location and may change it back.'**
+  String get fingerprintTimeZoneAutomatic;
+
+  /// No description provided for @fingerprintLanguageMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This sets the language and regional format of the whole computer to {language}. Log out and back in for every app to use it.'**
+  String fingerprintLanguageMessage(Object language);
+
+  /// No description provided for @fingerprintChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed'**
+  String get fingerprintChanged;
+
+  /// No description provided for @fingerprintUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was changed'**
+  String get fingerprintUnchanged;
+
+  /// No description provided for @fingerprintChangeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The system did not accept the change'**
+  String get fingerprintChangeFailed;
+
+  /// No description provided for @fingerprintBrowserHandedOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick it in the Windows settings that just opened'**
+  String get fingerprintBrowserHandedOver;
+
+  /// No description provided for @fingerprintPageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Myntra browser check'**
+  String get fingerprintPageTitle;
+
+  /// No description provided for @fingerprintPageRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'This takes a few seconds…'**
+  String get fingerprintPageRunning;
+
+  /// No description provided for @fingerprintPageDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done. You can close this page and go back to Myntra.'**
+  String get fingerprintPageDone;
+
+  /// No description provided for @fingerprintPageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The result did not reach Myntra. Start the check again there.'**
+  String get fingerprintPageFailed;
+
+  /// No description provided for @fingerprintMatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Matched'**
+  String get fingerprintMatched;
+
+  /// No description provided for @fingerprintExitTip.
+  ///
+  /// In en, this message translates to:
+  /// **'The exit is not where this persona lives. Switch to another node.'**
+  String get fingerprintExitTip;
+
+  /// No description provided for @fingerprintPickNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch node'**
+  String get fingerprintPickNode;
+
+  /// No description provided for @fingerprintPersonas.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a persona'**
+  String get fingerprintPersonas;
+
+  /// No description provided for @fingerprintPersonaFollow.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow the exit'**
+  String get fingerprintPersonaFollow;
+
+  /// No description provided for @fingerprintPersonaUsEast.
+  ///
+  /// In en, this message translates to:
+  /// **'East Coast Uncle Sam'**
+  String get fingerprintPersonaUsEast;
+
+  /// No description provided for @fingerprintPersonaUsWest.
+  ///
+  /// In en, this message translates to:
+  /// **'Silicon Valley guy'**
+  String get fingerprintPersonaUsWest;
+
+  /// No description provided for @fingerprintPersonaUsDesigner.
+  ///
+  /// In en, this message translates to:
+  /// **'LA designer'**
+  String get fingerprintPersonaUsDesigner;
+
+  /// No description provided for @fingerprintPersonaTokyo.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokyo sakura girl'**
+  String get fingerprintPersonaTokyo;
+
+  /// No description provided for @fingerprintPersonaSeoul.
+  ///
+  /// In en, this message translates to:
+  /// **'Seoul college girl'**
+  String get fingerprintPersonaSeoul;
+
+  /// No description provided for @fingerprintPersonaSingapore.
+  ///
+  /// In en, this message translates to:
+  /// **'Singapore banker'**
+  String get fingerprintPersonaSingapore;
+
+  /// No description provided for @fingerprintPersonaBeijing.
+  ///
+  /// In en, this message translates to:
+  /// **'Old Beijing mic hauler'**
+  String get fingerprintPersonaBeijing;
+
+  /// No description provided for @fingerprintSalesCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Sold in'**
+  String get fingerprintSalesCountry;
+
+  /// No description provided for @fingerprintChineseModel.
+  ///
+  /// In en, this message translates to:
+  /// **'China model'**
+  String get fingerprintChineseModel;
+
+  /// No description provided for @fingerprintChineseModelTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Made to be sold in mainland China. No site can read this, but every program installed here can.'**
+  String get fingerprintChineseModelTip;
+
+  /// No description provided for @fingerprintChineseBrowserTip.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a Chinese browser.'**
+  String get fingerprintChineseBrowserTip;
+
+  /// No description provided for @fingerprintChinaTip.
+  ///
+  /// In en, this message translates to:
+  /// **'This points to China.'**
+  String get fingerprintChinaTip;
+
+  /// No description provided for @fingerprintOutdatedTip.
+  ///
+  /// In en, this message translates to:
+  /// **'This version is too old. Update it.'**
+  String get fingerprintOutdatedTip;
+
+  /// No description provided for @fingerprintAlteredTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Not what a normal computer shows. An extension or a privacy setting may have changed it.'**
+  String get fingerprintAlteredTip;
 }
 
 class _AppLocalizationsDelegate

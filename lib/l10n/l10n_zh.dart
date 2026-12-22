@@ -8118,4 +8118,292 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mintyxErrorUnknown => '部署失败。';
+
+  @override
+  String get fingerprint => '我的指纹';
+
+  @override
+  String fingerprintRisk(Object count) {
+    return '$count 项会暴露你';
+  }
+
+  @override
+  String fingerprintNotice(Object count) {
+    return '$count 项要注意';
+  }
+
+  @override
+  String get fingerprintGood => '都对得上';
+
+  @override
+  String get fingerprintOffline => '先连接，或选个角色';
+
+  @override
+  String get fingerprintMatch => '一键匹配';
+
+  @override
+  String fingerprintMatchMessage(Object changes) {
+    return '这会改动整台电脑的设置：\n\n$changes\n\n语言要注销再登录，所有程序才会用上。';
+  }
+
+  @override
+  String get fingerprintGroupExit => '出口';
+
+  @override
+  String get fingerprintGroupExposure => '泄露检查';
+
+  @override
+  String get fingerprintGroupSystem => '这台电脑';
+
+  @override
+  String get fingerprintGroupBrowser => '浏览器';
+
+  @override
+  String get fingerprintRunCheck => '检测';
+
+  @override
+  String get fingerprintCheckAgain => '重新检测';
+
+  @override
+  String get fingerprintChecking => '正在检测…';
+
+  @override
+  String get fingerprintExposureIntro =>
+      '看看不走系统代理的程序会不会露出你自己的地址。会访问 ipify.org 和 ip-api.com，其中一部分请求不走代理。';
+
+  @override
+  String get fingerprintBrowserIntro =>
+      '用默认浏览器打开一个本机页面，读取任何网站都能读到的信息。结果只留在这里。页面会向 ipify.org、ip-api.com 以及谷歌和 Cloudflare 的通话服务器查询你露出的地址。';
+
+  @override
+  String get fingerprintBrowserReopen => '再打开一次';
+
+  @override
+  String get fingerprintBrowserNoAnswer => '浏览器没有传回结果。';
+
+  @override
+  String get fingerprintAddress => '地址';
+
+  @override
+  String get fingerprintCountry => '国家或地区';
+
+  @override
+  String get fingerprintOperator => '运营商';
+
+  @override
+  String get fingerprintIpType => '地址类型';
+
+  @override
+  String get fingerprintReputation => '信誉';
+
+  @override
+  String get fingerprintReputationClean => '信誉良好';
+
+  @override
+  String get fingerprintReputationProxy => '被标记为代理';
+
+  @override
+  String get fingerprintReputationAbuse => '有滥用记录';
+
+  @override
+  String get fingerprintDirectV4 => '直连程序';
+
+  @override
+  String get fingerprintDirectV6 => 'IPv6';
+
+  @override
+  String get fingerprintResolver => '域名解析';
+
+  @override
+  String get fingerprintTimeZone => '时区';
+
+  @override
+  String get fingerprintRegion => '地区格式';
+
+  @override
+  String get fingerprintDefaultBrowser => '默认浏览器';
+
+  @override
+  String get fingerprintSystemVersion => '系统';
+
+  @override
+  String get fingerprintWebRtc => '网页通话';
+
+  @override
+  String get fingerprintUserAgent => '浏览器版本';
+
+  @override
+  String get fingerprintAutomation => '自动化控制';
+
+  @override
+  String get fingerprintGpu => '显卡';
+
+  @override
+  String get fingerprintScreen => '屏幕';
+
+  @override
+  String get fingerprintHardware => '核数和内存';
+
+  @override
+  String get fingerprintCanvas => '画布';
+
+  @override
+  String get fingerprintAudio => '音频';
+
+  @override
+  String get fingerprintFonts => '字体';
+
+  @override
+  String get fingerprintUnknown => '未知';
+
+  @override
+  String get fingerprintNotExposed => '没有泄露';
+
+  @override
+  String get fingerprintNotFound => '没有发现';
+
+  @override
+  String get fingerprintFound => '发现了';
+
+  @override
+  String fingerprintTimeZoneTip(Object zone) {
+    return '相符的是$zone时间。';
+  }
+
+  @override
+  String fingerprintLanguageTip(Object language) {
+    return '相符的是$language。';
+  }
+
+  @override
+  String get fingerprintRegionTip => '设置的是别的国家。';
+
+  @override
+  String get fingerprintHostingTip => '网站看得出这是机房的地址。';
+
+  @override
+  String get fingerprintReputationTip => '有些网站会对这种地址多要一道验证。';
+
+  @override
+  String get fingerprintDirectTip => '不走系统代理的程序会露出这个地址。开启保护后，它们也会走出口。';
+
+  @override
+  String get fingerprintResolverTip => '域名是在出口以外的国家解析的。';
+
+  @override
+  String get fingerprintBrowserAddressTip => '浏览器走的不是这个出口。';
+
+  @override
+  String get fingerprintWebRtcTip => '就算开着代理，任何网站也能读到这个地址。';
+
+  @override
+  String get fingerprintUserAgentTip => '报出的系统和这台电脑不一样。';
+
+  @override
+  String get fingerprintAutomationTip => '网站会认为浏览器是由程序控制的。';
+
+  @override
+  String get fingerprintGpuTip => '看起来像虚拟机。';
+
+  @override
+  String get fingerprintSuggested => '相符的';
+
+  @override
+  String get fingerprintCurrent => '现在用的';
+
+  @override
+  String get fingerprintOthers => '其他';
+
+  @override
+  String get fingerprintTimeZoneAdminPrompt => 'Myntra 需要管理员密码才能更改时区。';
+
+  @override
+  String get fingerprintTimeZoneAutomatic => '改好了，但系统开着自动设置时区，可能会改回去。';
+
+  @override
+  String fingerprintLanguageMessage(Object language) {
+    return '整台电脑的语言和地区格式会改成$language。注销再登录后，所有程序才会用上。';
+  }
+
+  @override
+  String get fingerprintChanged => '改好了';
+
+  @override
+  String get fingerprintUnchanged => '没有改动';
+
+  @override
+  String get fingerprintChangeFailed => '系统没有接受这个改动';
+
+  @override
+  String get fingerprintBrowserHandedOver => '请在刚打开的系统设置里选它';
+
+  @override
+  String get fingerprintPageTitle => 'Myntra 浏览器检测';
+
+  @override
+  String get fingerprintPageRunning => '几秒钟就好…';
+
+  @override
+  String get fingerprintPageDone => '检测完了，可以关掉这个页面，回到 Myntra。';
+
+  @override
+  String get fingerprintPageFailed => '结果没有传回 Myntra，请回去重新检测。';
+
+  @override
+  String get fingerprintMatched => '已匹配';
+
+  @override
+  String get fingerprintExitTip => '出口不在这个角色的地方，要换个节点。';
+
+  @override
+  String get fingerprintPickNode => '换节点';
+
+  @override
+  String get fingerprintPersonas => '选个角色';
+
+  @override
+  String get fingerprintPersonaFollow => '跟随出口';
+
+  @override
+  String get fingerprintPersonaUsEast => '美东老山姆';
+
+  @override
+  String get fingerprintPersonaUsWest => '美西硅谷男';
+
+  @override
+  String get fingerprintPersonaUsDesigner => 'LA设计师';
+
+  @override
+  String get fingerprintPersonaTokyo => '樱花妹';
+
+  @override
+  String get fingerprintPersonaSeoul => '首尔女大';
+
+  @override
+  String get fingerprintPersonaSingapore => '狮城金融男';
+
+  @override
+  String get fingerprintPersonaBeijing => '老北京扛麦郎';
+
+  @override
+  String get fingerprintSalesCountry => '销售地';
+
+  @override
+  String get fingerprintChineseModel => '国行';
+
+  @override
+  String get fingerprintChineseModelTip =>
+      '这是在中国大陆销售的版本。网站读不到，但装在这台电脑上的软件都读得到。';
+
+  @override
+  String get fingerprintChineseBrowserTip => '这是国产浏览器。';
+
+  @override
+  String get fingerprintChinaTip => '会让人看出和中国有关。';
+
+  @override
+  String get fingerprintOutdatedTip => '版本太旧了，更新一下。';
+
+  @override
+  String get fingerprintAlteredTip => '不像正常电脑的样子，可能被插件或隐私设置改过。';
 }

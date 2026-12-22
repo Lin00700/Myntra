@@ -8843,4 +8843,309 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get mintyxErrorUnknown => 'Échec du déploiement.';
+
+  @override
+  String get fingerprint => 'Mon empreinte';
+
+  @override
+  String fingerprintRisk(Object count) {
+    return '$count éléments vous trahissent';
+  }
+
+  @override
+  String fingerprintNotice(Object count) {
+    return 'À vérifier : $count';
+  }
+
+  @override
+  String get fingerprintGood => 'Tout correspond';
+
+  @override
+  String get fingerprintOffline => 'Connectez-vous ou choisissez un personnage';
+
+  @override
+  String get fingerprintMatch => 'Tout aligner';
+
+  @override
+  String fingerprintMatchMessage(Object changes) {
+    return 'Cela modifie les réglages de tout l\'ordinateur :\n\n$changes\n\nFermez puis rouvrez la session pour que toutes les apps utilisent la nouvelle langue.';
+  }
+
+  @override
+  String get fingerprintGroupExit => 'Sortie';
+
+  @override
+  String get fingerprintGroupExposure => 'Fuites';
+
+  @override
+  String get fingerprintGroupSystem => 'Cet ordinateur';
+
+  @override
+  String get fingerprintGroupBrowser => 'Navigateur';
+
+  @override
+  String get fingerprintRunCheck => 'Vérifier';
+
+  @override
+  String get fingerprintCheckAgain => 'Revérifier';
+
+  @override
+  String get fingerprintChecking => 'Vérification…';
+
+  @override
+  String get fingerprintExposureIntro =>
+      'Vérifie si une app qui ignore le proxy système montre votre propre adresse. Interroge ipify.org et ip-api.com, en partie sans le proxy.';
+
+  @override
+  String get fingerprintBrowserIntro =>
+      'Ouvre une page de cet ordinateur dans votre navigateur par défaut et lit ce que tout site peut lire. Le résultat reste ici. Elle demande à ipify.org, à ip-api.com et aux serveurs d\'appel de Google et Cloudflare quelle adresse vous montrez.';
+
+  @override
+  String get fingerprintBrowserReopen => 'Rouvrir';
+
+  @override
+  String get fingerprintBrowserNoAnswer => 'Le navigateur n\'a rien renvoyé.';
+
+  @override
+  String get fingerprintAddress => 'Adresse';
+
+  @override
+  String get fingerprintCountry => 'Pays ou région';
+
+  @override
+  String get fingerprintOperator => 'Opérateur';
+
+  @override
+  String get fingerprintIpType => 'Type d\'adresse';
+
+  @override
+  String get fingerprintReputation => 'Réputation';
+
+  @override
+  String get fingerprintReputationClean => 'Bonne réputation';
+
+  @override
+  String get fingerprintReputationProxy => 'Signalée comme proxy ou VPN';
+
+  @override
+  String get fingerprintReputationAbuse => 'Signalée pour abus';
+
+  @override
+  String get fingerprintDirectV4 => 'Apps directes';
+
+  @override
+  String get fingerprintDirectV6 => 'IPv6';
+
+  @override
+  String get fingerprintResolver => 'Serveur DNS';
+
+  @override
+  String get fingerprintTimeZone => 'Fuseau horaire';
+
+  @override
+  String get fingerprintRegion => 'Format régional';
+
+  @override
+  String get fingerprintDefaultBrowser => 'Navigateur par défaut';
+
+  @override
+  String get fingerprintSystemVersion => 'Système';
+
+  @override
+  String get fingerprintWebRtc => 'WebRTC';
+
+  @override
+  String get fingerprintUserAgent => 'Navigateur';
+
+  @override
+  String get fingerprintAutomation => 'Automatisation';
+
+  @override
+  String get fingerprintGpu => 'Carte graphique';
+
+  @override
+  String get fingerprintScreen => 'Écran';
+
+  @override
+  String get fingerprintHardware => 'Cœurs et mémoire';
+
+  @override
+  String get fingerprintCanvas => 'Canvas';
+
+  @override
+  String get fingerprintAudio => 'Audio';
+
+  @override
+  String get fingerprintFonts => 'Polices';
+
+  @override
+  String get fingerprintUnknown => 'Inconnu';
+
+  @override
+  String get fingerprintNotExposed => 'Non exposé';
+
+  @override
+  String get fingerprintNotFound => 'Non détecté';
+
+  @override
+  String get fingerprintFound => 'Détecté';
+
+  @override
+  String fingerprintTimeZoneTip(Object zone) {
+    return 'L\'heure qui correspond : $zone.';
+  }
+
+  @override
+  String fingerprintLanguageTip(Object language) {
+    return 'La langue qui correspond : $language.';
+  }
+
+  @override
+  String get fingerprintRegionTip => 'Réglé sur un autre pays.';
+
+  @override
+  String get fingerprintHostingTip =>
+      'Les sites voient que cette adresse vient d\'un centre de données.';
+
+  @override
+  String get fingerprintReputationTip =>
+      'Certains sites demandent plus de preuves à une telle adresse.';
+
+  @override
+  String get fingerprintDirectTip =>
+      'Une app qui ignore le proxy système montre cette adresse. Activez la protection pour la faire passer aussi par la sortie.';
+
+  @override
+  String get fingerprintResolverTip =>
+      'Les noms sont résolus dans un autre pays que votre sortie.';
+
+  @override
+  String get fingerprintBrowserAddressTip =>
+      'Le navigateur passe par une autre sortie.';
+
+  @override
+  String get fingerprintWebRtcTip =>
+      'Tout site peut lire cette adresse, même avec le proxy.';
+
+  @override
+  String get fingerprintUserAgentTip =>
+      'Annonce un autre système que celui de cet ordinateur.';
+
+  @override
+  String get fingerprintAutomationTip =>
+      'Les sites voient un navigateur piloté par un programme.';
+
+  @override
+  String get fingerprintGpuTip => 'Ressemble à une machine virtuelle.';
+
+  @override
+  String get fingerprintSuggested => 'Correspond';
+
+  @override
+  String get fingerprintCurrent => 'Utilisé';
+
+  @override
+  String get fingerprintOthers => 'Autres';
+
+  @override
+  String get fingerprintTimeZoneAdminPrompt =>
+      'Myntra a besoin d\'un mot de passe administrateur pour changer le fuseau horaire.';
+
+  @override
+  String get fingerprintTimeZoneAutomatic =>
+      'Modifié, mais le système règle le fuseau selon la position et peut le rétablir.';
+
+  @override
+  String fingerprintLanguageMessage(Object language) {
+    return 'La langue et le format régional de tout l\'ordinateur deviennent : $language. Fermez puis rouvrez la session pour que toutes les apps l\'utilisent.';
+  }
+
+  @override
+  String get fingerprintChanged => 'Modifié';
+
+  @override
+  String get fingerprintUnchanged => 'Rien n\'a été modifié';
+
+  @override
+  String get fingerprintChangeFailed =>
+      'Le système n\'a pas accepté la modification';
+
+  @override
+  String get fingerprintBrowserHandedOver =>
+      'Choisissez-le dans les paramètres Windows qui viennent de s\'ouvrir';
+
+  @override
+  String get fingerprintPageTitle => 'Vérification du navigateur Myntra';
+
+  @override
+  String get fingerprintPageRunning => 'Quelques secondes…';
+
+  @override
+  String get fingerprintPageDone =>
+      'Terminé. Fermez cette page et revenez à Myntra.';
+
+  @override
+  String get fingerprintPageFailed =>
+      'Le résultat n\'est pas parvenu à Myntra. Relancez la vérification.';
+
+  @override
+  String get fingerprintMatched => 'Aligné';
+
+  @override
+  String get fingerprintExitTip =>
+      'La sortie n\'est pas là où vit ce personnage. Changez de nœud.';
+
+  @override
+  String get fingerprintPickNode => 'Changer de nœud';
+
+  @override
+  String get fingerprintPersonas => 'Choisir un personnage';
+
+  @override
+  String get fingerprintPersonaFollow => 'Suivre la sortie';
+
+  @override
+  String get fingerprintPersonaUsEast => 'Oncle Sam de la côte Est';
+
+  @override
+  String get fingerprintPersonaUsWest => 'Gars de la Silicon Valley';
+
+  @override
+  String get fingerprintPersonaUsDesigner => 'Designer de Los Angeles';
+
+  @override
+  String get fingerprintPersonaTokyo => 'Fille sakura de Tokyo';
+
+  @override
+  String get fingerprintPersonaSeoul => 'Étudiante de Séoul';
+
+  @override
+  String get fingerprintPersonaSingapore => 'Banquier de Singapour';
+
+  @override
+  String get fingerprintPersonaBeijing => 'Le porteur de micro du vieux Pékin';
+
+  @override
+  String get fingerprintSalesCountry => 'Vendu en';
+
+  @override
+  String get fingerprintChineseModel => 'Modèle chinois';
+
+  @override
+  String get fingerprintChineseModelTip =>
+      'Destiné à la vente en Chine continentale. Aucun site ne peut le lire, mais tout programme installé ici le peut.';
+
+  @override
+  String get fingerprintChineseBrowserTip => 'C’est un navigateur chinois.';
+
+  @override
+  String get fingerprintChinaTip => 'Cela trahit un lien avec la Chine.';
+
+  @override
+  String get fingerprintOutdatedTip =>
+      'Cette version est trop ancienne. Mettez-la à jour.';
+
+  @override
+  String get fingerprintAlteredTip =>
+      'Un ordinateur normal n’affiche pas cela. Une extension ou un réglage de confidentialité l’a peut-être modifié.';
 }

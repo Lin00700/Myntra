@@ -8264,4 +8264,295 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get mintyxErrorUnknown => 'デプロイに失敗しました。';
+
+  @override
+  String get fingerprint => 'マイ指紋';
+
+  @override
+  String fingerprintRisk(Object count) {
+    return '$count 件から身元が分かります';
+  }
+
+  @override
+  String fingerprintNotice(Object count) {
+    return '要注意: $count 件';
+  }
+
+  @override
+  String get fingerprintGood => 'すべて一致';
+
+  @override
+  String get fingerprintOffline => '接続するか人物を選択';
+
+  @override
+  String get fingerprintMatch => 'ワンタップで合わせる';
+
+  @override
+  String fingerprintMatchMessage(Object changes) {
+    return 'このコンピューター全体の設定を変更します。\n\n$changes\n\n言語をすべてのアプリに反映するには、ログアウトして入り直してください。';
+  }
+
+  @override
+  String get fingerprintGroupExit => '出口';
+
+  @override
+  String get fingerprintGroupExposure => '漏えい';
+
+  @override
+  String get fingerprintGroupSystem => 'このコンピューター';
+
+  @override
+  String get fingerprintGroupBrowser => 'ブラウザー';
+
+  @override
+  String get fingerprintRunCheck => '確認';
+
+  @override
+  String get fingerprintCheckAgain => 'もう一度確認';
+
+  @override
+  String get fingerprintChecking => '確認中…';
+
+  @override
+  String get fingerprintExposureIntro =>
+      'システムプロキシを使わないアプリから自分のアドレスが見えるかを調べます。ipify.org と ip-api.com に、一部はプロキシを通さずアクセスします。';
+
+  @override
+  String get fingerprintBrowserIntro =>
+      '既定のブラウザーでこのコンピューター内のページを開き、どのサイトからも読める情報を調べます。結果はここだけに残ります。見えるアドレスは ipify.org、ip-api.com、Google と Cloudflare の通話サーバーに問い合わせます。';
+
+  @override
+  String get fingerprintBrowserReopen => 'もう一度開く';
+
+  @override
+  String get fingerprintBrowserNoAnswer => 'ブラウザーから結果が届きませんでした。';
+
+  @override
+  String get fingerprintAddress => 'アドレス';
+
+  @override
+  String get fingerprintCountry => '国・地域';
+
+  @override
+  String get fingerprintOperator => '事業者';
+
+  @override
+  String get fingerprintIpType => 'アドレスの種類';
+
+  @override
+  String get fingerprintReputation => '評判';
+
+  @override
+  String get fingerprintReputationClean => '評判良好';
+
+  @override
+  String get fingerprintReputationProxy => 'プロキシまたは VPN として登録';
+
+  @override
+  String get fingerprintReputationAbuse => '不正利用の記録あり';
+
+  @override
+  String get fingerprintDirectV4 => '直接接続アプリ';
+
+  @override
+  String get fingerprintDirectV6 => 'IPv6';
+
+  @override
+  String get fingerprintResolver => 'DNS サーバー';
+
+  @override
+  String get fingerprintTimeZone => 'タイムゾーン';
+
+  @override
+  String get fingerprintRegion => '地域の形式';
+
+  @override
+  String get fingerprintDefaultBrowser => '既定のブラウザー';
+
+  @override
+  String get fingerprintSystemVersion => 'システム';
+
+  @override
+  String get fingerprintWebRtc => 'WebRTC';
+
+  @override
+  String get fingerprintUserAgent => 'ブラウザー';
+
+  @override
+  String get fingerprintAutomation => '自動操作';
+
+  @override
+  String get fingerprintGpu => 'グラフィックス';
+
+  @override
+  String get fingerprintScreen => '画面';
+
+  @override
+  String get fingerprintHardware => 'コアとメモリ';
+
+  @override
+  String get fingerprintCanvas => 'キャンバス';
+
+  @override
+  String get fingerprintAudio => 'オーディオ';
+
+  @override
+  String get fingerprintFonts => 'フォント';
+
+  @override
+  String get fingerprintUnknown => '不明';
+
+  @override
+  String get fingerprintNotExposed => '漏えいなし';
+
+  @override
+  String get fingerprintNotFound => '検出なし';
+
+  @override
+  String get fingerprintFound => '検出あり';
+
+  @override
+  String fingerprintTimeZoneTip(Object zone) {
+    return '合うのは$zoneの時刻です。';
+  }
+
+  @override
+  String fingerprintLanguageTip(Object language) {
+    return '合うのは$languageです。';
+  }
+
+  @override
+  String get fingerprintRegionTip => '別の国に設定されています。';
+
+  @override
+  String get fingerprintHostingTip => 'データセンターのアドレスだとサイトに分かります。';
+
+  @override
+  String get fingerprintReputationTip => 'このようなアドレスには追加の確認を求めるサイトがあります。';
+
+  @override
+  String get fingerprintDirectTip =>
+      'システムプロキシを使わないアプリからこのアドレスが見えます。保護をオンにすると、それらも出口を通ります。';
+
+  @override
+  String get fingerprintResolverTip => '名前の解決が出口とは別の国で行われています。';
+
+  @override
+  String get fingerprintBrowserAddressTip => 'ブラウザーは別の出口を通っています。';
+
+  @override
+  String get fingerprintWebRtcTip => 'プロキシを使っていても、どのサイトからもこのアドレスを読めます。';
+
+  @override
+  String get fingerprintUserAgentTip => 'このコンピューターとは別のシステムを名乗っています。';
+
+  @override
+  String get fingerprintAutomationTip => 'プログラムが操作しているブラウザーに見えます。';
+
+  @override
+  String get fingerprintGpuTip => '仮想マシンのように見えます。';
+
+  @override
+  String get fingerprintSuggested => '合うもの';
+
+  @override
+  String get fingerprintCurrent => '使用中';
+
+  @override
+  String get fingerprintOthers => 'その他';
+
+  @override
+  String get fingerprintTimeZoneAdminPrompt => 'タイムゾーンを変更するには、管理者のパスワードが必要です。';
+
+  @override
+  String get fingerprintTimeZoneAutomatic =>
+      '変更しましたが、システムが位置情報でタイムゾーンを設定しているため、元に戻ることがあります。';
+
+  @override
+  String fingerprintLanguageMessage(Object language) {
+    return 'コンピューター全体の言語と地域の形式を$languageにします。すべてのアプリに反映するには、ログアウトして入り直してください。';
+  }
+
+  @override
+  String get fingerprintChanged => '変更しました';
+
+  @override
+  String get fingerprintUnchanged => '変更していません';
+
+  @override
+  String get fingerprintChangeFailed => 'システムが変更を受け付けませんでした';
+
+  @override
+  String get fingerprintBrowserHandedOver => '開いた Windows の設定で選んでください';
+
+  @override
+  String get fingerprintPageTitle => 'Myntra ブラウザー確認';
+
+  @override
+  String get fingerprintPageRunning => '数秒かかります…';
+
+  @override
+  String get fingerprintPageDone => '完了しました。このページを閉じて Myntra に戻ってください。';
+
+  @override
+  String get fingerprintPageFailed => '結果を Myntra に送れませんでした。もう一度確認を始めてください。';
+
+  @override
+  String get fingerprintMatched => '一致済み';
+
+  @override
+  String get fingerprintExitTip => '出口がこの人物の地域にありません。ノードを切り替えてください。';
+
+  @override
+  String get fingerprintPickNode => 'ノードを切り替え';
+
+  @override
+  String get fingerprintPersonas => '人物を選ぶ';
+
+  @override
+  String get fingerprintPersonaFollow => '出口に合わせる';
+
+  @override
+  String get fingerprintPersonaUsEast => '東海岸のサムおじさん';
+
+  @override
+  String get fingerprintPersonaUsWest => 'シリコンバレー男子';
+
+  @override
+  String get fingerprintPersonaUsDesigner => 'LA のデザイナー';
+
+  @override
+  String get fingerprintPersonaTokyo => '東京の桜女子';
+
+  @override
+  String get fingerprintPersonaSeoul => 'ソウルの女子大生';
+
+  @override
+  String get fingerprintPersonaSingapore => 'シンガポールの銀行員';
+
+  @override
+  String get fingerprintPersonaBeijing => '北京下町のマイク担ぎ';
+
+  @override
+  String get fingerprintSalesCountry => '販売地域';
+
+  @override
+  String get fingerprintChineseModel => '中国版';
+
+  @override
+  String get fingerprintChineseModelTip =>
+      '中国本土向けの製品です。サイトからは読めませんが、このコンピューターに入れたソフトからは読めます。';
+
+  @override
+  String get fingerprintChineseBrowserTip => '中国製のブラウザです。';
+
+  @override
+  String get fingerprintChinaTip => '中国とのつながりが分かります。';
+
+  @override
+  String get fingerprintOutdatedTip => 'バージョンが古すぎます。更新してください。';
+
+  @override
+  String get fingerprintAlteredTip =>
+      '通常のコンピューターとは違います。拡張機能やプライバシー設定で変えられた可能性があります。';
 }

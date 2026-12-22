@@ -75,6 +75,9 @@ DelayMap delaysAtLastTestBatch(Ref ref) {
 /// The group the Core builds from every node of the profile.
 const myntraGroup = 'Myntra';
 
+/// What a group can hold besides nodes.
+const builtinOutbounds = {'REJECT', 'REJECT-DROP', 'DIRECT', 'PASS'};
+
 /// The group Home lists and picks from. A Concord profile that routes by its
 /// own rules has Home pick for the group those send everything else to.
 @riverpod

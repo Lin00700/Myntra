@@ -406,6 +406,16 @@ class System {
     return _runAsMacOSAdministrator(program, flag, prompt);
   }
 
+  /// False when the person turns the password dialog down or [shell] fails.
+  Future<bool> runShellAsMacOSAdministrator(String shell, String prompt) async {
+    if (_refusesAdminPrompt()) return false;
+    final result = await runProcess('osascript', [
+      '-e',
+      _macOSAdminShell(shell, prompt),
+    ]);
+    return result.exitCode == 0;
+  }
+
   @visibleForTesting
   Future<bool> runLinuxConcordHelperFlag(String helperPath, String flag) =>
       linuxElevation.elevate([helperPath, flag]);

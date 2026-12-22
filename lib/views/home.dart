@@ -19,8 +19,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-const _builtinOutbounds = {'REJECT', 'REJECT-DROP', 'DIRECT', 'PASS'};
-
 /// Hansa's single column over the Flover sky: what protects the machine,
 /// where traffic goes, and which server carries it.
 class HomeView extends StatefulWidget {
@@ -299,7 +297,7 @@ class _StatusCardState extends ConsumerState<StatusCard>
             ),
             if (node != null &&
                 node.isNotEmpty &&
-                !_builtinOutbounds.contains(node)) ...[
+                !builtinOutbounds.contains(node)) ...[
               const SizedBox(height: 2),
               NodeText(
                 message: appLocalizations.currentNode,
@@ -467,7 +465,7 @@ class ServerList extends ConsumerWidget {
         .getGroup(ref.watch(serverGroupProvider));
     final allServers = [
       for (final proxy in group?.all ?? const <Proxy>[])
-        if (!_builtinOutbounds.contains(proxy.name)) proxy,
+        if (!builtinOutbounds.contains(proxy.name)) proxy,
     ];
     final protocols = [
       for (final protocol in ServerProtocol.values)

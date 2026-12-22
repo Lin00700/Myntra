@@ -842,6 +842,46 @@ restarts, until `ipQualityMaxAge` (three days) has passed; a shown result is ask
 and invalidating the provider (the sheet's check again) skips the saved record. A failure is not saved, and Riverpod's
 automatic retry is off because a retry after an HTTP 429 spends the same per-outbound-IP quota again.
 
+## My Fingerprint
+
+`lib/views/fingerprint/` (macOS and Windows) shows what sites and apps can tell about this computer, held against the
+country of the outbound IP. `lib/providers/fingerprint.dart` gathers four sources and `FingerprintReport.of`
+(`lib/common/fingerprint_report.dart`) judges them; the view only words and lays out the report.
+
+- The exit is `outboundIpProbeProvider`'s answer for `routedOutbound`, with `ipQuality` and `ipLocation`. Without one
+  every value still shows, unjudged. `ExitExpectation` compares clocks rather than zone names.
+- `SystemIdentityHost` reads and changes the time zone, language and default browser, each only when the person asks.
+  The macOS time zone goes through the administrator dialog; Windows lets no program pick the browser, so that change
+  opens its settings page and answers `SystemChange.handedOver`. Safe mode declines every change in
+  `SystemIdentityState`.
+- `probeExposure` runs on request only. Its direct client passes the system proxy by, as a program that ignores one
+  does, and still follows the TUN route; that is what it measures, so do not send it through `request.dio`.
+- `BrowserCheck` serves one page on 127.0.0.1 under a random path for the default browser to open. It checks the
+  `Host` header, takes one answer of at most 64 KiB, and treats every field as untrusted. Nothing is uploaded or saved.
+- Countries, languages, zone names and offsets come from the system's own ICU (`lib/common/icu.dart`), so no table
+  ships with the app. `Icu.instance` is null where it is missing, and the checks that need it stay unjudged.
+
+- The page is a dashboard, so a tile holds one flag or a few words (`FingerprintWording.faceOf`), and for a setting that
+  does not fit the exit, what would (`targetOf`). The whole value and why it is marked wait behind a press. What the two
+  checks reach out to is said in a dialog before the first run, not on the page.
+
+- `FingerprintPersona` (`AppSettingProps.fingerprintPersona`, null to follow the exit) replaces the exit as what the rest
+  is held against, so the exit becomes one more item that can be off. A persona takes its own zone and language, where
+  following the exit lets any zone with the same clock and any English pass. The match button changes the computer, then
+  opens the node list: a node carries no country but the one in its name, so the app sorts by that and never switches by
+  itself. Portraits are `assets/images/personas/<name>.webp`. An `isHidden` one shows up after five presses in a row on
+  any one portrait.
+
+- `FingerprintItem.fit` is how a value holds up against the exit or the persona; `marks` (`fingerprint_marks.dart`) is
+  what is odd about it whatever it is held against: it points to mainland China, is outdated, or was altered. Either one
+  makes the verdict a notice, but only a misfit is for the match button. The China mark is off for the persona that asked
+  for it, and for nobody else, an exit in China included. Ages are reckoned from version numbers and dates, without a
+  request. `BrowserQuirk` is found by the page itself (known pixels and samples read back, functions that are no longer
+  native) and by comparing its answer with the request headers. `outerWidth` is 0 in a tab just opened in the background,
+  so it proves nothing. The sales country is the Mac's `region-info`, or Windows' `CoreCountrySpecific` edition.
+
+The page never alters what a browser reports: it detects, and changes only settings of the system.
+
 ## UI Layer
 
 The UI comes in two layers, plus the app's own widgets:
