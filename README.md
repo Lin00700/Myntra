@@ -25,7 +25,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="snapshots/myntra-home-dark.png">
-    <img alt="Myntra home screen: protected, exit IP, UDP carried by a hy2 node, global routing and the server list" src="snapshots/myntra-home.png" width="80%">
+    <img alt="Myntra home screen: a world map with the route from this computer through Tokyo and Singapore to London, above the connect button, exit IP, speed, routing and strict mode switches, and a row of server flags" src="snapshots/myntra-home.png" width="80%">
   </picture>
 </p>
 
@@ -55,8 +55,8 @@ this computer.
    password, and click **Connect**. Leave **Choose a client** on Myntra, pick the server's region and click
    **Deploy**. A few minutes later the page reads **Added to Myntra on this computer**: the server and its line are in
    Myntra. The panel's admin password is shown only this once, so save it.
-4. **Connect.** Back in Myntra, click **Connect** on the home page. When the status card reads **Protected** and the
-   exit IP is your server's, you are done.
+4. **Connect.** Back in Myntra, click the big round button on the home page. When the route on the map starts to flow,
+   the lock on it is closed and the exit IP is your server's, you are done.
 
 From then on, manage the server in **Profiles › Servers**, for example to see whether it is healthy or to add a
 visitor for a family member's device. You do not need the deployer again.
@@ -97,8 +97,8 @@ automatically**. Tap the banner that appears once a line is made to use it on th
   (Myntra Concord) block everything outside the TUN (including forwarded container and VM traffic on Linux). The block
   holds from boot until Myntra takes over and stays in place if the core crashes. Disconnecting or
   quitting lifts it until the next restart; pausing protection lifts it entirely and asks for an administrator.
-  Only a pause goes unflagged: disconnected, or with a core that has no administrator rights, the home card and the
-  tray icon show a red warning. Strict mode, in Settings › General, keeps the block whenever Myntra is not connected; then only an administrator can
+  Only a pause goes unflagged: disconnected, or with a core that has no administrator rights, the home page and the
+  tray icon show a red warning. Strict mode, on the home page and in Settings › General, keeps the block whenever Myntra is not connected; then only an administrator can
   let traffic out directly or turn strict mode off.
 - **Local network blocked by default.** The router's admin page, NAS, printers and screen casting are blocked too.
   Add the devices you use to the LAN allowlist in Settings › General. Finding screen casting targets, AirPlay devices
@@ -118,8 +118,13 @@ automatically**. Tap the banner that appears once a line is made to use it on th
   to the server. If Chinese websites will not open in Global mode, your server is probably blocking them (many servers
   block `geosite:cn`, as servers from earlier versions of Mintyx do by default); turn that block off on the server, as
   [Troubleshooting](#troubleshooting) shows. Use Global on a computer that runs AI agents.
-- **As few buttons as possible.** One status card with a connect button, one routing switch and a server list. Add a
-  server by pasting a share link.
+- **A home page you read at a glance.** A world map draws the route from this computer to the exit. A chained proxy
+  (`dialer-proxy`) shows every hop, and the route flows while connected. Below it, one big button connects and
+  disconnects, beside the exit IP, the speed, and the switches for routing and strict mode. Each server is a flag: press
+  one to move there or to change its protocol. Add a server by pasting a share link.
+- **My Fingerprint (Windows and macOS).** See what sites and programs can read from this computer and whether it fits
+  the exit. One button sets the system time zone, language and region to those of the exit, or of a persona you pick.
+  The browser check opens a page served by this computer; it reads what the browser reports and never changes it.
 - **Your own servers, managed in Myntra.** Servers deployed and paired with [Mintyx](https://github.com/Link2theWorld/mintyx)
   appear in Profiles › Servers. The overview says whether a server is fine and what needs fixing, and its lines,
   visitors, exits and routing, apps, attack records and logs are managed there too, with no browser. On a wide
