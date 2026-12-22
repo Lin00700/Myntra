@@ -295,7 +295,7 @@ class _Destination extends ConsumerWidget {
               if (place != null)
                 Text(
                   place.label,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.title2
                       .of(context, emphasized: true)
@@ -333,6 +333,15 @@ class _ExitLine extends ConsumerWidget {
         : failed
         ? appLocalizations.exitUnavailable
         : appLocalizations.exitChecking;
+    // Shrunk to fit, an IPv6 address would be too small to read.
+    final address = Text(
+      info?.ip ?? '',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppTextStyle.subheadline
+          .of(context)
+          .copyWith(color: colors.ink, fontFeatures: _figures),
+    );
     return Tooltip(
       message: spoken,
       excludeFromSemantics: true,
@@ -354,14 +363,9 @@ class _ExitLine extends ConsumerWidget {
               ),
               if (info != null) ...[
                 Flexible(
-                  child: Text(
-                    info.ip,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.subheadline
-                        .of(context)
-                        .copyWith(color: colors.ink, fontFeatures: _figures),
-                  ),
+                  child: info.ip.contains(':')
+                      ? address
+                      : FittedBox(fit: BoxFit.scaleDown, child: address),
                 ),
                 RoundFlag(country: info.countryCode, size: 16),
               ] else if (failed)

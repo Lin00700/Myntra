@@ -22,6 +22,7 @@ import 'package:fl_clash/views/home_servers.dart';
 import 'package:fl_clash/views/home_tips.dart';
 import 'package:fl_clash/views/server_quota.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -75,6 +76,20 @@ class _Ips extends OutboundIpProbe {
 
   @override
   void unwatch(String target) {}
+}
+
+class _Ip extends _Ips {
+  _Ip(this.ip);
+
+  final String ip;
+
+  @override
+  RoutedProbeState<String, IpInfo> build() => RoutedProbeState({
+    routedOutbound: ProbeEntry(
+      phase: ProbePhase.fresh,
+      value: IpInfo(ip: ip, countryCode: 'JP'),
+    ),
+  });
 }
 
 class _NoIp extends _Ips {
@@ -402,6 +417,46 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox.shrink());
     });
+  });
+
+  testWidgets('a narrow card shows an IPv4 exit and a two-word name whole, and '
+      'cuts an IPv6 exit rather than shrink it', (tester) async {
+    guard(const GuardStatus(state: GuardState.protected));
+    const name = 'VULTR ATT66';
+    bool cut(String text) => tester
+        .renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.descendant(
+              of: find.byType(HomeDock),
+              matching: find.text(text),
+            ),
+            matching: find.byType(RichText),
+          ),
+        )
+        .didExceedMaxLines;
+
+    for (final width in [380.0, 660.0]) {
+      _useView(tester, Size(width, 800));
+      for (final ip in ['255.255.255.255', '2001:db8:1234:5678::9abc']) {
+        await tester.pumpWidget(
+          _app(
+            core: core,
+            ips: () => _Ip(ip),
+            groups: [
+              _servers.copyWith(
+                now: name,
+                all: const [Proxy(name: name, type: 'Naive')],
+              ),
+            ],
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(cut(ip), ip.contains(':'), reason: '$ip at $width');
+        expect(cut(name), isFalse, reason: 'name at $width');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
   });
 
   testWidgets('an exit address the lookup could not get says so', (
