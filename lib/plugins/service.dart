@@ -33,7 +33,7 @@ Future<Map<String, Object?>> _decodeResponse(
 abstract mixin class ServiceListener {
   void onServiceEvent(CoreEvent event) {}
 
-  void onServiceStopped([ServiceStartFailure? failure]) {}
+  void onServiceStopped([ServiceStartFailure? failure, String? detail]) {}
 
   /// iOS answers Core calls from the tunnel's Core while the tunnel is up and
   /// from the app's own Core otherwise; [tunnel] names the one answering now.
@@ -81,9 +81,13 @@ class Service {
           }
           _startRequested = false;
           final failure = ServiceStartFailure.fromCode(report['failure']);
+          final rawDetail = report['detail'];
+          final detail = rawDetail is String && rawDetail.trim().isNotEmpty
+              ? rawDetail.trim()
+              : null;
           _dispatch(
             'stop report',
-            (listener) => listener.onServiceStopped(failure),
+            (listener) => listener.onServiceStopped(failure, detail),
           );
           break;
         case 'coreChanged':

@@ -16,7 +16,7 @@ final class TunnelController {
 
     var onConnected: ((NETunnelProviderSession) -> Void)?
     var onDisconnected: (() -> Void)?
-    var onStopped: ((Failure?) -> Void)?
+    var onStopped: ((Failure?, String?) -> Void)?
 
     private(set) var isRunRequested = false
     private var manager: NETunnelProviderManager?
@@ -28,6 +28,7 @@ final class TunnelController {
     private var stopRequested = false
     private var restart = false
     private var syncGeneration = 0
+    private var pendingLargeSync: TunnelSyncBundle?
 
     private var providerBundleIdentifier: String {
         (Bundle.main.bundleIdentifier ?? "") + ".PacketTunnel"
@@ -110,20 +111,21 @@ final class TunnelController {
             attempt += 1
             let current = attempt
             phase = .preparing
-            prepare { [self] error in
-                guard current == attempt, phase == .preparing else {
-                    return
-                }
-                guard isRunRequested else {
-                    phase = .idle
-                    return
-                }
-                if let error {
-                    phase = .idle
-                    fail(.vpnPermission, error)
-                    return
-                }
-                if AppGroup.isShared {
+            pendingLargeSync = nil
+            if AppGroup.isShared {
+                prepare(providerConfiguration: nil) { [self] error in
+                    guard current == attempt, phase == .preparing else {
+                        return
+                    }
+                    guard isRunRequested else {
+                        phase = .idle
+                        return
+                    }
+                    if let error {
+                        phase = .idle
+                        fail(.vpnPermission, error, stage: "prepare")
+                        return
+                    }
                     phase = .idle
                     guard isRunRequested else {
                         return
@@ -132,18 +134,22 @@ final class TunnelController {
                         try manager?.connection.startVPNTunnel()
                         phase = .connecting
                     } catch {
-                        fail(.service, error)
+                        fail(.service, error, stage: "start")
                     }
-                    return
                 }
-                startWithSync(current)
+                return
             }
+            startWithDirectTransfer(current)
         }
     }
 
-    /// Without a shared container the tunnel starts waiting for the app to
-    /// send it the state and the files it reads, so they are packed first.
-    private func startWithSync(_ current: Int) {
+    /// Without a shared container the state and the small files the Core reads
+    /// are packed before the tunnel starts and handed over in the start
+    /// options, and saved in the VPN configuration for starts from Settings.
+    /// Waiting for a provider-message handshake during startup is avoided
+    /// because some iOS versions do not deliver those messages until the
+    /// provider's completion handler has been called.
+    private func startWithDirectTransfer(_ current: Int) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result: Result<TunnelSyncBundle, Error> = Result { try TunnelState.buildSyncBundle() }
             DispatchQueue.main.async {
@@ -154,53 +160,180 @@ final class TunnelController {
                     self.phase = .idle
                     return
                 }
-                self.phase = .idle
                 let bundle: TunnelSyncBundle
                 switch result {
                 case let .success(value):
                     bundle = value
                 case let .failure(error):
-                    self.fail(.service, error)
+                    self.phase = .idle
+                    self.fail(.service, error, stage: "bundle")
                     return
                 }
-                guard let connection = self.manager?.connection else {
-                    self.fail(.service, TunnelSyncError.invalidBundle("the VPN configuration is not ready"))
-                    return
-                }
-                do {
-                    let options: [String: NSObject] = ["awaitSync": NSNumber(value: true)]
-                    try connection.startVPNTunnel(options: options)
-                    self.phase = .connecting
-                    self.syncGeneration += 1
-                    let generation = self.syncGeneration
-                    guard let session = connection as? NETunnelProviderSession else {
+                let transfer = TunnelController.makeDirectTransfer(bundle)
+                NSLog(
+                    "Myntra: direct transfer packs \(transfer.inlinedCount) files (\(transfer.inlinedBytes) bytes) inline, \(transfer.remainingBytes) bytes deferred"
+                )
+                self.prepare(providerConfiguration: transfer.providerConfiguration) { [self] error in
+                    guard current == attempt, phase == .preparing else {
                         return
                     }
-                    TunnelSyncSender.push(bundle, to: session, waitForReady: true) { [weak self] error in
-                        guard let self, generation == self.syncGeneration, self.phase == .connecting else {
-                            return
-                        }
-                        if let error {
-                            NSLog("Myntra: unable to send the tunnel state: \(error)")
-                            DispatchQueue.main.async {
-                                guard generation == self.syncGeneration else {
-                                    return
-                                }
-                                self.manager?.connection.stopVPNTunnel()
-                            }
-                        }
+                    guard isRunRequested else {
+                        phase = .idle
+                        return
                     }
-                } catch {
-                    self.fail(.service, error)
+                    if let error {
+                        phase = .idle
+                        fail(.vpnPermission, error, stage: "prepare")
+                        return
+                    }
+                    phase = .idle
+                    guard isRunRequested else {
+                        return
+                    }
+                    guard let connection = manager?.connection else {
+                        fail(
+                            .service,
+                            TunnelSyncError.invalidBundle("the VPN configuration is not ready"),
+                            stage: "start"
+                        )
+                        return
+                    }
+                    do {
+                        try connection.startVPNTunnel(options: transfer.options)
+                        phase = .connecting
+                        pendingLargeSync = transfer.remaining
+                    } catch {
+                        fail(.service, error, stage: "start")
+                    }
                 }
             }
         }
+    }
+
+    private static let directFileBudget = 4 << 20
+    private static let providerConfigFileBudget = 1 << 20
+    /// The system rejects a saved VPN configuration past about 512 KiB.
+    private static let providerConfigBudget = 512 << 10
+
+    private struct DirectTransfer {
+        let options: [String: NSObject]
+        let providerConfiguration: [String: NSObject]?
+        let remaining: TunnelSyncBundle?
+        let inlinedCount: Int
+        let inlinedBytes: Int
+        let remainingBytes: Int
+    }
+
+    private static func fileEntries(_ files: [String: Data], mtimes: [String: Double]) -> NSDictionary {
+        var entries: [String: NSObject] = [:]
+        for (rel, data) in files {
+            let entry: [String: NSObject] = [
+                "data": data as NSData,
+                "mtime": NSNumber(value: mtimes[rel] ?? Date().timeIntervalSince1970),
+            ]
+            entries[rel] = entry as NSDictionary
+        }
+        return entries as NSDictionary
+    }
+
+    private static func plistSize(of dictionary: [String: NSObject]) -> Int {
+        guard let data = try? PropertyListSerialization.data(
+            fromPropertyList: dictionary as NSDictionary,
+            format: .binary,
+            options: 0
+        ) else {
+            return Int.max
+        }
+        return data.count
+    }
+
+    private static func makeDirectTransfer(_ bundle: TunnelSyncBundle) -> DirectTransfer {
+        var inline: [String: Data] = [:]
+        var deferred: [String: Data] = [:]
+        var inlineBytes = 0
+        var deferredBytes = 0
+        // config.yaml is the file the Core always starts from, so it goes first.
+        let names = bundle.files.keys.sorted { lhs, rhs in
+            if lhs == "config.yaml" { return rhs != "config.yaml" }
+            if rhs == "config.yaml" { return false }
+            return lhs < rhs
+        }
+        for rel in names {
+            guard let data = bundle.files[rel] else {
+                continue
+            }
+            if rel == "config.yaml" || inlineBytes + data.count <= directFileBudget {
+                inline[rel] = data
+                inlineBytes += data.count
+            } else {
+                deferred[rel] = data
+                deferredBytes += data.count
+            }
+        }
+        var options: [String: NSObject] = [
+            "sourceHome": bundle.sourceHome as NSString,
+            "directories": bundle.directories as NSArray,
+            "files": fileEntries(inline, mtimes: bundle.mtimes),
+        ]
+        if let state = bundle.state {
+            options["state"] = state as NSString
+        }
+        let remaining: TunnelSyncBundle?
+        if deferred.isEmpty {
+            remaining = nil
+        } else {
+            remaining = TunnelSyncBundle(
+                sourceHome: bundle.sourceHome,
+                state: nil,
+                files: deferred,
+                mtimes: bundle.mtimes.filter { deferred.keys.contains($0.key) },
+                directories: bundle.directories
+            )
+        }
+        // The system keeps providerConfiguration with the VPN configuration, so
+        // it stays small: sourceHome + state, plus config.yaml when it fits.
+        var provider: [String: NSObject] = [
+            "sourceHome": bundle.sourceHome as NSString,
+            "directories": bundle.directories as NSArray,
+        ]
+        if let state = bundle.state {
+            provider["state"] = state as NSString
+        }
+        if let config = inline["config.yaml"],
+           config.count <= providerConfigFileBudget,
+           let mtime = bundle.mtimes["config.yaml"] {
+            var withConfig = provider
+            withConfig["files"] = fileEntries(["config.yaml": config], mtimes: ["config.yaml": mtime])
+            if plistSize(of: withConfig) <= providerConfigBudget {
+                provider = withConfig
+            }
+        }
+        if plistSize(of: provider) > providerConfigBudget {
+            var minimal: [String: NSObject] = ["sourceHome": bundle.sourceHome as NSString]
+            if let state = bundle.state {
+                minimal["state"] = state as NSString
+            }
+            provider = minimal
+        }
+        let configuration: [String: NSObject]? = plistSize(of: provider) <= providerConfigBudget ? provider : nil
+        if configuration == nil {
+            NSLog("Myntra: the tunnel state is too large to save in the VPN configuration")
+        }
+        return DirectTransfer(
+            options: options,
+            providerConfiguration: configuration,
+            remaining: remaining,
+            inlinedCount: inline.count,
+            inlinedBytes: inlineBytes,
+            remainingBytes: deferredBytes
+        )
     }
 
     func stop() {
         isRunRequested = false
         restart = false
         syncGeneration += 1
+        pendingLargeSync = nil
         whenLoaded { [self] in
             guard !isRunRequested else {
                 return
@@ -216,10 +349,38 @@ final class TunnelController {
         }
     }
 
-    private func fail(_ failure: Failure, _ error: Error) {
-        NSLog("Myntra: unable to start the VPN: \(error)")
+    private func fail(_ failure: Failure, _ error: Error, stage: String) {
+        NSLog("Myntra: unable to start the VPN (\(stage)): \(error)")
+        phase = .idle
         isRunRequested = false
-        onStopped?(failure)
+        pendingLargeSync = nil
+        onStopped?(failure, "\(stage): \(TunnelController.describe(error))")
+    }
+
+    /// The bare localizedDescription often hides the underlying error that
+    /// names the real cause (a permission error, a Core setup rejection, ...).
+    static func describe(_ error: Error) -> String {
+        let ns = error as NSError
+        var parts: [String] = []
+        func append(_ text: String) {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, !parts.contains(trimmed) else {
+                return
+            }
+            parts.append(trimmed)
+        }
+        append(ns.localizedDescription)
+        var underlying = ns.userInfo[NSUnderlyingErrorKey] as? NSError
+        var depth = 0
+        while let current = underlying, depth < 4 {
+            append(current.localizedDescription)
+            underlying = current.userInfo[NSUnderlyingErrorKey] as? NSError
+            depth += 1
+        }
+        if parts.isEmpty {
+            parts.append("\(ns.domain) \(ns.code)")
+        }
+        return parts.joined(separator: " | ")
     }
 
     private func loaded(_ managers: [NETunnelProviderManager]) {
@@ -253,11 +414,12 @@ final class TunnelController {
         }
     }
 
-    private func prepare(_ done: @escaping (Error?) -> Void) {
+    private func prepare(providerConfiguration: [String: NSObject]?, _ done: @escaping (Error?) -> Void) {
         let manager = self.manager ?? NETunnelProviderManager()
         let configuration = manager.protocolConfiguration as? NETunnelProviderProtocol ?? NETunnelProviderProtocol()
         configuration.providerBundleIdentifier = providerBundleIdentifier
         configuration.serverAddress = "Myntra"
+        configuration.providerConfiguration = providerConfiguration
         manager.protocolConfiguration = configuration
         manager.localizedDescription = "Myntra"
         manager.isEnabled = true
@@ -297,6 +459,15 @@ final class TunnelController {
             connected = true
             if let session = connection as? NETunnelProviderSession {
                 onConnected?(session)
+                // Files too large for the start options follow once the tunnel runs.
+                if let pending = pendingLargeSync {
+                    pendingLargeSync = nil
+                    TunnelSyncSender.push(pending, to: session, waitForReady: false) { error in
+                        if let error {
+                            NSLog("Myntra: unable to sync the remaining tunnel files: \(error)")
+                        }
+                    }
+                }
             }
         case .disconnected, .invalid:
             disconnected()
@@ -308,10 +479,12 @@ final class TunnelController {
     private func disconnected() {
         let failed = phase == .connecting
         let wasConnected = connected
+        let connection = manager?.connection
         connected = false
         stopRequested = false
         phase = .idle
         syncGeneration += 1
+        pendingLargeSync = nil
         if restart {
             restart = false
             if wasConnected {
@@ -322,10 +495,41 @@ final class TunnelController {
         }
         if isRunRequested {
             isRunRequested = false
-            onStopped?(failed ? .service : nil)
+            if failed {
+                fetchDisconnectDetail(connection) { [weak self] detail in
+                    self?.onStopped?(
+                        .service,
+                        detail ?? "disconnect: the tunnel ended before it connected"
+                    )
+                }
+            } else {
+                onStopped?(nil, nil)
+            }
         }
         if wasConnected {
             onDisconnected?()
+        }
+    }
+
+    /// The system keeps the error a tunnel provider passed to its start
+    /// completion handler, along with its own refusal reasons, for this call.
+    private func fetchDisconnectDetail(_ connection: NEVPNConnection?, _ completion: @escaping (String?) -> Void) {
+        guard let connection else {
+            completion(nil)
+            return
+        }
+        if #available(iOS 16.0, *) {
+            connection.fetchLastDisconnectError { error in
+                DispatchQueue.main.async {
+                    guard let error else {
+                        completion(nil)
+                        return
+                    }
+                    completion("disconnect: \(TunnelController.describe(error))")
+                }
+            }
+        } else {
+            completion(nil)
         }
     }
 }

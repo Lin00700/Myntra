@@ -59,8 +59,8 @@ final class ServicePlugin: NSObject, FlutterPlugin {
         tunnel.onDisconnected = { [weak self] in
             self?.useLocalCore()
         }
-        tunnel.onStopped = { [weak self] failure in
-            self?.notifyStopped(failure)
+        tunnel.onStopped = { [weak self] failure, detail in
+            self?.notifyStopped(failure, detail: detail)
         }
         tunnel.whenLoaded { [weak self] in
             guard let self, let session = self.tunnel.session else {
@@ -136,12 +136,15 @@ final class ServicePlugin: NSObject, FlutterPlugin {
         channel.invokeMethod("coreChanged", arguments: false)
     }
 
-    private func notifyStopped(_ failure: TunnelController.Failure?) {
+    private func notifyStopped(_ failure: TunnelController.Failure?, detail: String?) {
         guard !tunnel.isRunRequested else {
             return
         }
         var report: [String: Any] = ["revision": commandRevision]
         report["failure"] = failure?.rawValue
+        if let detail, !detail.isEmpty {
+            report["detail"] = detail
+        }
         channel.invokeMethod("stopped", arguments: report)
     }
 }

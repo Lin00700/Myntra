@@ -7,9 +7,10 @@ import NetworkExtension
 /// the app last synced, and answers the app's Core calls.
 ///
 /// With the App Group container it reads the shared tunnel state directly.
-/// Without one, the app sends the state and the files the Core reads over
-/// provider messages before the tunnel starts, and the tunnel keeps its own
-/// copy in its sandbox for starts from Settings or after a restart.
+/// Without one, the app hands the state and the small files the Core reads in
+/// the start options (and keeps a copy in the VPN configuration for starts
+/// from Settings), which are written to this tunnel's own sandbox before the
+/// Core starts. Larger files and later changes follow over provider messages.
 final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// iOS ends a packet tunnel past about 50 MiB; the Go heap gets less so its GC runs first.
     private static let memoryLimit: Int64 = 36 << 20
@@ -19,6 +20,18 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         let size: Int
         let mtime: Double
         let url: URL
+    }
+
+    private struct DirectFile {
+        let data: Data
+        let mtime: Double
+    }
+
+    private struct DirectPayload {
+        let sourceHome: String
+        let state: String?
+        let directories: [String]
+        let files: [String: DirectFile]
     }
 
     private let events = EventQueue()
@@ -36,6 +49,24 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
         MobileLimitMemory(Self.memoryLimit)
+        // The app hands the state and the small files it reads in the start
+        // options, and keeps a copy in the VPN configuration so a start from
+        // Settings has them too. Those are applied before the Core starts, so
+        // no provider message has to arrive while startTunnel is pending.
+        var direct: DirectPayload?
+        if let options {
+            direct = Self.directPayload(options as [String: Any])
+        }
+        if direct == nil,
+           let provider = (protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration {
+            direct = Self.directPayload(provider)
+        }
+        if let direct {
+            applyDirectPayload(direct)
+            NSLog("Myntra: starting the tunnel from the direct payload (\(direct.files.count) files)")
+            startFromSavedState(completionHandler)
+            return
+        }
         let awaitSync = (options?["awaitSync"] as? NSNumber)?.boolValue ?? false
         if !awaitSync {
             startFromSavedState(completionHandler)
@@ -63,6 +94,113 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
             pendingStartTimeout = timeout
             syncQueue.asyncAfter(deadline: .now() + Self.syncTimeout, execute: timeout)
+        }
+    }
+
+    // MARK: - Direct payload from the app
+
+    private static func directPayload(_ raw: [String: Any]?) -> DirectPayload? {
+        guard let raw,
+              let sourceHome = raw["sourceHome"] as? String,
+              !sourceHome.isEmpty
+        else {
+            return nil
+        }
+        let state = raw["state"] as? String
+        var directories: [String] = []
+        if let list = raw["directories"] as? [Any] {
+            directories = list.compactMap { $0 as? String }
+        }
+        var files: [String: DirectFile] = [:]
+        if let entries = raw["files"] as? [String: Any] {
+            for (rel, value) in entries {
+                guard TunnelPaths.isValidRelative(rel), let entry = value as? [String: Any] else {
+                    continue
+                }
+                let data: Data
+                if let rawData = entry["data"] as? Data {
+                    data = rawData
+                } else if let rawData = entry["data"] as? NSData {
+                    data = rawData as Data
+                } else {
+                    continue
+                }
+                let mtime = (entry["mtime"] as? NSNumber)?.doubleValue ?? 0
+                files[rel] = DirectFile(data: data, mtime: mtime)
+            }
+        }
+        guard state != nil || !files.isEmpty else {
+            return nil
+        }
+        return DirectPayload(
+            sourceHome: sourceHome,
+            state: state,
+            directories: directories,
+            files: files
+        )
+    }
+
+    private func applyDirectPayload(_ payload: DirectPayload) {
+        syncQueue.sync {
+            awaitingStart = false
+            committed = false
+            pendingStartTimeout?.cancel()
+            pendingStartTimeout = nil
+            pendingStart = nil
+            pendingFiles.removeAll()
+            guard let home = try? AppGroup.homeDirectory().standardizedFileURL else {
+                NSLog("Myntra: unable to locate the tunnel home for the direct payload")
+                return
+            }
+            let homePath = TunnelState.normalizedPath(home.path)
+            let source = TunnelState.normalizedPath(payload.sourceHome)
+            let fm = FileManager.default
+            setSourceHome(source)
+            for rel in payload.directories where TunnelPaths.isValidRelative(rel) {
+                try? fm.createDirectory(
+                    at: home.appendingPathComponent(rel, isDirectory: true),
+                    withIntermediateDirectories: true
+                )
+            }
+            if let state = payload.state, !state.isEmpty {
+                do {
+                    try TunnelState.replace(TunnelState.rewritePaths(in: state, from: source, to: homePath))
+                } catch {
+                    NSLog("Myntra: unable to write the direct tunnel state: \(error)")
+                }
+            }
+            for rel in payload.files.keys.sorted() {
+                guard let file = payload.files[rel] else {
+                    continue
+                }
+                writeDirectFile(rel: rel, data: file.data, mtime: file.mtime, home: home)
+            }
+            NSLog(
+                "Myntra: applied the direct tunnel payload (\(payload.files.count) files, \(payload.state?.count ?? 0) state chars)"
+            )
+        }
+    }
+
+    private func writeDirectFile(rel: String, data: Data, mtime: Double, home: URL) {
+        let fm = FileManager.default
+        let url = home.appendingPathComponent(rel)
+        do {
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if let attributes = try? fm.attributesOfItem(atPath: url.path),
+               let existing = attributes[.modificationDate] as? Date,
+               existing.timeIntervalSince1970 > mtime + 0.0005 {
+                return
+            }
+            try data.write(to: url, options: .atomic)
+            rewriteTextFile(at: url)
+            if mtime > 0 {
+                try? fm.setAttributes(
+                    [.modificationDate: Date(timeIntervalSince1970: mtime)],
+                    ofItemAtPath: url.path
+                )
+            }
+        } catch {
+            NSLog("Myntra: unable to write the direct tunnel file \(rel): \(error)")
         }
     }
 
@@ -94,7 +232,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             ]
             initParams = String(decoding: try JSONSerialization.data(withJSONObject: params), as: UTF8.self)
         } catch {
-            completionHandler(error)
+            completionHandler(PacketTunnelError.stage("state", error.localizedDescription))
             return
         }
         MobileQuickSetup(initParams, state.setupParams, ResultHandler { [weak self] answer in
@@ -436,7 +574,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private func connect(_ settings: TunnelSettings, _ completionHandler: @escaping (Error?) -> Void) {
         setTunnelNetworkSettings(settings.network()) { [weak self] error in
             if let error {
-                completionHandler(error)
+                completionHandler(PacketTunnelError.stage("network-settings", error.localizedDescription))
                 return
             }
             let fd = MobileTunnelFileDescriptor()
@@ -470,15 +608,18 @@ enum PacketTunnelError: LocalizedError {
     case core(String)
     case tun
     case sync(String)
+    case stage(String, String)
 
     var errorDescription: String? {
         switch self {
         case let .core(message):
-            return message
+            return "setup: \(message)"
         case .tun:
-            return "The Core did not take the tunnel's interface"
+            return "tun: The Core did not take the tunnel's interface"
         case let .sync(message):
-            return message
+            return "sync: \(message)"
+        case let .stage(stage, message):
+            return "\(stage): \(message)"
         }
     }
 }

@@ -220,4 +220,21 @@ extension ServiceStartFailureL10n on ServiceStartFailure {
       ServiceStartFailure.service => appLocalizations.vpnServiceStartFailed,
     };
   }
+
+  /// The failure label with the detail the native side reported, when any.
+  String describe([String? detail]) {
+    final base = label;
+    final trimmed = detail?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return base;
+    }
+    const maxDetailLength = 240;
+    final short = trimmed.length > maxDetailLength
+        ? '${trimmed.substring(0, maxDetailLength)}…'
+        : trimmed;
+    final prefix = base.endsWith('。')
+        ? base.substring(0, base.length - 1)
+        : base;
+    return '$prefix：$short';
+  }
 }
