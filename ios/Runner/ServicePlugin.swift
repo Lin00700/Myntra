@@ -99,9 +99,15 @@ final class ServicePlugin: NSObject, FlutterPlugin {
                 result("Invalid shared state")
                 return
             }
-            DispatchQueue.global(qos: .utility).async {
+            DispatchQueue.global(qos: .utility).async { [self] in
                 let error = TunnelState.merge(state)
-                DispatchQueue.main.async { result(error) }
+                if error.isEmpty {
+                    self.tunnel.pushStateIfConnected {
+                        DispatchQueue.main.async { result(error) }
+                    }
+                } else {
+                    DispatchQueue.main.async { result(error) }
+                }
             }
         case "start":
             commandRevision = call.arguments as? Int ?? commandRevision
@@ -169,25 +175,50 @@ final class CoreRouter {
             return
         }
         let method = LocalCore.method(of: data)
-        guard let session, !LocalCore.answersAlways(method) else {
+        let localOnly = LocalCore.answersAlways(method) || (!AppGroup.isShared && method == "ruleSet.compile")
+        guard let session, !localOnly else {
             LocalCore.invoke(data, reply: result)
             return
         }
         if method == "core.init" {
             LocalCore.invoke(data) { _ in }
         }
-        do {
-            try session.sendProviderMessage(TunnelMessage.invoke.encode(Data(data.utf8))) { [weak self] response in
-                if let response {
-                    result(FlutterStandardTypedData(bytes: response))
-                } else if self?.session == nil {
-                    LocalCore.invoke(data, reply: result)
-                } else {
-                    result(FlutterError(code: "CORE_ERROR", message: "The tunnel did not answer", details: nil))
+        let sendInvoke = {
+            do {
+                try session.sendProviderMessage(TunnelMessage.invoke.encode(Data(data.utf8))) { [weak self] response in
+                    if let response {
+                        result(FlutterStandardTypedData(bytes: response))
+                    } else if self?.session == nil {
+                        LocalCore.invoke(data, reply: result)
+                    } else {
+                        result(FlutterError(code: "CORE_ERROR", message: "The tunnel did not answer", details: nil))
+                    }
                 }
+            } catch {
+                result(FlutterError(code: "CORE_ERROR", message: error.localizedDescription, details: nil))
             }
-        } catch {
-            result(FlutterError(code: "CORE_ERROR", message: error.localizedDescription, details: nil))
+        }
+        // Without a shared container the tunnel reads its copies of the files
+        // the config names, so hand them over before the call that reads them.
+        if !AppGroup.isShared && (method == "config.setup" || TunnelState.referencesFiles(in: data)) {
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let bundle = try TunnelState.buildSyncBundle(extraTexts: [data])
+                    let semaphore = DispatchSemaphore(value: 0)
+                    TunnelSyncSender.push(bundle, to: session, waitForReady: false) { error in
+                        if let error {
+                            NSLog("Myntra: unable to sync files for \(method ?? "invoke"): \(error)")
+                        }
+                        semaphore.signal()
+                    }
+                    _ = semaphore.wait(timeout: .now() + 30)
+                } catch {
+                    NSLog("Myntra: unable to prepare files for \(method ?? "invoke"): \(error)")
+                }
+                DispatchQueue.main.async { sendInvoke() }
+            }
+        } else {
+            sendInvoke()
         }
     }
 }

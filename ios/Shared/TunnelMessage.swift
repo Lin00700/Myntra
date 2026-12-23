@@ -6,6 +6,10 @@ enum TunnelMessage: UInt8 {
     case invoke = 1
     case events = 2
     case detach = 3
+    case syncReady = 4
+    case syncBegin = 5
+    case syncChunk = 6
+    case syncCommit = 7
 
     func encode(_ payload: Data = Data()) -> Data {
         var data = Data([rawValue])
