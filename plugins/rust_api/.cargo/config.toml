@@ -1,0 +1,9 @@
+# Flutter's native-assets hooks run with a stripped environment that has no
+# IPHONEOS_DEPLOYMENT_TARGET. Without it, cc-rs compiles the bundled C code
+# (rquickjs) for the SDK's default minimum (iOS 26.x) so its objects reference
+# ___chkstk_darwin, while rustc links aarch64-apple-ios for iOS 10.0 by
+# default, where that symbol is hidden: the link then fails with
+# "Undefined symbols: ___chkstk_darwin". Pinning the deployment target here
+# keeps both the C objects and the Rust link at the app's iOS 15 minimum.
+[env]
+IPHONEOS_DEPLOYMENT_TARGET = "15.0"
