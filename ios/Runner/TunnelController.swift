@@ -173,25 +173,25 @@ final class TunnelController {
                 NSLog(
                     "Myntra: direct transfer packs \(transfer.inlinedCount) files (\(transfer.inlinedBytes) bytes) inline, \(transfer.remainingBytes) bytes deferred"
                 )
-                self.prepare(providerConfiguration: transfer.providerConfiguration) { [self] error in
-                    guard current == attempt, phase == .preparing else {
+                self.prepare(providerConfiguration: transfer.providerConfiguration) { error in
+                    guard current == self.attempt, self.phase == .preparing else {
                         return
                     }
-                    guard isRunRequested else {
-                        phase = .idle
+                    guard self.isRunRequested else {
+                        self.phase = .idle
                         return
                     }
                     if let error {
-                        phase = .idle
-                        fail(.vpnPermission, error, stage: "prepare")
+                        self.phase = .idle
+                        self.fail(.vpnPermission, error, stage: "prepare")
                         return
                     }
-                    phase = .idle
-                    guard isRunRequested else {
+                    self.phase = .idle
+                    guard self.isRunRequested else {
                         return
                     }
-                    guard let connection = manager?.connection else {
-                        fail(
+                    guard let connection = self.manager?.connection else {
+                        self.fail(
                             .service,
                             TunnelSyncError.invalidBundle("the VPN configuration is not ready"),
                             stage: "start"
@@ -200,10 +200,10 @@ final class TunnelController {
                     }
                     do {
                         try connection.startVPNTunnel(options: transfer.options)
-                        phase = .connecting
-                        pendingLargeSync = transfer.remaining
+                        self.phase = .connecting
+                        self.pendingLargeSync = transfer.remaining
                     } catch {
-                        fail(.service, error, stage: "start")
+                        self.fail(.service, error, stage: "start")
                     }
                 }
             }
